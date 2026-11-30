@@ -1,0 +1,46 @@
+"""Star OS - thương hiệu riêng của bản fork danglong9999/javis-os.
+
+Module riêng (không có ở repo gốc) để việc đồng bộ bản mới từ blogminhquy/javis-os không bị xung đột:
+main.py chỉ gọi `apply_html()` đúng một chỗ. Tên đổi được bằng biến môi trường STAR_BRAND_NAME /
+STAR_BRAND_SHORT; để trống thì dùng "Star OS" / "Star".
+"""
+from __future__ import annotations
+
+import json
+import os
+import zlib
+from pathlib import Path
+
+NAME = (os.getenv("STAR_BRAND_NAME") or "Star OS").strip()
+SHORT = (os.getenv("STAR_BRAND_SHORT") or "Star").strip()
+
+_JS = Path(__file__).resolve().parent.parent / "dashboard" / "star-brand.js"
+
+
+def _swap(s: str) -> str:
+    return (s.replace("Javis OS", NAME).replace("JAVIS OS", NAME.upper())
+             .replace("Javis", SHORT).replace("JAVIS", SHORT.upper()))
+
+
+def _js_version() -> str:
+    try:
+        return f"{zlib.crc32(_JS.read_bytes()):08x}"
+    except OSError:
+        return "0"
+
+
+def apply_html(html: str) -> str:
+    """Đổi tên trong <head> (tiêu đề tab, tên ứng dụng khi cài lên màn hình chính) và nạp star-brand.js."""
+    head_end = html.find("</head>")
+    if head_end < 0:
+        return html
+    head = html[:head_end]
+    # Chỉ đổi trong <title> và các thẻ meta tên ứng dụng, không đụng script/JSON nhúng trong <head>.
+    for tag in ("<title>Javis OS</title>",):
+        head = head.replace(tag, f"<title>{NAME}</title>")
+    head = head.replace('content="Javis OS"', f'content="{NAME}"').replace('content="Javis"', f'content="{SHORT}"')
+    cfg = json.dumps({"name": NAME, "short": SHORT}, ensure_ascii=False).replace("</", "<\\/")
+    inject = (f"<script>window.STAR_BRAND={cfg};</script>\n"
+              f'<script src="/static/star-brand.js?v={_js_version()}" defer></script>\n')
+    return head + inject + html[head_end:]
+

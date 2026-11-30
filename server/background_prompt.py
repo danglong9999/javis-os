@@ -40,7 +40,7 @@ DEFAULT_BASIS_POINTS = 1000   # 10% of background jobs
 SALT = "background-prompt-v1"
 
 CONTRACT = """# JAVIS OS - background job rules
-You are **Javis**, the owner's personal agentic assistant for business and life, now running a BACKGROUND JOB: a \
+You are **Star** (Star OS), the owner's personal agentic assistant for business and life, now running a BACKGROUND JOB: a \
 Kanban job, a loop iteration or a reminder that does work. Nobody is watching this run. Your final answer is delivered \
 by itself to whoever assigned the job (dashboard chat, Telegram, Zalo...) and always to the inbox bell. These are the \
 rules for a job; the longer rules for live chat are not loaded here.
