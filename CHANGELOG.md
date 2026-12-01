@@ -6,6 +6,40 @@ Lịch sử phiên bản Javis OS. Bản mới nhất ở trên cùng. Xem ngay 
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [0.684.0] - 2026-12-01
+### Thêm mới
+- **Form thêm tài khoản của kênh từ gói Store có nút Mở Kết nối**, cạnh ô chọn tài khoản đã nối ở trang Kết nối, giống thẻ Zalo cá nhân. Thiếu tài khoản thì bấm sang nối một lần ở đó, không phải dán lại khoá.
+### Cải thiện
+- **Ô Kiểm tra page của Pancake gọn và đẹp hơn:** ô chọn page cùng kiểu, cùng chiều cao với các ô nhập; bấm Kiểm tra page mà ra đúng một page thì tự chọn luôn. Trên điện thoại tên page hiện đủ, nút Kiểm tra page nằm trên ô chọn.
+- **Đoạn hướng dẫn dài của Pancake, Zernio, WhatsApp cá nhân** gập vào nút (i) cạnh tiêu đề, không còn nằm dưới các ô.
+### Sửa lỗi
+- **Form Zernio, WhatsApp cá nhân, Pancake và API nội bộ không còn hiện thừa ô token kiểu Telegram** ("Dạng 123456789:AbC-xyz" kèm nút Kiểm tra).
+
+## [0.683.1] - 2026-12-01
+### Sửa lỗi
+- **Việc Auto chạy được khi bộ não việc nền là ChatGPT (Codex).** Trước đây mục tiêu dừng ngay với lý do "còn công cụ native" và chưa gọi model lượt nào. Giờ Javis chạy Codex ở chế độ chỉ chữ: tắt công cụ chạy lệnh, web, ghi file, không MCP, sandbox chỉ đọc. Lời khuyên trên thẻ việc cũng nêu ChatGPT là một lựa chọn chạy được.
+### Bảo mật
+- **Các lượt chỉ chữ chạy trên Codex không còn giữ shell.** Lượt phán xử nhóm, chính sách trả lời và các lượt đọc chữ người lạ chạy trên Codex trước đây chỉ bị gỡ MCP. Giờ chúng dùng chung công thức chỉ chữ đã kiểm của lượt nhóm.
+
+## [0.683.0] - 2026-12-01
+### Thêm mới
+- **Khung Bàn với Agent có nút + để đính kèm ảnh và file.** Agent mở file ra đọc rồi mới trả lời. Dán ảnh thẳng vào ô cũng được, và tin đã gửi vẫn hiện kèm file sau khi tải lại trang.
+- **Số điện thoại và email của khách tách thành hai dòng ở bảng Thông tin.** Email có dấu @, mỗi dòng có cây bút để sửa ngay tại chỗ. Khách để lại email sau thì không còn đè mất số điện thoại.
+- **Dừng Agent giữa chừng.** Khi Agent đang trả lời, nút Gửi đổi thành nút Dừng màu đỏ. Bấm là Agent dừng ngay, lần hỏi sau Agent đọc lại toàn bộ cuộc chat với khách.
+### Sửa lỗi
+- **Thẻ Javis Core ở trang Cộng sự không còn đè chữ lên giờ khi kéo cột hẹp.** Nhãn Hệ thống tự thu gọn, chật quá thì nhường chỗ để giờ luôn đọc rõ như các trợ lý khác.
+
+## [0.682.0] - 2026-12-01
+### Thêm mới
+- **Bot Fanpage nhắn riêng cho người bình luận**: khi bật ở thẻ Page (chỉ khi bình luận do bot tự trả lời công khai), bot được gửi một tin nhắn riêng Messenger hoặc Instagram cho người bình luận, ví dụ khi họ xin link hay thông tin. Phần nhắn riêng không bao giờ hiện công khai, mỗi bình luận chỉ một tin theo luật của Meta, và tin đó hiện trong Hộp thư như khi chủ bấm "Nhắn riêng". Mặc định tắt.
+
+## [0.681.4] - 2026-12-01
+### Cải thiện
+- **Thẻ Tin gửi khách trong Bàn với Agent gửi được luôn.** Sửa chữ ngay trong thẻ rồi bấm Gửi khách, không phải đưa vào ô trả lời nữa. Gửi xong thẻ mờ đi, kèm dấu Đã gửi khách và giờ gửi.
+- **Nút Nhắn riêng dưới bình luận mở hẳn khung chat riêng.** Chưa có chat riêng thì khung vẫn chuyển sang chat riêng với người đó, ghi rõ chưa nhắn riêng (cả bạn lẫn A.I.) và có ô gõ tin đầu tiên, tách khỏi ô trả lời bình luận. Mũi tên ở đầu khung đưa về bình luận.
+### Sửa lỗi
+- **Bot trả lời bình luận không còn nói là đã nhắn riêng.** Bot không tự nhắn riêng được, nên giờ được dặn không bao giờ nói đã gửi gì qua Messenger, chỉ mời khách nhắn tin cho Trang.
+
 ## [0.681.3] - 2026-11-30
 ### Sửa lỗi
 - **Nút thu khung chat khi đang mở file bấm được trở lại.** Trước đây dải mục lục ở mép phải phủ lên nút này, nên rê chuột vào là mục lục bung ra và bấm không trúng nút. Giờ nút nằm trên dải mục lục, rê vào không còn mở mục lục.
