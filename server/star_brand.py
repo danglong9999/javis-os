@@ -22,9 +22,12 @@ def _swap(s: str) -> str:
              .replace("Javis", SHORT).replace("JAVIS", SHORT.upper()))
 
 
-def _js_version() -> str:
+_JS_UPD = _JS.parent / "star-update.js"  # nút "Cập nhật phiên bản mới" (server/star_update.py)
+
+
+def _js_version(p: Path = _JS) -> str:
     try:
-        return f"{zlib.crc32(_JS.read_bytes()):08x}"
+        return f"{zlib.crc32(p.read_bytes()):08x}"
     except OSError:
         return "0"
 
@@ -41,6 +44,7 @@ def apply_html(html: str) -> str:
     head = head.replace('content="Javis OS"', f'content="{NAME}"').replace('content="Javis"', f'content="{SHORT}"')
     cfg = json.dumps({"name": NAME, "short": SHORT}, ensure_ascii=False).replace("</", "<\\/")
     inject = (f"<script>window.STAR_BRAND={cfg};</script>\n"
-              f'<script src="/static/star-brand.js?v={_js_version()}" defer></script>\n')
+              f'<script src="/static/star-brand.js?v={_js_version()}" defer></script>\n'
+              f'<script src="/static/star-update.js?v={_js_version(_JS_UPD)}" defer></script>\n')
     return head + inject + html[head_end:]
 

@@ -537,6 +537,8 @@ for _mt, _ext in (("application/vnd.openxmlformats-officedocument.spreadsheetml.
 import tinh_gon  # noqa: E402
 import static_bundle  # noqa: E402
 import star_brand  # noqa: E402  Star OS (fork)
+import star_update  # noqa: E402  Star OS (fork)
+app.include_router(star_update.router)  # Star OS (fork): nút Cập nhật phiên bản mới
 import session_assets_scan  # noqa: E402
 
 # Minified scripts and styles survive a restart (tinh_gon.set_cache_dir, 2026-11-09): outside the code tree, so an update
