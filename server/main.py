@@ -91,6 +91,7 @@ import borrowed_eyes   # mắt mượn: bộ não khác xem hộ ảnh khi model
 import image_vision
 import openai_oauth
 import signin_loss   # a plan card that lost its sign-in moves the turn on, like one out of quota (2026-11-12)
+import glitch_tokens   # junk Chinese spam tokens a model can emit are removed from bot answers (2026-11-30)
 import claude_update   # tự chạy `claude update` hằng ngày để model mới hiện ra
 import sdk_update      # same daily tick: the claude-agent-sdk package moves to newer releases of its series
 import agy_update      # cùng việc đó cho Antigravity CLI: `agy update` hằng ngày (0.137.0)
@@ -19488,9 +19489,13 @@ async def version_info():
     st = _read_update_state()
     # self_update_off: mã lý do để UI nói ĐÚNG máy này thiếu gì thay vì một câu chung chung.
     # Rỗng khi tự cập nhật được - frontend chỉ đọc nó ở nhánh không có nút.
-    return {"current": cur, "latest": latest, "update_available": avail,
-            "mode": mode, "platform": _host_platform(), "can_self_update": can, "error": err,
-            "self_update_off": ly_do, "previous_version": st.get("previous_version")}
+    out = {"current": cur, "latest": latest, "update_available": avail,
+           "mode": mode, "platform": _host_platform(), "can_self_update": can, "error": err,
+           "self_update_off": ly_do, "previous_version": st.get("previous_version")}
+    # 2026-12-02: an install still pulling the ghcr.io copy gets the one-time move to the official image.
+    if deploy_info.pulls_from_github():
+        out["image_move"] = {"from": deploy_info.image_source(), "to": deploy_info.OFFICIAL_IMAGE}
+    return out
 
 
 @app.get("/update/status")
@@ -29304,6 +29309,15 @@ async def _bot_doc_stream(stream, *, progress, runtime_trace, prov, api_model):
     except Exception as e:
         print(f"[bot {prov}] {type(e).__name__}: {e}", file=__import__('sys').stderr)
         loi.append(str(e))
+    junk = glitch_tokens.found(out)
+    if junk:
+        # 2026-11-30: a Zalo group bot ended a short answer with "彩神争霸电脑版", the name of a Chinese gambling app that
+        # is a single token of the GPT-4o tokenizer (see glitch_tokens.py). Removed here so the bot's history never keeps
+        # it; an answer that was nothing but junk is the turn's error, never an empty message to the customer.
+        print(f"[bot {prov} {actual_model}] removed glitch token(s) from the answer: {junk}", file=sys.stderr)
+        out = glitch_tokens.strip(out)
+        if not out:
+            loi.insert(0, f"The model ({actual_model}) answered only with junk tokens: {' '.join(junk)[:80]}")
     if signin_loss.is_signin_answer(out):
         # 2026-11-22: Claude Code prints a lost sign-in ("Failed to authenticate: this login reached its time limit...")
         # as the answer, and a bot posted it to a customer group. It is the turn's error: the caller returns it as a
@@ -36132,6 +36146,14 @@ def _partner_muted(session_row) -> bool:
         return False
 
 
+def _agent_schedules(root: str) -> dict:
+    """Reminders and loops of one brain for the assistants' Jobs tab (agent_jobs._schedule_jobs): the same views the
+    Tasks page lists, so both agree on what runs as which assistant and whether it is running."""
+    st_all = loop_feature.read_state(root)
+    return {"reminders": reminders_feature.live_views(root),
+            "loops": [loop_feature.loop_view(root, lp, st_all) for lp in loop_feature.list_loops(root)]}
+
+
 @app.get("/agents/jobs/counts")
 async def agent_jobs_counts(brain: str = "brain"):
     """Huy hiệu và chấm trạng thái trên thẻ trợ lý (trang Cộng sự): {slug: {running, needs_you, waiting, done, failed}}
@@ -36145,7 +36167,7 @@ async def agent_jobs_counts(brain: str = "brain"):
         counts = agent_jobs.active_counts(keys, root, brain_keys=_brain_keys(brain), teams=teams,
                                           tasks=tasks_feature.store, sessions=get_store(), goals=goals,
                                           principal=principal, marks=job_marks.marks(root),
-                                          runs=_workflow_runs_store())
+                                          runs=_workflow_runs_store(), schedules=lambda: _agent_schedules(root))
         return {"ok": True, "counts": counts}
     return await asyncio.to_thread(_do)
 
@@ -36187,7 +36209,8 @@ async def agent_jobs_list(slug: str, brain: str = "brain", source: str = "all", 
         out = agent_jobs.collect(key or "", slug, root, brain_keys=_brain_keys(brain), teams=teams,
                                  tasks=tasks_feature.store, sessions=get_store(), goals=goals, principal=principal,
                                  source=source, bucket=bucket, cursor=cursor, limit=limit, marks=job_marks.marks(root),
-                                 runs=_workflow_runs_store(), steps_of=_workflow_steps_of(root))
+                                 runs=_workflow_runs_store(), steps_of=_workflow_steps_of(root),
+                                 schedules=lambda: _agent_schedules(root))
         out["board"] = tasks_feature.store.board_mode(root)
         out["max_workers"] = tasks_feature.max_workers
         out["teams"] = _agent_jobs_teams(key, root)

@@ -324,9 +324,22 @@ GitHub Actions không còn là chốt bắt buộc: bản mới được kiểm 
 3. `tests/known_failures.json` chỉ ghi test đỏ vì lý do nằm ngoài mã, mỗi dòng kèm lý do. Test đỏ mới, hoặc test trong
    danh sách đã xanh lại, đều làm lệnh đỏ, nên danh sách không che được lỗi mới và không nằm đó mãi.
 4. Đang sửa thì chỉ chạy test liên quan (`python tests/run.py <từ khoá>`); cả bộ chạy một lần trước khi phát hành.
-5. Phát hành: merge PR, workflow **Release** trên GitHub đánh số. Khi `VERSION` trên `main` đã tăng, lấy `main` mới
-   nhất về rồi build và đẩy image:
+5. Phát hành: merge PR, workflow **Release** trên GitHub đánh số. Khi `VERSION` trên `main` đổi, workflow **Publish image**
+   (`.github/workflows/publish-image.yml`) tự lo image: `git.javisos.com` chưa có bản đó thì nó build bằng chính
+   `tools/image/build.sh` và đẩy lên đó (xác thực bằng token OIDC của GitHub, không có mã bí mật nào lưu sẵn; kho chỉ nhận
+   token từ đúng file workflow này trên `main`), rồi chép đúng image đó sang `ghcr.io/blogminhquy/javis-os` (số bản và
+   `latest`) cho máy Docker cài trước 0.686.0. Từ 2026-12-02: bản do phiên khác phát hành từng nằm không có image vì không
+   ai nhớ build. Nhiều bản dồn dập thì chỉ bản mới nhất được build.
+6. Máy cloud chỉ build khi GitHub không build được:
    `PROXY_CA=/root/.ccr/ca-bundle.crt JAVIS_PUSH_TOKEN_FILE=<file khoá> tools/image/build.sh` (bật Docker trước bằng `dockerd &`).
-6. File cài đặt chỉ build lại khi `packaging/` đổi, rồi đẩy bằng `python tools/image/publish_download.py <file> desktop/<tên>`.
+   Workflow thấy image đã có thì chỉ chép sang ghcr.io; nếu nó đã chạy xong trước đó thì bấm **Run workflow** để chép lại.
+7. File cài đặt chỉ build lại khi `packaging/` đổi, rồi đẩy bằng `python tools/image/publish_download.py <file> desktop/<tên>`.
    GitHub không còn build hay đăng image và file cài khi merge (`release.yml` chỉ đánh số, `docker-publish.yml` và
    `desktop-installers.yml` trên `main` chỉ chạy tay).
+8. Bản dự phòng tự theo GitHub (từ 2026-12-02). `git.javisos.com` hỏi GitHub trước; GitHub không trả lời thì đọc bản sao
+   trên Cloudflare R2, cuối cùng mới tới bản cũ trên GitLab. Workflow **Mirror to R2** (`.github/workflows/mirror-r2.yml`)
+   chạy `tools/mirror/sync_r2.py` sau mỗi lần đẩy lên `main` và 10 phút một lần: chép javis-os, javis-store, javis-zalo
+   (bản git tĩnh), file lẻ máy cài đọc, gói store và file nén từng tag của javis-zalo. Chỉ chép thứ đã đổi, xác thực bằng
+   token OIDC như workflow image nhưng chỉ được ghi các khoá dự phòng. File nén theo tag ghi một lần rồi không bao giờ
+   thay, vì npm nhớ byte của bản đã cài. Muốn chạy tay từ máy cloud:
+   `JAVIS_PUSH_TOKEN_FILE=<file khoá> python tools/mirror/sync_r2.py` (thêm `--dry-run` để chỉ xem).
