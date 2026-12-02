@@ -1545,10 +1545,25 @@ class MessengerBot(HangLuot):
                                             "Missing the Page id, Page access token or App secret.")
             return
         sub = {"ok": True}
-        async with httpx.AsyncClient(timeout=httpx.Timeout(20.0)) as c:
-            info = await whoami(c, self.page_id, self.token, self.app_secret)
-            if info.get("ok"):
-                sub = await subscribe_page(c, self.page_id, self.token)
+        # Star OS (fork): lỗi MẠNG tới Meta lúc khởi động (VPS -> graph.facebook.com chập chờn) thì thử lại,
+        # giãn dần 30 giây -> 10 phút, thay vì đứng ở "Lỗi" tới khi có người bật lại bot tay.
+        wait = 30
+        while True:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(20.0)) as c:
+                info = await whoami(c, self.page_id, self.token, self.app_secret)
+                if info.get("ok"):
+                    sub = await subscribe_page(c, self.page_id, self.token)
+            if info.get("ok") or not info.get("net") or self._stop:
+                break
+            self.status = "error"
+            self.last_error = info.get("error", "") + localefmt.chu(
+                f" (tự thử lại sau {wait} giây)", f" (retrying in {wait}s)")
+            print(f"[messenger] Page {self.page_id}: {info.get('error', '')}; retry in {wait}s", file=sys.stderr)
+            for _ in range(wait):
+                if self._stop:
+                    return
+                await asyncio.sleep(1)
+            wait = min(wait * 2, 600)
         if not info.get("ok"):
             self.status = "error"
             self.last_error = info.get("error", "")
@@ -1679,7 +1694,9 @@ async def whoami(client, page_id, token, app_secret: str = "") -> dict:
         r = await client.get(f"{GRAPH}/{page_id}", params=params)
         d = r.json() or {}
     except Exception as e:
-        return {"ok": False, "error": localefmt.chu(f"Không nối được Meta: {e}", f"Could not reach Meta: {e}")}
+        e = str(e) or type(e).__name__  # Star OS (fork): ConnectTimeout có chuỗi rỗng
+        return {"ok": False, "net": True,
+                "error": localefmt.chu(f"Không nối được Meta: {e}", f"Could not reach Meta: {e}")}
     if d.get("error") or str(d.get("id") or "") != str(page_id):
         e = d.get("error") or {}
         if "appsecret_proof" in str(e.get("message") or ""):
