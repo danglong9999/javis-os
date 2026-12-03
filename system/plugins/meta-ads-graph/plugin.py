@@ -111,7 +111,12 @@ async def _insights(args, ctx):
     if err:
         return err
     args = args or {}
-    params = {"fields": _INSIGHT_FIELDS, "level": (args.get("level") or "account")}
+    level = args.get("level") or "account"
+    # Star OS (fork): kèm tên/ID theo cấp, không thì các dòng cấp chiến dịch/nhóm/mẫu không biết của ai.
+    names = {"campaign": "campaign_id,campaign_name,",
+             "adset": "campaign_name,adset_id,adset_name,",
+             "ad": "campaign_name,adset_name,ad_id,ad_name,"}.get(str(level), "")
+    params = {"fields": names + _INSIGHT_FIELDS, "level": level}
     since, until = str(args.get("since") or "").strip(), str(args.get("until") or "").strip()
     if since and until:
         params["time_range"] = json.dumps({"since": since, "until": until})
