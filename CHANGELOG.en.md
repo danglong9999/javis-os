@@ -8,6 +8,102 @@ English entries start at 0.66.0. Every earlier release is described in the Vietn
 
 Format: each release is a `## [x.y.z] - date` block, with changes grouped under `### Added / Fixed / Improved / Security`.
 
+## [0.691.1] - 2026-12-03
+### Improved
+- **The ring around a partner's picture now shows chats only.** Spinning blue while it answers in chat, green once it answered and you have not read it, red when it needs your review. Background jobs light nothing, and the "Running" block lists only partners answering a chat.
+- **The partner card no longer says "Working",** since the blue ring already says it. Only "Needs you" stays, when there is something to look at.
+
+## [0.691.0] - 2026-12-03
+### Improved
+- **See at a glance which partner is working.** Each partner's picture has a coloured ring: spinning blue while working (answering in chat included), red when it needs your review, green when just finished. No hover needed.
+- **Running partners move to the top of the list,** in a "Running" block right under Javis Core. The orange "waiting" colour is gone.
+
+## [0.690.0] - 2026-12-03
+### Added
+- **Add an MCP by pasting its link and clicking Connect.** Javis probes the server before saving: an open server just works, one that wants a sign-in opens the sign-in page right away, one that wants a key shows a single API key box. The name fills itself in, the rest sits under Advanced.
+- **Asking Javis in chat to add an MCP returns the sign-in link.** Once signed in, the connection switches on and Javis reports back in that same chat.
+- **A connection card that is red for want of a sign-in has a Sign in button on the card.**
+### Security
+- **Read-only asks only for read access.** A read-only OAuth connection no longer requests scopes such as trade, send or delete when the server offers a separate read scope.
+
+## [0.689.6] - 2026-12-03
+### Fixed
+- **A Zalo message sent by name no longer reaches someone with a similar name.** Asking Javis to message "Quy" could reach "Quynh", whose name contains those letters. Javis now runs javis-zalo 1.15.0: a name search says whether each hit matched the whole name, whole words or only part of a word, and Javis sends only when exactly one chat is safe; otherwise it asks you which one. Existing Zalo connections move to the new version on their own, no reinstall.
+
+## [0.689.5] - 2026-12-03
+### Fixed
+- **A Zalo group bot set to Every message answers photos sent with no words.** Before, a plain group photo was only remembered for that person's next message, in every mode, so the bot stayed silent when a customer sent only photos. Now several photos in a row from one person get one answer once they have stopped for 20 seconds; a message from them meanwhile is answered with the photo attached, never twice. Other modes are unchanged.
+
+## [0.689.4] - 2026-12-03
+### Fixed
+- **A full-access customer bot no longer forgets a staff message when a turn fails.** When the bot's previous turn sent nothing, the next one is shown again what the staff and the owner wrote in the private chat, so it does not contradict what the staff just told the customer.
+
+## [0.689.3] - 2026-12-03
+### Fixed
+- **Customer bots on Claude Code no longer answer like a coding assistant.** A bot's turn now runs in an empty folder of its own, loads none of the owner's CLAUDE.md or settings, and the customer's words always come labelled "[Customer message]". Before, a first message of just a sticker or a short word could get "what do you want me to do in E:\JAVIS-OS?".
+### Security
+- **An answer naming one of the server's folders never reaches a customer.** Javis holds it back and tells the owner in the bell. A path on the customer's own computer (such as C:\Users) still goes out.
+
+## [0.689.2] - 2026-12-03
+### Improved
+- **A slimmer mode bar on the Chatbot page.** The "Javis drafts" button is gone (on desktop and on the phone sheet), leaving "A.I. replies" and "I reply". The composer already has a button for Javis to write a reply. A chat that is already in "Javis drafts" mode still shows the button, so it can be switched to another mode.
+
+## [0.689.1] - 2026-12-03
+### Fixed
+- **A restricted background workflow step of an agent on Ollama now really runs on Ollama.** It used to run on Claude Code without a word, dropping the chosen Ollama model. The step now runs on Ollama (local or Ollama Cloud) with only the tools the step grants and no shell. If Ollama is not set up or cannot be reached, the step fails with a clear error instead of moving to Claude Code.
+
+## [0.689.0] - 2026-12-03
+### Added
+- **Sort chats into projects by asking.** Say "suggest projects for my unsorted chats" and Javis lists which chat fits which project, as Sure or Maybe, with the words that matched. Say "put this chat in project X" and it does. Javis only looks at the chats of the open brain and never creates a project. A chat already in another project moves only when you say so.
+- **Put chats in projects by themselves (optional).** The project menu of the chat list has a new switch, "Put chats in projects by themselves", off by default. When it is on, a chat in no project that clearly belongs to one goes into it, with a line "Added this chat to the project" and an Undo button. A chat that only may belong gets a suggestion line with an "Add to it" button. Each chat is told once.
+- A project note of kind "term" works as a keyword that tells the project's chats apart.
+
+## [0.688.0] - 2026-12-03
+### Added
+- **A bot's answer under a Facebook comment names the commenter.** The bot's public answer under a Page comment now tags the person who commented (blue name, they get a notification). Meta allows the tag only for an app with the Page Mentioning feature: on a Page where it is refused, or where the tag comes out as raw text, Javis posts the answer again without the tag and stops tagging on that Page. Instagram is unchanged.
+
+## [0.687.0] - 2026-12-03
+### Added
+- **A bot out of model quota can answer on the next model.** Each bot's settings have a new switch, "Model out of quota: answer on the next model". When it is on and the bot's model runs out of quota (for example Antigravity's "quota reached"), the bot answers the customer on the next model of the Models page's order, keeping its Agent and access level. A turn that already used a tool is not run again, so nothing is done twice. The customer never sees the routing line. Off by default.
+
+## [0.686.22] - 2026-12-03
+### Improved
+- **Reminder results fold to a one-line strip.** A reminder or loop that ran fine folds to a strip like the background-job strip of the top bar: an icon, the schedule's name and the run time. A tap opens the result, with an icon button to the Recurring work page. Failed, blocked, asking or unverified cards stay open so they are read at once. The page button on job cards is now an icon, with fewer words.
+- **Plain reminders go to the bell.** A plain reminder (take medicine, go for a walk) now shows in the bell, the phone push and Telegram only, not in the chat. A job's result (a post, a report) still comes to the chat, where the assistant can read it on the next message.
+### Fixed
+- **Long schedules no longer lose their last steps.** A schedule's text used to be cut at 2,000 characters without a word, so a many-step job could skip its later steps. It is now kept whole up to 20,000 characters; anything longer is refused when it is created or edited, so it can be shortened or split.
+
+## [0.686.21] - 2026-12-03
+### Fixed
+- **Scheduled jobs write in their own brain.** A background job's file tools used to follow the brain of the most recent chat, so a job of brain A could write into brain B. Each job now stays in its own brain.
+- **A coding loop at Full access can write under Javis/.** It used to be held back like a lighter level.
+- **Long text inside a stored tool result can be read.** `javis_query` no longer refuses a path that points at a long text or an object.
+- **The model-change notice carries the number to undo it,** and a skipped model is no longer counted as a failed run.
+- **Customer bots know the current time,** so they can tell whether a message came before or after an order. The stored conversation keeps the customer's own words.
+- **The phone keyboard no longer hides a reply draft in the Inbox.** While a draft is edited the extra buttons step aside and Send scrolls into view.
+- **The "remembered" note under an answer lists this chat's memories only,** not one another chat just saved.
+- **The Tasks page no longer throws after leaving it during an undo countdown.**
+- **Windows: Javis finds a Claude Code installed from inside the Claude Desktop app,** and the missing-Claude message says how to reinstall it properly.
+
+## [0.686.20] - 2026-12-03
+### Fixed
+- **The Hostinger install link points at GitHub again.** Hostinger's "Compose from URL" field does not take the git.javisos.com link, so the install docs (README, DEPLOY, QUICKSTART and their translations) now use the GitHub link: https://raw.githubusercontent.com/blogminhquy/javis-os/main/docker-compose.hostinger.yml
+
+## [0.686.19] - 2026-12-03
+### Improved
+- **A Muse guide.** A new page explains the two ways to use Muse in Javis: Meta's official API key through the OpenAI Compatible card (recommended), or a Muse account cookie through Muse Gateway (beta). The Muse card on the Models page links to it under the cookie box, in the warning when the gateway cannot be reached, and in the (i) button.
+- **Muse Gateway installs with one command.** Javis builds the gateway from its open source code and hosts it on git.javisos.com with checksums: on Windows `irm https://git.javisos.com/dl/muse/latest/install.ps1 | iex`, on macOS and Linux `curl -fsSL https://git.javisos.com/dl/muse/latest/install.sh | sh`. With Javis in Docker on a VPS, add the `git.javisos.com/muse-gateway` service to the compose file; the guide has the YAML.
+### Fixed
+- **On a Mac, Javis reads Muse Gateway's admin key by itself** (it used to look in the wrong folder, so the key had to be typed).
+- **When the gateway moves to another port (`muse serve --port 8090`), Javis follows it** without the address being typed again.
+
+## [0.686.18] - 2026-12-03
+### Fixed
+- **Every Claude run follows the account order of the Claude Code card.** Only the dashboard chat, Telegram and background work did before. Summaries, titles, bots with tools, the wiki lint, workflow steps and voice calls still ran on account 1, even with account 1 switched off.
+- **The usage ring is kept per account.** Moving to another account no longer shows the old account's percentages and plan name (a Max account in first place still read "Claude · Pro" at 71%).
+- **The Claude Code card names the claude.ai sign-in that runs, its e-mail and plan,** with a **Switch claude.ai account** button. "Get a new token" only replaced the backup token, while the old sign-in (possibly another account) kept running without the card saying so.
+- **Connect Claude: when step 2 cannot get the backup token, the card says step 1 signed in,** with a retry and Later. The card used to keep reading "Not signed in", so the whole sign-in looked failed. Javis also waits longer (45 seconds) for Claude Code on a slow machine.
+
 ## [0.686.17] - 2026-12-02
 ### Fixed
 - **Older Docker installs get new versions through ghcr.io again.** In 0.686.16 the check on the ghcr.io copy tripped over a line break, so the copy was not pushed and machines still pulling from ghcr.io saw no new version. The next version is copied as usual.

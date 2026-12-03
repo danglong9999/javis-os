@@ -6,6 +6,102 @@ Lịch sử phiên bản Javis OS. Bản mới nhất ở trên cùng. Xem ngay 
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [0.691.1] - 2026-12-03
+### Cải thiện
+- **Vòng màu quanh ảnh cộng sự giờ chỉ báo khung chat.** Xanh dương quay khi cộng sự đang trả lời trong chat, xanh lá khi đã trả lời mà bạn chưa xem, đỏ khi cần bạn duyệt. Việc chạy ngầm không còn tô màu, và khối "Đang chạy" chỉ gồm cộng sự đang trả lời chat.
+- **Thẻ cộng sự thôi ghi chữ "Đang làm",** vì vòng xanh đã nói điều đó. Chỉ còn "Cần bạn" khi có việc phải xem.
+
+## [0.691.0] - 2026-12-03
+### Cải thiện
+- **Nhìn là biết cộng sự nào đang làm.** Ảnh mỗi cộng sự có một vòng màu: xanh dương quay khi đang làm (cả lúc đang trả lời trong chat), đỏ khi cần bạn duyệt, xanh lá khi vừa xong. Không cần rê chuột.
+- **Cộng sự đang chạy lên đầu danh sách,** trong khối "Đang chạy" ngay dưới Javis Core. Màu cam "đang chờ" bỏ đi cho gọn.
+
+## [0.690.0] - 2026-12-03
+### Thêm mới
+- **Thêm MCP chỉ cần dán link rồi bấm Kết nối.** Javis tự dò máy chủ trước khi lưu: vào được thì xong, đòi đăng nhập thì mở trang đăng nhập ngay, đòi key thì hiện đúng một ô API key. Tên tự điền, phần còn lại nằm trong Nâng cao.
+- **Nhờ Javis thêm MCP qua chat thì nhận luôn link đăng nhập.** Đăng nhập xong kết nối tự bật và Javis báo lại vào đúng chat đó.
+- **Thẻ kết nối báo đỏ vì chưa đăng nhập có nút Đăng nhập ngay trên thẻ.**
+### Bảo mật
+- **Mức chỉ đọc chỉ xin quyền đọc.** Kết nối OAuth ở mức chỉ đọc không còn xin thêm các quyền như giao dịch, gửi, xoá khi máy chủ có sẵn quyền đọc riêng.
+
+## [0.689.6] - 2026-12-03
+### Sửa lỗi
+- **Nhắn Zalo theo tên không còn gửi nhầm người có tên na ná.** Trước đây bảo Javis nhắn "Quý" thì có thể tin đi tới "Quỳnh" vì tên này chứa mẩu chữ đó. Javis giờ chạy javis-zalo 1.15.0: kết quả tìm theo tên ghi rõ khớp đúng cả tên, đúng nguyên chữ hay chỉ một mẩu chữ, và Javis chỉ gửi khi có đúng một cuộc chat an toàn, còn lại thì hỏi anh chị chọn ai. Kết nối Zalo cũ tự chuyển sang bản mới, không cần cài lại.
+
+## [0.689.5] - 2026-12-03
+### Sửa lỗi
+- **Bot nhóm Zalo ở chế độ Mọi tin trả lời cả ảnh gửi không kèm chữ.** Trước đây ảnh trơn trong nhóm chỉ được nhớ cho tin người đó nhắn sau, ở mọi chế độ, nên bot im khi khách chỉ gửi ảnh. Nay một người gửi liền nhiều ảnh thì bot chờ người đó ngừng gửi 20 giây rồi trả lời một lần; người đó nhắn chữ trong lúc chờ thì bot trả lời tin chữ kèm ảnh, không trả lời hai lần. Các chế độ khác giữ nguyên.
+
+## [0.689.4] - 2026-12-03
+### Sửa lỗi
+- **Bot chăm khách mức Toàn quyền không còn quên tin nhân viên gửi tay khi một lượt bị hỏng.** Lượt bot trước không gửi được gì thì lượt sau được xem lại các tin nhân viên và chủ đã gửi trong chat riêng, nên không trả lời ngược với điều nhân viên vừa báo khách.
+
+## [0.689.3] - 2026-12-03
+### Sửa lỗi
+- **Bot chăm khách chạy Claude Code không còn trả lời như trợ lý lập trình.** Lượt của bot giờ chạy trong một thư mục trống riêng, không nạp CLAUDE.md hay cài đặt của chủ, và tin của khách luôn kèm nhãn "[Tin nhắn của khách]". Trước đây, ở tin đầu chỉ có sticker hay vài chữ ngắn, bot có thể hỏi lại khách "muốn mình làm gì trong thư mục E:\JAVIS-OS".
+### Bảo mật
+- **Câu trả lời có đường dẫn thư mục của máy chủ không bao giờ tới tay khách.** Javis giữ lại câu đó, không gửi, và báo chủ ở chuông thông báo. Đường dẫn trên máy của chính khách (ví dụ C:\Users) vẫn gửi bình thường.
+
+## [0.689.2] - 2026-12-03
+### Cải thiện
+- **Thanh chế độ của cuộc chat ở trang Chatbot gọn hơn.** Bỏ nút "Javis soạn" (cả trên máy tính lẫn bảng chọn trên điện thoại), chỉ còn "A.I. trả lời" và "Tôi trả lời". Khung soạn tin đã có sẵn nút để Javis soạn câu trả lời. Cuộc chat nào đang ở chế độ "Javis soạn" thì vẫn thấy nút này để chuyển sang chế độ khác.
+
+## [0.689.1] - 2026-12-03
+### Sửa lỗi
+- **Bước workflow chạy nền giới hạn công cụ của agent dùng Ollama giờ chạy đúng bằng Ollama.** Trước đây bước đó âm thầm chạy bằng Claude Code và bỏ mất model Ollama đã chọn. Nay bước chạy bằng Ollama (trên máy hoặc Ollama Cloud), chỉ thấy đúng các công cụ bước đó được cấp, không có lệnh máy. Ollama chưa cài hay không kết nối được thì bước báo lỗi rõ, không chuyển sang Claude Code.
+
+## [0.689.0] - 2026-12-03
+### Thêm mới
+- **Xếp chat vào dự án bằng lời.** Nhắn "gợi ý xếp các chat chưa có dự án" để Javis liệt kê chat nào hợp dự án nào, kèm mức Chắc hay Có thể và từ khớp. Nhắn "xếp chat này vào dự án X" là Javis xếp luôn. Javis chỉ xét chat của bộ não đang mở và không tự tạo dự án mới. Chat đã ở dự án khác chỉ được chuyển khi anh chị nói rõ.
+- **Tự xếp chat vào dự án (tuỳ chọn).** Trong menu chọn dự án ở cột chat có công tắc mới "Tự xếp chat vào dự án", mặc định tắt. Khi bật, chat chưa có dự án mà rõ ràng thuộc một dự án sẽ tự vào dự án đó, kèm dòng "Đã xếp chat này vào dự án" có nút Hoàn tác. Chat chỉ có thể thuộc thì hiện dòng gợi ý kèm nút "Xếp vào". Mỗi chat chỉ được báo một lần.
+- Ghi chú dự án loại "term" được dùng làm từ khoá nhận diện chat của dự án đó.
+
+## [0.688.0] - 2026-12-03
+### Thêm mới
+- **Bot trả lời bình luận Facebook có gắn tên người bình luận.** Câu trả lời công khai của bot dưới một bình luận trên Fanpage giờ gắn tên người đã bình luận (tên tô xanh, họ nhận thông báo). Meta chỉ cho gắn tên khi ứng dụng có tính năng Page Mentioning: Trang nào bị từ chối, hoặc tên hiện ra thành chữ thô, thì Javis tự gửi lại câu trả lời không gắn tên và thôi gắn tên cho Trang đó. Instagram giữ cách cũ.
+
+## [0.687.0] - 2026-12-03
+### Thêm mới
+- **Bot hết lượt dùng model thì trả lời bằng model kế tiếp.** Trong cài đặt từng bot có công tắc mới "Hết lượt dùng model: trả lời bằng model kế tiếp". Bật lên, khi model của bot hết hạn mức (ví dụ Antigravity báo hết quota), bot trả lời khách bằng model kế tiếp theo thứ tự ở trang Models, vẫn đúng vai Agent và mức quyền của bot. Lượt nào bot đã dùng công cụ thì không chạy lại, để không làm một việc hai lần. Khách không thấy dòng báo đổi model. Mặc định tắt.
+
+## [0.686.22] - 2026-12-03
+### Cải thiện
+- **Nhắc hẹn gọn thành một dải.** Nhắc hẹn và vòng lặp chạy xong thu lại thành một dải một dòng giống dải việc nền trên thanh trên cùng: icon, tên lịch, giờ chạy. Chạm vào dải mới mở kết quả, kèm nút icon mở trang Việc định kỳ. Thẻ lỗi, bị chặn, đang hỏi hay chưa xác minh vẫn mở nguyên để anh chị đọc ngay. Nút mở trang trên các thẻ việc giờ là icon, ít chữ hơn.
+- **Lịch chỉ nhắc vào chuông.** Nhắc thuần (nhắc uống thuốc, nhắc đi bộ) giờ chỉ báo ở chuông, thông báo điện thoại và Telegram, không đẩy vào khung chat nữa. Lịch làm việc (viết bài, báo cáo) vẫn về chat để trợ lý đọc được khi anh chị nhắn tiếp.
+### Sửa lỗi
+- **Lịch dài không còn bị cắt mất bước cuối.** Nội dung lịch trước đây bị cắt âm thầm ở 2.000 ký tự, nên việc nhiều bước có thể bỏ sót các bước sau. Nay giữ nguyên tới 20.000 ký tự; dài hơn thì báo ngay lúc tạo hoặc sửa để rút gọn hay tách lịch.
+
+## [0.686.21] - 2026-12-03
+### Sửa lỗi
+- **Việc định kỳ ghi đúng bộ não của nó.** Công cụ đọc, ghi file của một việc chạy nền trước đây theo bộ não anh chị vừa chat gần nhất, nên việc của bộ não A có thể ghi nhầm sang bộ não B. Nay việc nào ghi đúng bộ não của việc đó.
+- **Vòng lặp viết code ở mức Toàn quyền ghi được vào thư mục Javis/.** Trước đây nó bị chặn như mức nhẹ hơn.
+- **Đọc được đoạn chữ dài trong kết quả công cụ đã lưu.** `javis_query` không còn từ chối khi đường dẫn trỏ vào một đoạn chữ dài hay một khối dữ liệu.
+- **Thông báo đổi model có số để hoàn tác,** và một model bị bỏ qua không còn bị tính là chạy lỗi.
+- **Bot trả lời khách biết giờ hiện tại,** nên phân biệt được tin nhắn đến trước hay sau đơn hàng. Lịch sử hội thoại vẫn giữ nguyên lời khách.
+- **Soạn tin trả lời trong Hộp thư trên điện thoại không còn bị bàn phím che.** Khi đang sửa bản nháp, các nút phụ tạm ẩn và nút Gửi tự cuộn vào tầm nhìn.
+- **Phiếu "đã nhớ" dưới câu trả lời chỉ liệt kê điều nhớ trong cuộc chat này,** không lẫn điều một cuộc chat khác vừa ghi.
+- **Trang Việc không báo lỗi khi rời trang lúc đang đếm ngược hoàn tác.**
+- **Windows: Javis tìm thấy Claude Code cài từ bên trong app Claude Desktop,** và câu báo thiếu Claude Code chỉ cách cài lại cho đúng.
+
+## [0.686.20] - 2026-12-03
+### Sửa lỗi
+- **Link cài Hostinger chuyển về GitHub.** Ô "Compose từ URL" của Hostinger không nhận link git.javisos.com, nên tài liệu cài đặt (README, DEPLOY, QUICKSTART và các bản dịch) nay dùng link GitHub: https://raw.githubusercontent.com/blogminhquy/javis-os/main/docker-compose.hostinger.yml
+
+## [0.686.19] - 2026-12-03
+### Cải thiện
+- **Hướng dẫn dùng Muse.** Trang mới giải thích hai cách dùng Muse trong Javis: API key chính thức của Meta qua thẻ OpenAI Compatible (khuyên dùng), hoặc cookie tài khoản Muse qua Muse Gateway (bản beta). Thẻ Muse trên trang Models có link "Hướng dẫn dùng Muse" ngay dưới ô cookie, trong cảnh báo khi không nối được gateway và trong nút (i).
+- **Cài Muse Gateway bằng một lệnh.** Javis build sẵn gateway từ mã nguồn mở và để ở git.javisos.com, kèm mã kiểm tra: Windows dùng `irm https://git.javisos.com/dl/muse/latest/install.ps1 | iex`, macOS và Linux dùng `curl -fsSL https://git.javisos.com/dl/muse/latest/install.sh | sh`. Javis chạy bằng Docker trên VPS thì thêm dịch vụ `git.javisos.com/muse-gateway` vào file compose, hướng dẫn có sẵn đoạn YAML.
+### Sửa lỗi
+- **Trên Mac, Javis tự đọc được khoá quản trị của Muse Gateway** (trước đây tìm sai thư mục nên phải gõ tay).
+- **Gateway đổi cổng (`muse serve --port 8090`) thì Javis tự nhận cổng mới,** không cần gõ lại địa chỉ.
+
+## [0.686.18] - 2026-12-03
+### Sửa lỗi
+- **Mọi việc chạy Claude đều theo đúng thứ tự tài khoản trên thẻ Claude Code.** Trước đây chỉ khung chat, Telegram và việc nền làm đúng. Tóm tắt, đặt tiêu đề, bot có công cụ, quét Wiki, các bước workflow và cuộc gọi thoại vẫn chạy bằng tài khoản 1, kể cả khi tài khoản 1 đã tắt.
+- **Vòng đo hạn mức tách theo từng tài khoản.** Chuyển sang tài khoản khác thì không còn hiện % và tên gói của tài khoản cũ (ví dụ đã chuyển sang Max mà vòng vẫn ghi "Claude · Pro" và 71%).
+- **Thẻ Claude Code ghi rõ phiên claude.ai đang chạy là email nào, gói gì,** kèm nút **Đổi tài khoản claude.ai**. Trước đây "Lấy token mới" chỉ thay token dự phòng, phiên claude.ai cũ (có thể là tài khoản khác) vẫn chạy mà thẻ không nói.
+- **Kết nối Claude, bước 2 không lấy được token dự phòng thì thẻ nói rõ bước 1 đã đăng nhập xong,** kèm nút thử lại và Để sau. Trước đây thẻ vẫn ghi "Chưa đăng nhập" nên người dùng tưởng hỏng cả. Javis cũng chờ Claude Code lâu hơn (45 giây) trên máy chậm.
+
 ## [0.686.17] - 2026-12-02
 ### Sửa lỗi
 - **Máy Docker cũ lại nhận được bản mới qua ghcr.io.** Ở bản 0.686.16, bước kiểm bản chép ghcr.io so sai một dấu xuống dòng nên không đẩy được, máy còn kéo từ ghcr.io chưa thấy bản mới. Bản sau sẽ được chép lên bình thường.

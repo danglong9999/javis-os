@@ -459,34 +459,32 @@
     return '<div class="aj">' + head + toolbarHtml(data, ui) + errs + body + more + foot + "</div>";
   }
 
-  // Huy hiệu việc trên thẻ trợ lý (trang Cộng sự): Đang làm và Cần bạn, tách khỏi công tắc Auto.
+  // Huy hiệu việc trên thẻ trợ lý (trang Cộng sự), tách khỏi công tắc Auto. 0.175.0: nói bằng CHỮ ("Cần bạn 1"); biểu
+  // tượng bàn tay cũ đứng cạnh dấu ghim nên bị đọc thành "ghim bàn tay". 2026-12-03: chỉ còn "Cần bạn n". Việc đang chạy
+  // đã có vòng xanh xoay quanh ảnh (statusOf), nên chữ "Đang làm n" chỉ lặp lại điều mắt đã thấy.
   function badgeHtml(c) {
-    if (!c || (!c.running && !c.needs_you)) return "";
-    var label = tw("ajobs.badge_aria", { running: c.running || 0, needs: c.needs_you || 0 });
-    // 0.175.0: nói bằng CHỮ ("Cần bạn 1", "Đang làm 2"). Biểu tượng bàn tay cũ đứng cạnh dấu ghim nên chủ repo đọc thành
-    // "ghim bàn tay" và không biết nó nghĩa là gì.
+    if (!c || !c.needs_you) return "";
+    var label = tw("ajobs.dot_need", { n: c.needs_you });
     return '<span class="ws-jb" role="img" aria-label="' + esc(label) + '" title="' + esc(label) + '">' +
-      (c.needs_you ? '<span class="ws-jb-need">' + esc(tw("ajobs.chip_needs", { n: c.needs_you })) + "</span>" : "") +
-      (c.running ? '<span class="ws-jb-run">' + esc(tw("ajobs.chip_running", { n: c.running })) + "</span>" : "") + "</span>";
+      '<span class="ws-jb-need">' + esc(tw("ajobs.chip_needs", { n: c.needs_you })) + "</span></span>";
   }
 
-  // 0.191.1 (owner, 16/10/2026: "4 trạng thái xanh nước biển, vàng cam, xanh lá và đỏ ... giống như bên claude"): the dot on
-  // an assistant's avatar. One state, the most urgent first: red needs you (blocked, to review, or failed in the last day),
-  // blue working, orange waiting in line, green finished in the last day. Nothing at all: no dot.
-  function statusOf(c) {
-    if (!c) return "";
-    if (c.needs_you || c.failed) return "need";
-    if (c.running) return "run";
-    if (c.waiting) return "wait";
-    if (c.done) return "done";
+  // 0.191.1: one state per assistant, the most urgent first, drawn as a ring around the avatar (2026-12-02). 2026-12-03:
+  // the ring tells which CHAT is busy, not which background job: red needs you (blocked, to review, or failed in the last
+  // day), blue a chat turn of this assistant running now (`chatting`), green it answered and the owner has not read it
+  // yet (`unread`, the count on the avatar). A job running, waiting or done in the background lights nothing.
+  function statusOf(c, unread) {
+    if (c && (c.needs_you || c.failed)) return "need";
+    if (c && c.chatting) return "run";
+    if (unread > 0) return "done";
     return "";
   }
-  function statusText(c) {
-    var st = statusOf(c);
-    if (!st) return "";
-    var n = st === "need" ? (c.needs_you || 0) + (c.failed || 0) : st === "run" ? c.running : st === "wait" ? c.waiting : c.done;
-    var key = { need: "ajobs.dot_need", run: "ajobs.dot_run", wait: "ajobs.dot_wait", done: "ajobs.dot_done" }[st];
-    return tw(key, { n: n || 0 });
+  function statusText(c, unread) {
+    var st = statusOf(c, unread);
+    if (st === "need") return tw("ajobs.dot_need", { n: (c.needs_you || 0) + (c.failed || 0) });
+    if (st === "run") return tw("ajobs.dot_chat");
+    if (st === "done") return tw("ajobs.dot_replied");
+    return "";
   }
 
   function readDoneOpen() {
