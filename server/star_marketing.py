@@ -1,0 +1,170 @@
+"""Star OS - Phòng Marketing (bản fork danglong9999/javis-os).
+
+Module riêng (không có ở repo gốc), main.py chỉ thêm hai dòng để việc đồng bộ bản gốc ít xung đột.
+
+Lưu các YÊU CẦU marketing của chủ và tiến độ 8 khâu của từng yêu cầu. Việc thật (viết bài, tạo ảnh...) do các
+cộng sự làm qua nút Giao việc có sẵn của Javis (POST /agents/{slug}/jobs): trang dashboard/star-marketing.js giao
+việc, theo dõi việc Kanban rồi ghi kết quả về đây. Module này chỉ giữ sổ, không tự gọi mô hình hay ra ngoài.
+"""
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import threading
+import time
+from pathlib import Path
+
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+
+router = APIRouter()
+
+_DIR = Path(os.getenv("STAR_MARKETING_DIR") or "/data/state/star-marketing")
+_FILE = _DIR / "requests.json"
+_LOCK = threading.Lock()
+
+# Tám khâu, theo thứ tự. `agents`: cộng sự phụ trách (khâu Ảnh/Video có hai người). Giao diện đọc danh sách này.
+STAGES = [
+    {"key": "tiep_nhan", "name": "Tiếp nhận yêu cầu", "icon": "inbox", "agents": ["fp-truong-phong"]},
+    {"key": "y_tuong", "name": "Lên ý tưởng", "icon": "lightbulb", "agents": ["mk-y-tuong"]},
+    {"key": "viet_bai", "name": "Viết bài", "icon": "pen-line", "agents": ["fp-bien-tap"]},
+    {"key": "anh_video", "name": "Tạo ảnh / video", "icon": "image", "agents": ["fp-thiet-ke", "fp-dung-video"]},
+    {"key": "lich_dang", "name": "Lịch đăng / Đăng bài", "icon": "calendar", "agents": ["fp-lich-dang"]},
+    {"key": "quang_cao", "name": "Chạy quảng cáo", "icon": "rocket", "agents": ["fp-quang-cao"]},
+    {"key": "tra_loi", "name": "Trả lời bình luận / tin nhắn", "icon": "messages-square", "agents": ["fp-cham-soc-khach"]},
+    {"key": "chuyen_data", "name": "Chuyển data về Slink", "icon": "database", "agents": ["fp-chuyen-lead"]},
+]
+_KEYS = [s["key"] for s in STAGES]
+# idle: chưa làm | running: cộng sự đang làm | review: có kết quả, chờ chủ duyệt | needs_you: việc dừng, cần chủ
+# done: đã duyệt | skipped: bỏ qua khâu này
+_STATUS = {"idle", "running", "review", "needs_you", "done", "skipped"}
+_MAX_TEXT = 40000
+_MAX_REQ = 300
+
+
+def _load() -> list:
+    try:
+        d = json.loads(_FILE.read_text(encoding="utf-8"))
+        return d if isinstance(d, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def _save(items: list) -> None:
+    _DIR.mkdir(parents=True, exist_ok=True)
+    tmp = _FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, _FILE)
+
+
+def _blank_stage() -> dict:
+    return {"status": "idle", "jobs": [], "result": "", "note": "", "updated": None}
+
+
+def _clip(v, n: int) -> str:
+    return str(v or "").strip()[:n]
+
+
+async def _body(request: Request) -> dict:
+    try:
+        b = await request.json()
+    except Exception:  # noqa: BLE001
+        b = {}
+    return b if isinstance(b, dict) else {}
+
+
+def _err(msg: str, code: int = 400):
+    return JSONResponse({"ok": False, "error": msg}, status_code=code)
+
+
+@router.get("/star/marketing/state")
+async def mk_state():
+    with _LOCK:
+        items = _load()
+    items.sort(key=lambda r: r.get("created") or 0, reverse=True)
+    return {"ok": True, "stages": STAGES, "requests": [r for r in items if not r.get("archived")]}
+
+
+@router.post("/star/marketing/requests")
+async def mk_create(request: Request):
+    b = await _body(request)
+    text = _clip(b.get("text"), 8000)
+    if not text:
+        return _err("Chưa nhập yêu cầu")
+    now = int(time.time())
+    req = {
+        "id": "mk_" + secrets.token_hex(5),
+        "title": _clip(b.get("title"), 120) or text.splitlines()[0][:80],
+        "text": text,
+        "pages": [_clip(p, 120) for p in (b.get("pages") or []) if _clip(p, 120)][:20],
+        "deadline": _clip(b.get("deadline"), 40),
+        "budget": _clip(b.get("budget"), 80),
+        "auto": bool(b.get("auto")),
+        "created": now,
+        "updated": now,
+        "stages": {k: _blank_stage() for k in _KEYS},
+    }
+    with _LOCK:
+        items = _load()
+        items.append(req)
+        live = [r for r in items if not r.get("archived")]
+        if len(live) > _MAX_REQ:
+            return _err("Quá nhiều yêu cầu đang mở, hãy lưu trữ bớt")
+        _save(items)
+    return {"ok": True, "request": req}
+
+
+@router.post("/star/marketing/requests/{rid}/stage")
+async def mk_stage(rid: str, request: Request):
+    """Cập nhật MỘT khâu: {key, status?, result?, note?, job?: {slug, task_id}, reset_jobs?}."""
+    b = await _body(request)
+    key = str(b.get("key") or "")
+    if key not in _KEYS:
+        return _err("Khâu không hợp lệ")
+    with _LOCK:
+        items = _load()
+        req = next((r for r in items if r.get("id") == rid), None)
+        if not req:
+            return _err("Không tìm thấy yêu cầu", 404)
+        st = req.setdefault("stages", {}).setdefault(key, _blank_stage())
+        if "status" in b:
+            if b["status"] not in _STATUS:
+                return _err("Trạng thái không hợp lệ")
+            st["status"] = b["status"]
+        if "result" in b:
+            st["result"] = _clip(b.get("result"), _MAX_TEXT)
+        if "note" in b:
+            st["note"] = _clip(b.get("note"), 4000)
+        if b.get("reset_jobs"):
+            st["jobs"] = []
+        job = b.get("job")
+        if isinstance(job, dict) and job.get("task_id"):
+            j = {"slug": _clip(job.get("slug"), 80), "task_id": _clip(job.get("task_id"), 80),
+                 "kind": _clip(job.get("kind"), 20) or "run", "at": int(time.time())}
+            st.setdefault("jobs", []).append(j)
+            st["jobs"] = st["jobs"][-12:]
+        st["updated"] = int(time.time())
+        req["updated"] = st["updated"]
+        _save(items)
+    return {"ok": True, "request": req}
+
+
+@router.post("/star/marketing/requests/{rid}/edit")
+async def mk_edit(rid: str, request: Request):
+    b = await _body(request)
+    with _LOCK:
+        items = _load()
+        req = next((r for r in items if r.get("id") == rid), None)
+        if not req:
+            return _err("Không tìm thấy yêu cầu", 404)
+        for k, n in (("title", 120), ("text", 8000), ("deadline", 40), ("budget", 80)):
+            if k in b:
+                req[k] = _clip(b.get(k), n)
+        if "auto" in b:
+            req["auto"] = bool(b.get("auto"))
+        if "archived" in b:
+            req["archived"] = bool(b.get("archived"))
+        req["updated"] = int(time.time())
+        _save(items)
+    return {"ok": True, "request": req}

@@ -23,6 +23,7 @@ def _swap(s: str) -> str:
 
 
 _JS_UPD = _JS.parent / "star-update.js"  # nút "Cập nhật phiên bản mới" (server/star_update.py)
+_JS_MKT = _JS.parent / "star-marketing.js"  # trang Phòng Marketing (server/star_marketing.py)
 
 
 def _js_version(p: Path = _JS) -> str:
@@ -45,6 +46,7 @@ def apply_html(html: str) -> str:
     cfg = json.dumps({"name": NAME, "short": SHORT}, ensure_ascii=False).replace("</", "<\\/")
     inject = (f"<script>window.STAR_BRAND={cfg};</script>\n"
               f'<script src="/static/star-brand.js?v={_js_version()}" defer></script>\n'
-              f'<script src="/static/star-update.js?v={_js_version(_JS_UPD)}" defer></script>\n')
+              f'<script src="/static/star-update.js?v={_js_version(_JS_UPD)}" defer></script>\n'
+              f'<script src="/static/star-marketing.js?v={_js_version(_JS_MKT)}" defer></script>\n')
     return head + inject + html[head_end:]
 

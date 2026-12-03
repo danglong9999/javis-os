@@ -4792,6 +4792,8 @@
   "resonance.a3_history": "Recent",
   "resonance.a3_stats": "Last 30 days: {up} helpful, {down} not quite.",
   "resonance.a3_changed": "The lesson changed, please review the list.",
+  "page.marketing.label": "Marketing",
+  "page.marketing.sub": "Hand in a brief: 8 stages from idea to leads in Slink, one assistant per stage",
   "page.teams.label": "Teams",
   "page.teams.sub": "Several assistants working together in one group chat",
   "teams.create": "New team",

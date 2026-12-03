@@ -540,6 +540,8 @@ import static_bundle  # noqa: E402
 import star_brand  # noqa: E402  Star OS (fork)
 import star_update  # noqa: E402  Star OS (fork)
 app.include_router(star_update.router)  # Star OS (fork): nút Cập nhật phiên bản mới
+import star_marketing  # noqa: E402  Star OS (fork)
+app.include_router(star_marketing.router)  # Star OS (fork): Phòng Marketing
 import session_assets_scan  # noqa: E402
 
 # Minified scripts and styles survive a restart (tinh_gon.set_cache_dir, 2026-11-09): outside the code tree, so an update
