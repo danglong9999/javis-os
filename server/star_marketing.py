@@ -2,7 +2,7 @@
 
 Module riêng (không có ở repo gốc), main.py chỉ thêm hai dòng để việc đồng bộ bản gốc ít xung đột.
 
-Lưu các YÊU CẦU marketing của chủ và tiến độ 8 khâu của từng yêu cầu. Việc thật (viết bài, tạo ảnh...) do các
+Lưu các YÊU CẦU marketing của chủ và tiến độ từng khâu, theo hai nhánh: Nội dung & đăng bài, Phân tích quảng cáo. Việc thật (viết bài, tạo ảnh...) do các
 cộng sự làm qua nút Giao việc có sẵn của Javis (POST /agents/{slug}/jobs): trang dashboard/star-marketing.js giao
 việc, theo dõi việc Kanban rồi ghi kết quả về đây. Module này chỉ giữ sổ, không tự gọi mô hình hay ra ngoài.
 """
@@ -24,18 +24,33 @@ _DIR = Path(os.getenv("STAR_MARKETING_DIR") or "/data/state/star-marketing")
 _FILE = _DIR / "requests.json"
 _LOCK = threading.Lock()
 
-# Tám khâu, theo thứ tự. `agents`: cộng sự phụ trách (khâu Ảnh/Video có hai người). Giao diện đọc danh sách này.
-STAGES = [
-    {"key": "tiep_nhan", "name": "Tiếp nhận yêu cầu", "icon": "inbox", "agents": ["fp-truong-phong"]},
-    {"key": "y_tuong", "name": "Lên ý tưởng", "icon": "lightbulb", "agents": ["mk-y-tuong"]},
-    {"key": "viet_bai", "name": "Viết bài", "icon": "pen-line", "agents": ["fp-bien-tap"]},
-    {"key": "anh_video", "name": "Tạo ảnh / video", "icon": "image", "agents": ["fp-thiet-ke", "fp-dung-video"]},
-    {"key": "lich_dang", "name": "Lịch đăng / Đăng bài", "icon": "calendar", "agents": ["fp-lich-dang"]},
-    {"key": "quang_cao", "name": "Chạy quảng cáo", "icon": "rocket", "agents": ["fp-quang-cao"]},
-    {"key": "tra_loi", "name": "Trả lời bình luận / tin nhắn", "icon": "messages-square", "agents": ["fp-cham-soc-khach"]},
-    {"key": "chuyen_data", "name": "Chuyển data về Slink", "icon": "database", "agents": ["fp-chuyen-lead"]},
+# Hai nhánh, mỗi nhánh một chuỗi khâu theo thứ tự. `agents`: cộng sự phụ trách (khâu Ảnh/Video có hai người). Khoá khâu
+# không trùng giữa hai nhánh. Chạy quảng cáo, trả lời khách, chuyển data về Slink: chủ tự làm / đã có việc định kỳ, nên
+# không còn là khâu ở đây.
+FLOWS = [
+    {"key": "noi_dung", "name": "Nội dung & đăng bài", "icon": "pen-line",
+     "desc": "Ý tưởng, bài viết, ảnh / video, lịch đăng lên Fanpage, TikTok",
+     "stages": [
+         {"key": "tiep_nhan", "name": "Tiếp nhận yêu cầu", "icon": "inbox", "agents": ["fp-truong-phong"]},
+         {"key": "y_tuong", "name": "Lên ý tưởng", "icon": "lightbulb", "agents": ["mk-y-tuong"]},
+         {"key": "viet_bai", "name": "Viết bài", "icon": "pen-line", "agents": ["fp-bien-tap"]},
+         {"key": "anh_video", "name": "Tạo ảnh / video", "icon": "image", "agents": ["fp-thiet-ke", "fp-dung-video"]},
+         {"key": "lich_dang", "name": "Lịch đăng / Đăng bài", "icon": "calendar", "agents": ["fp-lich-dang"]},
+     ]},
+    {"key": "quang_cao", "name": "Phân tích quảng cáo", "icon": "chart-column",
+     "desc": "Đọc chiến dịch, phân tích, đề xuất cải thiện, hướng dẫn trên Trình quản lý quảng cáo",
+     "stages": [
+         {"key": "doc_qc", "name": "Đọc chiến dịch quảng cáo", "icon": "database", "agents": ["fp-phan-tich"]},
+         {"key": "phan_tich", "name": "Phân tích quảng cáo", "icon": "chart-column", "agents": ["fp-phan-tich"]},
+         {"key": "de_xuat", "name": "Đề xuất cải thiện", "icon": "lightbulb", "agents": ["fp-quang-cao"]},
+         {"key": "huong_dan", "name": "Hướng dẫn trên Trình quản lý QC", "icon": "list-checks", "agents": ["fp-quang-cao"]},
+     ]},
 ]
-_KEYS = [s["key"] for s in STAGES]
+_FLOW = {f["key"]: f for f in FLOWS}
+
+
+def _flow_keys(flow: str) -> list:
+    return [s["key"] for s in (_FLOW.get(flow) or _FLOW["noi_dung"])["stages"]]
 # idle: chưa làm | running: cộng sự đang làm | review: có kết quả, chờ chủ duyệt | needs_you: việc dừng, cần chủ
 # done: đã duyệt | skipped: bỏ qua khâu này
 _STATUS = {"idle", "running", "review", "needs_you", "done", "skipped"}
@@ -83,7 +98,49 @@ async def mk_state():
     with _LOCK:
         items = _load()
     items.sort(key=lambda r: r.get("created") or 0, reverse=True)
-    return {"ok": True, "stages": STAGES, "requests": [r for r in items if not r.get("archived")]}
+    for r in items:
+        r.setdefault("flow", "noi_dung")
+    return {"ok": True, "flows": FLOWS, "requests": [r for r in items if not r.get("archived")]}
+
+
+def _authed_connections() -> set:
+    """Id các kết nối OAuth đã đăng nhập (có mã truy cập)."""
+    try:
+        import oauth_mcp  # noqa: PLC0415  nạp lười như các module fork khác
+        return {k for k, v in (oauth_mcp._load() or {}).items() if v.get("access_token")}
+    except Exception:  # noqa: BLE001
+        return set()
+
+
+@router.get("/star/marketing/channels")
+async def mk_channels():
+    """Kênh để chủ chọn khi tạo yêu cầu: Fanpage (kênh Messenger đã nối), TikTok, và nơi đọc quảng cáo (Meta Ads,
+    TikTok Ads). `connected` = đã đăng nhập tài khoản; chưa thì giao diện hiện mờ, mời sang trang Kết nối."""
+    out = {"content": [], "ads": []}
+    try:
+        import channel_accounts  # noqa: PLC0415
+        accs = channel_accounts.list_accounts() if hasattr(channel_accounts, "list_accounts") else []
+    except Exception:  # noqa: BLE001
+        accs = []
+    for a in accs or []:
+        if (a.get("channel") or "") == "messenger" and a.get("label"):
+            out["content"].append({"type": "fanpage", "label": a["label"], "connected": True,
+                                   "state": a.get("state") or ""})
+    authed = _authed_connections()
+    try:
+        import mcp_store  # noqa: PLC0415
+        conns = mcp_store.list_connections() or []
+    except Exception:  # noqa: BLE001
+        conns = []
+    kinds = {"tiktok-social": ("content", "tiktok"), "tiktok-ads": ("ads", "tiktok_ads"),
+             "meta-ads-graph": ("ads", "meta_ads")}
+    for c in conns:
+        k = kinds.get(c.get("connector_id") or "")
+        if not k:
+            continue
+        out[k[0]].append({"type": k[1], "label": c.get("label") or c.get("name") or k[1],
+                          "connected": bool(c.get("enabled", True)) and c.get("id") in authed})
+    return {"ok": True, **out}
 
 
 @router.post("/star/marketing/requests")
@@ -92,8 +149,18 @@ async def mk_create(request: Request):
     text = _clip(b.get("text"), 8000)
     if not text:
         return _err("Chưa nhập yêu cầu")
+    flow = str(b.get("flow") or "noi_dung")
+    if flow not in _FLOW:
+        return _err("Nhánh không hợp lệ")
+    chans = []
+    for c in (b.get("channels") or [])[:30]:
+        if isinstance(c, dict) and _clip(c.get("label"), 120):
+            chans.append({"type": _clip(c.get("type"), 20), "label": _clip(c.get("label"), 120)})
     now = int(time.time())
     req = {
+        "flow": flow,
+        "channels": chans,
+        "period": _clip(b.get("period"), 80),
         "id": "mk_" + secrets.token_hex(5),
         "title": _clip(b.get("title"), 120) or text.splitlines()[0][:80],
         "text": text,
@@ -103,7 +170,7 @@ async def mk_create(request: Request):
         "auto": bool(b.get("auto")),
         "created": now,
         "updated": now,
-        "stages": {k: _blank_stage() for k in _KEYS},
+        "stages": {k: _blank_stage() for k in _flow_keys(flow)},
     }
     with _LOCK:
         items = _load()
@@ -120,13 +187,13 @@ async def mk_stage(rid: str, request: Request):
     """Cập nhật MỘT khâu: {key, status?, result?, note?, job?: {slug, task_id}, reset_jobs?}."""
     b = await _body(request)
     key = str(b.get("key") or "")
-    if key not in _KEYS:
-        return _err("Khâu không hợp lệ")
     with _LOCK:
         items = _load()
         req = next((r for r in items if r.get("id") == rid), None)
         if not req:
             return _err("Không tìm thấy yêu cầu", 404)
+        if key not in _flow_keys(req.get("flow") or "noi_dung"):
+            return _err("Khâu không hợp lệ")
         st = req.setdefault("stages", {}).setdefault(key, _blank_stage())
         # So-và-đổi: nhiều trang Phòng Marketing có thể cùng mở (máy tính, điện thoại) và cùng theo dõi việc. Trang
         # gửi `expect` = trạng thái nó đang thấy; lệch thì không ghi, để chỉ MỘT trang chuyển khâu hay giao việc.
@@ -166,7 +233,7 @@ async def mk_edit(rid: str, request: Request):
         req = next((r for r in items if r.get("id") == rid), None)
         if not req:
             return _err("Không tìm thấy yêu cầu", 404)
-        for k, n in (("title", 120), ("text", 8000), ("deadline", 40), ("budget", 80)):
+        for k, n in (("title", 120), ("text", 8000), ("deadline", 40), ("budget", 80), ("period", 80)):
             if k in b:
                 req[k] = _clip(b.get(k), n)
         if "auto" in b:
