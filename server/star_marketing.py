@@ -128,6 +128,14 @@ async def mk_stage(rid: str, request: Request):
         if not req:
             return _err("Không tìm thấy yêu cầu", 404)
         st = req.setdefault("stages", {}).setdefault(key, _blank_stage())
+        # So-và-đổi: nhiều trang Phòng Marketing có thể cùng mở (máy tính, điện thoại) và cùng theo dõi việc. Trang
+        # gửi `expect` = trạng thái nó đang thấy; lệch thì không ghi, để chỉ MỘT trang chuyển khâu hay giao việc.
+        if "status" in b and "expect" not in b:
+            # Trang bản cũ (chưa có so-và-đổi) còn mở ở đâu đó: từ chối để nó không ghi đè, chủ tải lại trang là xong.
+            return _err("Trang Phòng Marketing này là bản cũ, hãy tải lại trang", 409)
+        if "expect" in b and st.get("status") != b.get("expect"):
+            return JSONResponse({"ok": False, "conflict": True, "error": "Khâu đã được cập nhật ở nơi khác",
+                                 "request": req}, status_code=409)
         if "status" in b:
             if b["status"] not in _STATUS:
                 return _err("Trạng thái không hợp lệ")

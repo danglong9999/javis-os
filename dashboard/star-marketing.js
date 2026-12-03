@@ -140,8 +140,12 @@
 
   function saveStage(r, key, patch) {
     patch.key = key;
+    // Máy chủ đòi `expect` khi đổi trạng thái: mặc định là trạng thái trang đang thấy.
+    if ("status" in patch && !("expect" in patch)) patch.expect = ((r.stages || {})[key] || {}).status || "idle";
     return api("/star/marketing/requests/" + encodeURIComponent(r.id) + "/stage", { json: patch }).then(function (d) {
-      if (d && d.ok) upd(d.request); else toast((d && d.error) || "Không lưu được", true);
+      if (d && d.ok) upd(d.request);
+      else if (d && d.conflict) { if (d.request) upd(d.request); }   // trang khác đã làm khâu này
+      else toast((d && d.error) || "Không lưu được", true);
       return d;
     });
   }
@@ -151,7 +155,10 @@
     state.busy[r.id + key] = true;
     var slugs = extra === "publish" ? ["fp-lich-dang"] : s.agents;
     var jobs = [];
-    var chain = saveStage(r, key, { status: "running", reset_jobs: extra !== "publish", result: extra === "publish" ? (r.stages[key] || {}).result : "" });
+    var chain = saveStage(r, key, { status: "running", expect: (r.stages[key] || {}).status || "idle", reset_jobs: extra !== "publish",
+      result: extra === "publish" ? (r.stages[key] || {}).result : "" }).then(function (d) {
+      if (!d || !d.ok) { var e = new Error("conflict"); e.conflict = true; throw e; }
+    });
     slugs.forEach(function (slug) {
       chain = chain.then(function () {
         var cur = req() && req().id === r.id ? req() : r;
@@ -170,7 +177,10 @@
       });
     });
     return chain.then(function () { draw(); poll(); })
-      .catch(function (e) { toast(String(e.message || e), true); return saveStage(r, key, { status: "needs_you", note: String(e.message || e) }).then(draw); })
+      .catch(function (e) {
+        if (e && e.conflict) { draw(); return; }
+        toast(String(e.message || e), true); return saveStage(r, key, { status: "needs_you", note: String(e.message || e) }).then(draw);
+      })
       .finally(function () { delete state.busy[r.id + key]; });
   }
 
@@ -233,14 +243,15 @@
           }
         }
       });
-      if (blocked) return saveStage(r, key, { status: "needs_you", note: blocked }).then(draw);
+      if (blocked) return saveStage(r, key, { status: "needs_you", expect: "running", note: blocked }).then(draw);
       if (!done) return;
       var text = parts.length > 1 ? parts.map(function (p) { return "### " + agentName(p.slug) + "\n\n" + p.text; }).join("\n\n") : (parts[0] || {}).text || "";
       if (kind === "publish") text = String(st.result || "") + "\n\n---\n### Kết quả đăng thật\n\n" + text;
       if (kind === "render") text = String(st.result || "") + "\n\n---\n### Video đã ghép (mp4)\n\n" + text;
       var cur = state.requests.find(function (x) { return x.id === r.id; }) || r;
       var auto = cur.auto && AUTO_KEYS.indexOf(key) >= 0 && kind === "run";
-      return saveStage(cur, key, { status: auto ? "done" : (kind === "publish" ? "done" : "review"), result: text }).then(function (d) {
+      return saveStage(cur, key, { status: auto ? "done" : (kind === "publish" ? "done" : "review"), expect: "running", result: text }).then(function (d) {
+        if (!d || !d.ok) { draw(); return; }
         draw();
         if (auto && d && d.ok) {
           var i = state.stages.findIndex(function (s) { return s.key === key; });
@@ -459,7 +470,7 @@
         capability: "code", execution_mode: "auto", brain: BRAIN, idempotency_key: "agent:" + a.agent_key + ":" + slug + ":" + nonce() } });
     }).then(function (d) {
       if (!d || !d.ok || !d.id) throw new Error((d && d.error) || "Không tạo được việc ghép video");
-      return saveStage(r, key, { status: "running", job: { slug: slug, task_id: d.id, kind: "render" } }).then(function () {
+      return saveStage(r, key, { status: "running", expect: st.status, job: { slug: slug, task_id: d.id, kind: "render" } }).then(function () {
         return api("/kanban/run", { form: { id: d.id, brain: BRAIN } });
       });
     }).then(function () { draw(); toast("Đã giao việc ghép video cho " + agentName(slug)); })
