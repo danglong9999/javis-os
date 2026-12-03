@@ -67,9 +67,12 @@
     var seen = {}, media = [];
     (clean.match(/[\w\-./]+\.(?:png|jpe?g|webp|gif|mp4|webm|mov)\b/gi) || []).forEach(function (p) {
       p = p.replace(/^\.?\//, "");
-      if (seen[p] || /^https?:/.test(p)) return; seen[p] = 1; media.push(p);
+      // Tên trần (canh-01.png) không biết nằm thư mục nào: bỏ, chỉ lấy đường dẫn có thư mục.
+      if (seen[p] || /^https?:/.test(p) || p.indexOf("/") < 0) return; seen[p] = 1; media.push(p);
     });
-    var gal = media.slice(0, 12).map(function (p) {
+    var isVid = function (p) { return /\.(mp4|webm|mov)$/i.test(p); };
+    media = media.filter(isVid).concat(media.filter(function (p) { return !isVid(p); }).slice(0, 12));
+    var gal = media.map(function (p) {
       var u = "/files/raw?brain=" + BRAIN + "&path=" + encodeURIComponent(p);
       var body = /\.(mp4|webm|mov)$/i.test(p) ? '<video src="' + esc(u) + '" controls preload="metadata"></video>'
         : '<a href="' + esc(u) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" loading="lazy" alt="" onerror="this.closest(\'figure\').remove()"></a>';
@@ -591,7 +594,7 @@
     ".mkt-edit{margin-top:4px;font-family:var(--font,inherit)}",
     ".mkt-gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:14px}",
     ".mkt-gal figure{margin:0;border-radius:10px;overflow:hidden;border:1px solid var(--border);background:var(--bg3,var(--surface-2))}",
-    ".mkt-gal img,.mkt-gal video{display:block;width:100%;aspect-ratio:4/5;object-fit:cover}",
+    ".mkt-gal img,.mkt-gal video{display:block;width:100%;aspect-ratio:4/5;object-fit:cover}.mkt-gal video{aspect-ratio:9/16;background:#000;object-fit:contain}",
     ".mkt-gal figcaption{font-size:11px;color:var(--text3);padding:4px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
     ".mkt-note{margin-top:12px;font-size:13px;color:var(--text2)}.mkt-note summary{cursor:pointer}.mkt-note textarea{margin-top:6px}",
     ".mkt-hint{color:var(--text3);font-size:13px;margin-top:10px}",
