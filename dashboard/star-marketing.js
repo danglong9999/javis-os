@@ -206,7 +206,7 @@
       var last = st.jobs || [];
       kind = last.length ? last[last.length - 1].kind : "run";
       jobs = last.filter(function (j) { return j.kind === kind; });
-      var need = kind === "publish" ? 1 : ((stageDef(key) || {}).agents || []).length;
+      var need = kind === "run" ? ((stageDef(key) || {}).agents || []).length : 1;
       if (jobs.length < need) return null;   // còn đang giao việc cho người tiếp theo
       return Promise.all(jobs.map(function (j) {
         return api("/kanban/task/show?id=" + encodeURIComponent(j.task_id) + "&brain=" + BRAIN).then(function (d) { return { j: j, d: d }; });
@@ -237,8 +237,9 @@
       if (!done) return;
       var text = parts.length > 1 ? parts.map(function (p) { return "### " + agentName(p.slug) + "\n\n" + p.text; }).join("\n\n") : (parts[0] || {}).text || "";
       if (kind === "publish") text = String(st.result || "") + "\n\n---\n### Kết quả đăng thật\n\n" + text;
+      if (kind === "render") text = String(st.result || "") + "\n\n---\n### Video đã ghép (mp4)\n\n" + text;
       var cur = state.requests.find(function (x) { return x.id === r.id; }) || r;
-      var auto = cur.auto && AUTO_KEYS.indexOf(key) >= 0 && kind !== "publish";
+      var auto = cur.auto && AUTO_KEYS.indexOf(key) >= 0 && kind === "run";
       return saveStage(cur, key, { status: auto ? "done" : (kind === "publish" ? "done" : "review"), result: text }).then(function (d) {
         draw();
         if (auto && d && d.ok) {
@@ -346,6 +347,10 @@
       if (s.key === "lich_dang" && status === "done" && !(st.jobs || []).some(function (j) { return j.kind === "publish"; }))
         acts.push('<button class="mkt-btn warn" data-act="publish">' + ic("send") + " Đăng thật theo lịch này</button>");
     }
+    // Ghép video: chỉ khi Dựng video đã có kịch bản / ảnh cảnh mà chưa có mp4.
+    if (s.key === "anh_video" && (status === "review" || status === "done") && /Dựng video/.test(st.result || "") &&
+        !(st.jobs || []).some(function (j) { return j.kind === "render"; }))
+      acts.push('<button class="mkt-btn warn" data-act="render">' + ic("play") + " Ghép video thành mp4</button>");
     if (status === "running") acts.push('<span class="mkt-running"><span class="mkt-spin"></span> ' + esc(s.agents.map(agentName).join(" + ")) + " đang làm… kết quả tự hiện ở đây.</span>");
     if ((st.jobs || []).length) acts.push('<button class="mkt-btn ghost" data-act="tasks">' + ic("external-link") + " Xem trong Việc</button>");
 
@@ -418,6 +423,7 @@
       saveStage(r, key, { note: nn }).then(function () { return runStage(req(), key); }); return;
     }
     if (a === "edit") { editResult(r, key); return; }
+    if (a === "render") { renderVideo(r, key); return; }
     if (a === "publish") {
       if (!window.confirm("Đăng THẬT lên Fanpage theo lịch đăng này?\n\nCộng sự Điều phối lịch đăng sẽ đăng / đặt lịch đúng các bài trong bảng. Bài đã đăng phải gỡ tay trên Facebook.")) return;
       saveStage(r, key, { status: "done" }).then(function () { return runStage(req(), key, "publish"); }); return;
@@ -430,6 +436,34 @@
         if (d.ok) { state.requests = state.requests.filter(function (x) { return x.id !== r.id; }); state.sel = state.requests[0] ? state.requests[0].id : null; state.stage = null; draw(); }
       });
     }
+  }
+
+  // Ghép video bằng ffmpeg cần lệnh máy, mà việc giao thường (POST /agents/{slug}/jobs) để máy chủ tự chọn năng lực và
+  // việc tạo ảnh thì không có lệnh máy. Nên nút này tạo RIÊNG một việc Kanban năng lực "code" (Read/Write + Bash, không
+  // web, không đăng bài) cho đúng cộng sự Dựng video, gắn khoá giao việc của cộng sự đó. Chỉ việc ghép này có lệnh máy.
+  function renderVideo(r, key) {
+    if (!window.confirm("Ghép video thành tệp mp4?\n\nCộng sự Dựng video sẽ được chạy lệnh máy (ffmpeg) trong bộ não, chỉ cho đúng việc ghép này. Không đăng gì lên Fanpage.")) return;
+    var slug = "fp-dung-video", st = r.stages[key] || {};
+    var vid = String(st.result || ""); var i = vid.indexOf("Dựng video"); if (i > 0) vid = vid.slice(i - 4);
+    var intent = [
+      "[Phòng Marketing] Yêu cầu " + r.id + ": " + r.title + " - GHÉP VIDEO MP4.",
+      "Chủ đã duyệt kịch bản và ảnh cảnh dưới đây và yêu cầu ghép thành video theo Bước 3 của skill Dựng video ngắn Fanpage (fanpage-dung-video).",
+      "Thư mục bộ não hiện tại là gốc; ảnh cảnh nằm ở attachments/. Làm trong fanpage/video/<thu-muc-cua-kich-ban>/: chép ảnh cảnh vào đó (canh-01.png...), dựng 9:16 bằng ffmpeg, chữ tiêu đề cảnh nếu kịch bản có, nhãn \"Video minh hoạ tạo bằng AI\", xuất video-final.mp4, kiểm tra thời lượng bằng ffprobe.",
+      "Chỉ dùng ffmpeg, ffprobe, ls, mkdir, cp, printf trên tệp trong bộ não. Không truy cập mạng, không cài gói, không đăng bài.",
+      "Câu trả lời cuối: đường dẫn video-final.mp4 (ghi đúng đường dẫn để trang hiện video), thời lượng, kích thước tệp, và lỗi nếu có.",
+      "", "KỊCH BẢN VÀ ẢNH CẢNH ĐÃ DUYỆT:", vid.slice(0, 9000)
+    ].join("\n");
+    api("/agents/" + slug + "/jobs?brain=" + BRAIN).then(function (a) {
+      if (!a || !a.agent_key) throw new Error("Không đọc được mã cộng sự Dựng video");
+      return api("/kanban/task", { form: { title: "Ghép video mp4 · " + r.title.slice(0, 60) + " · " + agentName(slug), intent: intent,
+        capability: "code", execution_mode: "auto", brain: BRAIN, idempotency_key: "agent:" + a.agent_key + ":" + slug + ":" + nonce() } });
+    }).then(function (d) {
+      if (!d || !d.ok || !d.id) throw new Error((d && d.error) || "Không tạo được việc ghép video");
+      return saveStage(r, key, { status: "running", job: { slug: slug, task_id: d.id, kind: "render" } }).then(function () {
+        return api("/kanban/run", { form: { id: d.id, brain: BRAIN } });
+      });
+    }).then(function () { draw(); toast("Đã giao việc ghép video cho " + agentName(slug)); })
+      .catch(function (e) { toast(String(e.message || e), true); });
   }
 
   function nextStage(key, run) {
