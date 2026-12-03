@@ -184,7 +184,18 @@
         var s = t.status;
         if (s === "done" || (s === "review" && t.result)) parts.push({ slug: x.j.slug, text: t.result || "(cộng sự không trả kết quả)" });
         else if (s === "blocked" || s === "cancelled" || s === "archived") { blocked = agentName(x.j.slug) + ": " + (t.block_reason || t.error || (s === "cancelled" ? "việc đã bị huỷ" : "việc đang dừng, cần bạn trả lời")); }
-        else done = false;
+        else {
+          done = false;
+          // Việc Kanban chạy hai pha: lập kế hoạch rồi về "ready" chờ thực hiện. Khi "AI tự vận hành" tắt, không ai
+          // nhặt pha sau, nên trang tự đẩy (tối đa 1 lần / 30 giây mỗi việc).
+          if (s === "ready" || s === "triage" || s === "todo") {
+            var k = "kick:" + x.j.task_id, now = Date.now();
+            if (!state.busy[k] || now - state.busy[k] > 30000) {
+              state.busy[k] = now;
+              api("/kanban/run", { form: { id: x.j.task_id, brain: BRAIN } });
+            }
+          }
+        }
       });
       if (blocked) return saveStage(r, key, { status: "needs_you", note: blocked }).then(draw);
       if (!done) return;
@@ -216,7 +227,8 @@
   function header() {
     var tot = state.requests.length, need = 0, run = 0;
     state.requests.forEach(function (r) { need += needCount(r); state.stages.forEach(function (s) { if ((r.stages[s.key] || {}).status === "running") run++; }); });
-    return '<header class="mkt-head"><div><h2>' + ic("rocket") + ' Phòng Marketing</h2><p>Bạn giao yêu cầu, 8 khâu chạy nối tiếp, mỗi khâu một cộng sự phụ trách. Bạn duyệt kết quả từng khâu.</p></div>' +
+    // Tiêu đề trang do khung chung của Star vẽ (page.marketing.*), ở đây chỉ còn số liệu và nút.
+    return '<header class="mkt-head"><div class="mkt-head-l">Bạn giao yêu cầu, 8 khâu chạy nối tiếp. Bạn duyệt kết quả từng khâu.</div>' +
       '<div class="mkt-kpis"><span><b>' + tot + '</b> yêu cầu</span><span class="k-run"><b>' + run + '</b> đang làm</span><span class="k-need"><b>' + need + '</b> chờ bạn</span>' +
       '<button class="mkt-btn pri" data-act="new">' + ic("plus") + ' Yêu cầu mới</button></div></header>';
   }
@@ -435,7 +447,7 @@
   var css = document.createElement("style");
   css.textContent = [
     ".mkt{display:flex;flex-direction:column;gap:14px;min-height:100%;font-size:14px;color:var(--text)}",
-    ".mkt-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}",
+    ".mkt-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}.mkt-head-l{color:var(--text2)}",
     ".mkt-head h2{margin:0;font-size:22px;display:flex;align-items:center;gap:8px}.mkt-head p{margin:4px 0 0;color:var(--text2)}",
     ".mkt-kpis{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.mkt-kpis>span{padding:6px 12px;border-radius:999px;background:var(--surface-2,var(--bg2));color:var(--text2);font-size:13px}",
     ".mkt-kpis b{color:var(--text);font-size:15px;margin-right:3px}.mkt-kpis .k-run b{color:var(--accent)}.mkt-kpis .k-need b{color:var(--warn-ink,#c77700)}",
