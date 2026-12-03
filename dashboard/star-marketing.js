@@ -131,6 +131,7 @@
     lines.push("", "VIỆC CỦA BẠN Ở KHÂU \"" + (stageDef(key) || {}).name + "\":", extra === "publish" ? g.publish : (g.task || {})[slug] || "");
     var note = (r.stages[key] || {}).note;
     if (note) lines.push("", "CHỦ DẶN THÊM: " + note);
+    lines.push("", "Ảnh / video do công cụ tạo ảnh của Star nằm sẵn ở attachments/: dùng thẳng đường dẫn đó, KHÔNG cần và không đòi chủ chép sang thư mục khác.");
     lines.push("", "CÂU TRẢ LỜI CUỐI CỦA BẠN CHÍNH LÀ SẢN PHẨM: chủ đọc và duyệt ngay trên trang Phòng Marketing, không mở tệp. " +
       "Dán TOÀN VĂN sản phẩm (brief, ý tưởng, bài viết, lịch, kế hoạch, kịch bản...) trước, rồi mới đến vài dòng báo cáo ngắn. " +
       "Ảnh / video: ghi đúng đường dẫn tệp trong bộ não (vd attachments/javis-img-....png) để trang hiện ảnh.");
