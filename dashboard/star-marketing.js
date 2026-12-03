@@ -60,6 +60,23 @@
     try { if (typeof window.mdToHtml === "function") return window.mdToHtml(String(t || ""), BRAIN); } catch (e) {}
     return "<pre class=\"mkt-pre\">" + esc(t) + "</pre>";
   }
+  // Kết quả để chủ đọc: bỏ dòng ghi chú nội bộ của Javis (JAVIS_LESSON...), thêm khung xem ảnh / video mà cộng sự
+  // nhắc tới bằng đường dẫn trong bộ não (/files/raw phục vụ thẳng tệp đó).
+  function resultHtml(t) {
+    var clean = String(t || "").split("\n").filter(function (l) { return !/^\s*JAVIS_[A-Z_]+:/.test(l); }).join("\n");
+    var seen = {}, media = [];
+    (clean.match(/[\w\-./]+\.(?:png|jpe?g|webp|gif|mp4|webm|mov)\b/gi) || []).forEach(function (p) {
+      p = p.replace(/^\.?\//, "");
+      if (seen[p] || /^https?:/.test(p)) return; seen[p] = 1; media.push(p);
+    });
+    var gal = media.slice(0, 12).map(function (p) {
+      var u = "/files/raw?brain=" + BRAIN + "&path=" + encodeURIComponent(p);
+      var body = /\.(mp4|webm|mov)$/i.test(p) ? '<video src="' + esc(u) + '" controls preload="metadata"></video>'
+        : '<a href="' + esc(u) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" loading="lazy" alt="" onerror="this.closest(\'figure\').remove()"></a>';
+      return "<figure>" + body + "<figcaption>" + esc(p.split("/").pop()) + "</figcaption></figure>";
+    }).join("");
+    return (gal ? '<div class="mkt-gal">' + gal + "</div>" : "") + md(clean);
+  }
   function fmt(ts) { try { return ts ? new Date(ts * 1000).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : ""; } catch (e) { return ""; } }
   function nonce() { return "mk" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
   function api(url, opt) {
@@ -114,7 +131,9 @@
     lines.push("", "VIỆC CỦA BẠN Ở KHÂU \"" + (stageDef(key) || {}).name + "\":", extra === "publish" ? g.publish : (g.task || {})[slug] || "");
     var note = (r.stages[key] || {}).note;
     if (note) lines.push("", "CHỦ DẶN THÊM: " + note);
-    lines.push("", "Đưa kết quả đầy đủ ngay trong câu trả lời: chủ đọc và duyệt trên trang Phòng Marketing.");
+    lines.push("", "CÂU TRẢ LỜI CUỐI CỦA BẠN CHÍNH LÀ SẢN PHẨM: chủ đọc và duyệt ngay trên trang Phòng Marketing, không mở tệp. " +
+      "Dán TOÀN VĂN sản phẩm (brief, ý tưởng, bài viết, lịch, kế hoạch, kịch bản...) trước, rồi mới đến vài dòng báo cáo ngắn. " +
+      "Ảnh / video: ghi đúng đường dẫn tệp trong bộ não (vd attachments/javis-img-....png) để trang hiện ảnh.");
     return lines.join("\n");
   }
 
@@ -166,17 +185,33 @@
       });
     });
     if (!work.length) { state.timer = setTimeout(poll, POLL_MS * 3); return; }
-    Promise.all(work.map(function (w) { return checkStage(w[0], w[1], w[2]); }))
+    Promise.all(work.map(function (w) { return checkStage(w[0], w[1]); }))
       .finally(function () { state.timer = setTimeout(poll, POLL_MS); });
   }
 
-  function checkStage(r, key, st) {
-    var last = (st.jobs || []);
-    var kind = last.length ? last[last.length - 1].kind : "run";
-    var jobs = last.filter(function (j) { return j.kind === kind; });
-    return Promise.all(jobs.map(function (j) {
-      return api("/kanban/task/show?id=" + encodeURIComponent(j.task_id) + "&brain=" + BRAIN).then(function (d) { return { j: j, d: d }; });
-    })).then(function (res) {
+  function checkStage(r0, key) {
+    var lock = "chk:" + r0.id + key;
+    if (state.busy[lock]) return Promise.resolve();
+    state.busy[lock] = 1;
+    var r, st, kind, jobs;
+    // Đọc sổ MỚI từ máy chủ, không tin bản trong trang: khâu nhiều cộng sự (Ảnh/Video) từng bị coi là xong khi bản trong
+    // trang mới có việc của một người.
+    return api("/star/marketing/state").then(function (s) {
+      r = ((s && s.requests) || []).find(function (x) { return x.id === r0.id; });
+      if (!r) return null;
+      upd(r);
+      st = r.stages[key] || {};
+      if (st.status !== "running") return null;
+      var last = st.jobs || [];
+      kind = last.length ? last[last.length - 1].kind : "run";
+      jobs = last.filter(function (j) { return j.kind === kind; });
+      var need = kind === "publish" ? 1 : ((stageDef(key) || {}).agents || []).length;
+      if (jobs.length < need) return null;   // còn đang giao việc cho người tiếp theo
+      return Promise.all(jobs.map(function (j) {
+        return api("/kanban/task/show?id=" + encodeURIComponent(j.task_id) + "&brain=" + BRAIN).then(function (d) { return { j: j, d: d }; });
+      }));
+    }).then(function (res) {
+      if (!res) return;
       var done = true, blocked = null, parts = [];
       res.forEach(function (x) {
         var t = (x.d && x.d.task) || null;
@@ -211,7 +246,7 @@
           if (nx && ((d.request.stages[nx.key] || {}).status === "idle")) { toast("Tự chuyển sang khâu " + nx.name); return runStage(d.request, nx.key); }
         } else if (!auto) toast("Khâu \"" + (stageDef(key) || {}).name + "\" có kết quả, chờ bạn duyệt");
       });
-    }).catch(function () {});
+    }).catch(function () {}).finally(function () { delete state.busy[lock]; });
   }
 
   /* ---------- Vẽ ---------- */
@@ -317,7 +352,7 @@
     var noteBox = (status === "idle" || status === "needs_you" || status === "review" || status === "done")
       ? '<details class="mkt-note"' + (st.note && status !== "needs_you" ? " open" : "") + '><summary>Dặn thêm cho cộng sự (tuỳ chọn)</summary><textarea id="mktNote" rows="2" placeholder="VD: nhấn mạnh chi phí thấp, tránh nhắc tên đối thủ...">' + esc(status === "needs_you" ? "" : st.note) + "</textarea></details>" : "";
     var result = st.result
-      ? '<div class="mkt-result"><div class="mkt-lbl">Kết quả ' + (st.updated ? "· " + esc(fmt(st.updated)) : "") + '</div><div class="mkt-md">' + md(st.result) + "</div></div>"
+      ? '<div class="mkt-result"><div class="mkt-lbl">Kết quả ' + (st.updated ? "· " + esc(fmt(st.updated)) : "") + '</div><div class="mkt-md">' + resultHtml(st.result) + "</div></div>"
       : (status === "idle" ? '<div class="mkt-hint">Khâu này chưa giao. Bấm <b>Giao việc</b> để ' + esc(s.agents.map(agentName).join(" và ")) + " bắt đầu.</div>" : "");
     var extra = "";
     if (s.key === "tra_loi") extra = '<div class="mkt-side" id="mktBots">Đang đọc trạng thái bot…</div>';
@@ -508,6 +543,10 @@
     ".mkt-result{margin-top:12px}.mkt-md{padding:14px 16px;border-radius:12px;background:var(--bg,var(--surface-2));border:1px solid var(--hairline,var(--border));max-height:520px;overflow:auto;line-height:1.55}",
     ".mkt-md table{border-collapse:collapse}.mkt-md td,.mkt-md th{border:1px solid var(--border);padding:4px 8px}",
     ".mkt-edit{margin-top:4px;font-family:var(--font,inherit)}",
+    ".mkt-gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:14px}",
+    ".mkt-gal figure{margin:0;border-radius:10px;overflow:hidden;border:1px solid var(--border);background:var(--bg3,var(--surface-2))}",
+    ".mkt-gal img,.mkt-gal video{display:block;width:100%;aspect-ratio:4/5;object-fit:cover}",
+    ".mkt-gal figcaption{font-size:11px;color:var(--text3);padding:4px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
     ".mkt-note{margin-top:12px;font-size:13px;color:var(--text2)}.mkt-note summary{cursor:pointer}.mkt-note textarea{margin-top:6px}",
     ".mkt-hint{color:var(--text3);font-size:13px;margin-top:10px}",
     ".mkt-warn{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--warn-wash,#fff4d6);color:var(--warn-ink,#8a5a00);display:flex;gap:6px;align-items:flex-start}",
