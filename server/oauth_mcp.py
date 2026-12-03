@@ -123,13 +123,20 @@ def _meta_token_error(tk, redirect_uri=""):
         f"Admin/Developer/Tester of the app; (3) the App ID + App Secret are pasted correctly.")
 
 
+def _meta_client():
+    """Star OS (fork): client cho graph.facebook.com. VPS có đường IPv6 hỏng và IPv4 tới Facebook chập chờn
+    (bắt tay TLS hết giờ ~40%), nên đi IPv4 và thử nối lại 3 lần. Chỉ thử lại lỗi KẾT NỐI (yêu cầu chưa tới
+    Facebook) nên mã đăng nhập dùng-một-lần không bị tiêu hai lần."""
+    return httpx.AsyncClient(timeout=20, transport=httpx.AsyncHTTPTransport(retries=3, local_address="0.0.0.0"))
+
+
 async def _meta_longlive_detail(token_endpoint, client_id, client_secret, token):
     """Short-lived token (~1-2 h) to a long-lived one (~60 days) via fb_exchange_token.
     Returns (token dict, "") or (None, Meta's reason) so a failed exchange can be shown, not hidden (#1926)."""
     if not (token_endpoint and client_id and client_secret and token):
         return None, localefmt.chu("thiếu App ID, App secret hoặc mã", "App ID, App secret or token missing")
     try:
-        async with httpx.AsyncClient(timeout=20) as client:
+        async with _meta_client() as client:
             r = await client.get(token_endpoint, params={
                 "grant_type": "fb_exchange_token", "client_id": client_id,
                 "client_secret": client_secret, "fb_exchange_token": token})
@@ -664,7 +671,7 @@ async def handle_callback(state, code, error="", error_description=""):
     try:
         if is_meta:
             # Facebook: đổi code→token bằng GET, KHÔNG grant_type/PKCE, client_secret bắt buộc.
-            async with httpx.AsyncClient(timeout=20) as client:
+            async with _meta_client() as client:
                 r = await client.get(p["token_endpoint"], params={
                     "client_id": p["client_id"], "client_secret": p.get("client_secret", ""),
                     "redirect_uri": p["redirect_uri"], "code": code})

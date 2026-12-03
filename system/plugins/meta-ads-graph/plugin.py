@@ -49,9 +49,18 @@ async def _token():
 async def _get(path, params, token):
     import httpx
     try:
-        async with httpx.AsyncClient(timeout=30) as c:
-            r = await c.get(f"{GRAPH}/{str(path).lstrip('/')}",
-                            params={**(params or {}), "access_token": token})
+        # Star OS (fork): VPS tới Facebook chập chờn - đi IPv4, thử nối lại 3 lần; GET chỉ đọc nên hết giờ đọc thì
+        # thử thêm một lượt.
+        tr = httpx.AsyncHTTPTransport(retries=3, local_address="0.0.0.0")
+        async with httpx.AsyncClient(timeout=30, transport=tr) as c:
+            for lan in range(2):
+                try:
+                    r = await c.get(f"{GRAPH}/{str(path).lstrip('/')}",
+                                    params={**(params or {}), "access_token": token})
+                    break
+                except httpx.ReadTimeout:
+                    if lan:
+                        raise
         try:
             return r.json()
         except Exception:
