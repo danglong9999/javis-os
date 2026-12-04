@@ -8,6 +8,21 @@ English entries start at 0.66.0. Every earlier release is described in the Vietn
 
 Format: each release is a `## [x.y.z] - date` block, with changes grouped under `### Added / Fixed / Improved / Security`.
 
+## [0.697.2] - 2026-12-04
+### Fixed
+- **The browser closes with Javis on Windows.** Before, when Javis crashed or was ended from Task Manager, the Browser page's Chromium kept running with its sign-ins. It now sits in a Windows Job object and ends with Javis.
+- **Another site's cookies are never cut.** Updating a sign-in close to 600 cookies now says so and suggests saving a new sign-in. The save on stop keeps the stored copy.
+
+## [0.697.1] - 2026-12-04
+### Improved
+- **Task and habit reminders carry a task card in the chat.** It looks like the row on the Tasks page: a round tick box, the name and a button that opens it in Tasks.
+- **Tick it done without leaving the chat.** A habit lights a flame, a task shows a green tick, and a second press undoes it. Appointments show a calendar icon and no tick box. Telegram and Zalo still get the short plain line.
+
+## [0.697.0] - 2026-12-04
+### Added
+- **Habit and task reminders have a "Mark done" button right in the chat.** One click ticks the item for today without opening the Tasks page.
+- **An "Open in Tasks" link** sits under each reminder and opens that exact item. Telegram and Zalo still get the short plain line.
+
 ## [0.696.0] - 2026-12-04
 ### Added
 - **A Browser page (Capabilities group).** A real Chromium runs on the Javis machine and shows right in the dashboard. Type addresses, click, type Vietnamese, open up to 6 tabs, on a phone too. It stops by itself after 10 minutes with no viewer.

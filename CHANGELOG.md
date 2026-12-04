@@ -6,6 +6,21 @@ Lịch sử phiên bản Javis OS. Bản mới nhất ở trên cùng. Xem ngay 
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [0.697.2] - 2026-12-04
+### Sửa lỗi
+- **Trình duyệt tắt theo Javis trên Windows.** Trước đây Javis bị treo hay bị tắt từ Task Manager thì Chromium của trang Trình duyệt vẫn chạy, còn giữ các phiên đăng nhập. Giờ nó nằm trong một Job object của Windows và tắt cùng Javis.
+- **Không còn cắt bớt cookie của trang khác.** Một đăng nhập gần đủ 600 cookie mà bấm Cập nhật thì Javis báo rõ và bảo lưu thành đăng nhập mới. Lưu ngược lúc tắt thì giữ nguyên bản trong kho.
+
+## [0.697.1] - 2026-12-04
+### Cải thiện
+- **Nhắc việc và thói quen kèm thẻ việc ngay trong khung chat.** Thẻ giống dòng trên trang Nhiệm vụ: ô tròn để tick xong, tên việc và nút mở sang Nhiệm vụ.
+- **Tick là xong luôn, không cần chuyển trang.** Thói quen tick xong hiện ngọn lửa, việc thường hiện dấu tick xanh, bấm lại để bỏ. Lịch hẹn có biểu tượng lịch, không có ô tick. Telegram và Zalo vẫn nhận câu nhắc gọn như cũ.
+
+## [0.697.0] - 2026-12-04
+### Thêm mới
+- **Nhắc việc và thói quen có nút "Đánh dấu xong" ngay trong khung chat.** Bấm một lần là việc được tích xong cho hôm nay, không cần mở trang Nhiệm vụ.
+- **Thêm link "Mở trong Nhiệm vụ"** dưới mỗi lời nhắc, mở thẳng đúng việc đó. Telegram và Zalo vẫn nhận câu nhắc gọn như cũ.
+
 ## [0.696.0] - 2026-12-04
 ### Thêm mới
 - **Trang Trình duyệt (nhóm Năng lực).** Một Chromium thật chạy trên máy cài Javis, hình hiện ngay trong dashboard. Gõ địa chỉ, bấm, gõ tiếng Việt, mở tối đa 6 tab, dùng được cả trên điện thoại. Tự tắt sau 10 phút không ai xem.
