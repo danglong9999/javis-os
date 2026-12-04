@@ -8273,8 +8273,74 @@ async def connect_add(request: Request):
         mcp_store.update_connection(cid, {"label": val["label"]})
     mcp_hub.invalidate_cache()
     _write_codex_profile()
+    if _api_gateway_connector(cid):
+        # A custom API connection reads its API's own description in the background (api_map.py): the card answers
+        # now, and the account menu shows the endpoint count once the map is in.
+        import api_map
+        _track_shadow_task(api_map.import_for_connection(cid, new=True))
     c = mcp_store.get_connection(cid) or {}
     return {"ok": True, "id": cid, "label": c.get("label"), "tools": val.get("tools", 0)}
+
+
+# Connection ids whose API map is being refreshed now: one refresh at a time per connection.
+_API_MAP_REFRESHING: set = set()
+
+
+def _api_gateway_connector(conn_id) -> bool:
+    """Is this connection made with the custom API card (catalog `internal` http_api), so it has an API map?"""
+    conn = mcp_store.get_connection(str(conn_id or "").strip())
+    return bool(conn) and mcp_catalog.is_api_gateway(mcp_catalog.get(conn.get("connector_id")))
+
+
+def _api_map_after_update(cid: str, before: dict) -> None:
+    """A custom API connection got a new base URL or docs link: read the description again. On another host it is a
+    new API, so the key format inferred for the old one stops applying now and the import may infer a new one."""
+    import api_map
+    import http_api_mcp
+    after = mcp_store.connection_secrets(cid) or {}
+
+    def same(k):
+        return str((before or {}).get(k) or "").strip() == str(after.get(k) or "").strip()
+
+    if same("base_url") and same("docs_url"):
+        return
+    new_host = http_api_mcp._base(before or {})[1] != http_api_mcp._base(after)[1]
+    if new_host:
+        api_map.stop_applying(cid)
+    _track_shadow_task(api_map.import_for_connection(cid, new=new_host))
+
+
+def _not_api_gateway() -> dict:
+    return {"ok": False, "error": localefmt.chu("Kết nối này không phải thẻ API tuỳ chỉnh.",
+                                                "This connection is not a custom API connection.")}
+
+
+@app.get("/connect/api-map")
+async def connect_api_map(id: str = ""):
+    """The API map's status for the account menu: endpoint count, verified count, host the key goes to, key format
+    hint. Never a secret (api_map.status holds none)."""
+    import api_map
+    if not _api_gateway_connector(id):
+        return _not_api_gateway()
+    return {"ok": True, **await asyncio.to_thread(api_map.status, id.strip())}
+
+
+@app.post("/connect/api-map/refresh")
+async def connect_api_map_refresh(request: Request):
+    """Read the API's description again. On an existing connection the inferred key format stays a hint."""
+    import api_map
+    data = await request.json()
+    cid = str(data.get("id") or "").strip()
+    if not _api_gateway_connector(cid):
+        return _not_api_gateway()
+    if cid in _API_MAP_REFRESHING:
+        return {"ok": False, "busy": True, "error": localefmt.chu("Đang làm mới bản đồ API của kết nối này.",
+                                                                  "This connection's API map is being refreshed.")}
+    _API_MAP_REFRESHING.add(cid)
+    try:
+        return await api_map.import_for_connection(cid, new=False)
+    finally:
+        _API_MAP_REFRESHING.discard(cid)
 
 
 @app.post("/connect/test")
@@ -8371,8 +8437,13 @@ async def connect_update(request: Request):
         own = mcp_store.get_connection(data.get("id")) or {}
         data = dict(data, fields=mcp_store.reuse_client_fields(
             mcp_catalog.get(own.get("connector_id")), data.get("fields") or {}, reuse_from))
+    cid = str(data.get("id") or "").strip()
+    gateway = _api_gateway_connector(cid)
+    before = (mcp_store.connection_secrets(cid) or {}) if gateway else {}
     ok = mcp_store.update_connection(data.get("id"), data)
     mcp_hub.invalidate_cache()
+    if ok and gateway:
+        _api_map_after_update(cid, before)
     return {"ok": ok}
 
 
@@ -24344,7 +24415,10 @@ async def _chat_socket(ws):
                                                           _brain_root(brain) / "agents" / f"{_it['id']}.md")
                             if _am.get("model"):
                                 _it["title"] = f"{_it.get('title') or _it['id']} · {_am['model']}"
-                    if _doi:
+                    # 2026-12-04: no line in a partner's own chat (Partners page). There it was noise: a schedule some
+                    # flow made meanwhile could still land in it, nobody undoes from there, and the work that made the
+                    # schedule reports it in its own chat. The model pick above still runs.
+                    if _doi and not (_persona and _persona[0] == "agent"):
                         await push_to_chat(conv_sid, change_receipt.receipt_text(_doi),
                                            nho=change_receipt.receipt_block(_doi, _brain_key(brain)))
                 except Exception as _e:  # noqa: BLE001
@@ -29282,6 +29356,9 @@ async def _tg_answer(text, meta=None, progress=None, channel="telegram", bot=Non
         # shows them under the bot's assistant instead of Javis Core.
         # A plain string, so a hook reading the turn (a shallow copy) cannot edit it for the next reader.
         _luot["bot_id"] = str(bot["id"])
+        if isinstance(bot.get("_bot_agent"), dict):
+            # 2026-12-04: the partner picked for this chat in the inbox. The doc tools list THAT partner's documents.
+            _luot["bot_partner"] = str((bot.get("agent") or {}).get("slug") or "")
         # 0.459.0: an internal API turn opens private documents by the caller's scope list, never by its chat id. The
         # doc tools read it from the turn (chatbot_doc_tools.turn_chat_id).
         import chatbot_grounding
@@ -33351,7 +33428,8 @@ async def chatbots_create(name: str = Form(...), agent_slug: str = Form(...),
                           nhan_ket_ban: str = Form(""), skip_labels: str = Form(""),
                           group_typing: str = Form(""), bell_gap_min: str = Form(""),
                           escalate_private: str = Form(""),
-                          quiet_wait_s: str = Form(""), quota_fallback: str = Form("")):
+                          quiet_wait_s: str = Form(""), quota_fallback: str = Form(""),
+                          reply_delay_s: str = Form("")):
     # Bot sống TRONG một brain: Agent nó dùng và tài liệu nó đọc là cùng một chỗ. Nhận cả hai
     # tên tham số và tự bù cho nhau, nên người gọi chỉ cần gửi một cái.
     br = (brain or agent_brain or "").strip()
@@ -33399,6 +33477,8 @@ async def chatbots_create(name: str = Form(...), agent_slug: str = Form(...),
         "escalate_private": escalate_private,
         # Seconds to wait for a customer to finish typing in a private chat, every channel (issue #1873): blank = 5.
         "quiet_wait_s": quiet_wait_s,
+        # Random reply time, "min-max" seconds (2026-12-04): blank = 3 to 10, "0-0" = answer at once.
+        "reply_delay_s": reply_delay_s,
         # Out of quota: answer on the next model of the Models order (issue #1996): "1" / "0", blank = off.
         "quota_fallback": quota_fallback,
     })

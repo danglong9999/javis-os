@@ -8,6 +8,35 @@ English entries start at 0.66.0. Every earlier release is described in the Vietn
 
 Format: each release is a `## [x.y.z] - date` block, with changes grouped under `### Added / Fixed / Improved / Security`.
 
+## [0.695.1] - 2026-12-04
+### Fixed
+- **A chat with a partner no longer shows change lines like "Created schedule · Undo".** The line sometimes showed schedules other work made during the chat (a POSCake payment reminder, for example), while that work already reports them where it runs. The changes themselves still happen as before (the schedule is still on the Tasks page); only the line is gone from partner chats. Chats with Javis keep the line.
+
+## [0.695.0] - 2026-12-04
+### Added
+- **Hand one chat to another partner.** On the Conversations page, the "Ask the agent" panel has a Change button: pick another partner from the bot's brain to look after this customer. From the next message the bot answers as that partner, and its replies in the inbox carry that partner's name. The bot's other customers stay with the bot's own partner. "Back to the bot's partner" hands the chat back.
+
+## [0.694.0] - 2026-12-04
+### Added
+- **Bots reply after a random few seconds.** By default a bot waits 3-10 seconds while showing "typing", so it reads more like a person and looks less like a bot to the platform. Each bot can change this range under "Random reply time"; 0 to 0 answers at once.
+- **Take a chat while the bot waits and it stays quiet.** Switching the chat to "I reply", or a staff member answering during the wait, drops the bot's reply.
+### Improved
+- **Bot form: a "Partner" section replaces "Who the bot is".** The name box is gone; a new bot carries its partner's name (an existing bot keeps its name, and moving it to another partner keeps the old name as a call name, so tags with it still reach the bot). Pick the partner from a search list (typing without diacritics works); the chosen one shows as a card with its face. A bot cannot be created without a partner.
+- **A tidier "Answers on" block.** Each account is a chip with its logo, name and channel, with the account count and a Change button in the section header.
+
+## [0.693.1] - 2026-12-04
+### Fixed
+- **Refreshing an API map clears the "truncated" mark.** Once the description reads in full, the card no longer reports the map as cut from an earlier read.
+- **Deleting a custom API connection leaves no map behind.** Even when it is deleted while Javis is still reading its description.
+- **Refused writes no longer count toward the 10-minute cap.** A limited loop whose writes are refused no longer gets your own scripts refused on the same connection.
+### Improved
+- **The card says when you set the key format yourself.** The connection menu shows "Key format: set by you" instead of nothing, and the (i) notes that a GraphQL API needs Full access even to read.
+
+## [0.693.0] - 2026-12-04
+### Added
+- **The custom API card learns every endpoint.** Paste the address and API key and Javis finds the API's description (OpenAPI, Swagger, Postman) and keeps it as an API map, so the AI looks up the right endpoint before calling it. The connection's menu shows the endpoint count, where the key goes, and a refresh button.
+- **Code mode can write through a custom API.** On a Full-access connection, one script can create, change or delete through that API, with a cap on writes per run and per 10 minutes.
+
 ## [0.692.0] - 2026-12-03
 ### Improved
 - **Wiki questions cost far fewer tokens.** Javis searches `wiki/` and `sources/` with the new `javis_wiki` tool and reads only the passage or section it needs, instead of the whole index and then every page in full. Typing without accents still finds matches.
