@@ -72,7 +72,8 @@ def _clean_media(m) -> dict:
         size = str(m.get("size") or "9:16")
         prov = str(m.get("provider") or "")
         return {"kind": "video", "size": size if size in _VIDEO_SIZES else "9:16",
-                "provider": prov if prov in ("kling", "seedance", "google") else ""}
+                "provider": prov if prov in ("kling", "seedance", "google", "heygen") else "",
+                "voice": bool(m.get("voice")) and prov != "heygen"}
     return {"kind": "image"}
 
 

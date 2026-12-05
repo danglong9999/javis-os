@@ -47,14 +47,18 @@ PROVIDERS = {
                  "default_model": "dreamina-seedance-2-0-fast-260128"},
     "google": {"name": "Google Gemini Omni (thay Veo)", "fields": ["api_key", "model"],
                "default_model": "gemini-omni-1.2-flash"},
+    "heygen": {"name": "HeyGen (người dẫn nói)", "fields": ["api_key", "avatar_id", "voice_id"], "default_model": "avatar_iv"},
+    "elevenlabs": {"name": "ElevenLabs (lồng tiếng Việt)", "fields": ["api_key", "voice_id", "model"], "default_model": "eleven_v3"},
 }
+GEN = ("kling", "seedance", "google")       # dịch vụ tạo video từ mô tả (star_video_create)
 _SECRET_FIELDS = {"access_key", "secret_key", "api_key"}
 _DEFAULT_BASE = {"kling": "https://api-singapore.klingai.com",
                  "seedance": "https://ark.ap-southeast.bytepluses.com/api/v3",
-                 "google": "https://generativelanguage.googleapis.com/v1beta"}
+                 "google": "https://generativelanguage.googleapis.com/v1beta",
+                 "heygen": "https://api.heygen.com", "elevenlabs": "https://api.elevenlabs.io"}
 # Máy chủ được phép cho từng dịch vụ: base_url chủ nhập phải nằm trong danh sách này, để khoá không đi nơi khác.
 _ALLOWED_HOSTS = {"kling": ("klingai.com",), "seedance": ("bytepluses.com", "volces.com"),
-                  "google": ("googleapis.com",)}
+                  "google": ("googleapis.com",), "heygen": ("heygen.com",), "elevenlabs": ("elevenlabs.io",)}
 _ASPECTS = ("9:16", "16:9", "1:1", "4:5")
 
 
@@ -192,11 +196,11 @@ def _host_ok_download(prov: str, url: str) -> bool:
 # ---------------------------------------------------------------- công cụ cho mô hình
 def _pick(cfg: dict, want: str) -> str | None:
     want = (want or "").strip().lower()
-    if want in PROVIDERS:
+    if want in GEN:
         return want if _ready(cfg, want) else None
-    if cfg.get("default") in PROVIDERS and _ready(cfg, cfg["default"]):
+    if cfg.get("default") in GEN and _ready(cfg, cfg["default"]):
         return cfg["default"]
-    return next((p for p in PROVIDERS if _ready(cfg, p)), None)
+    return next((p for p in GEN if _ready(cfg, p)), None)
 
 
 def _not_ready_msg() -> str:
@@ -240,7 +244,8 @@ async def _run_until(ctx, cfg: dict, job: dict, vault_root: str | None) -> dict:
 
 def _report(job: dict) -> str:
     if job.get("status") == "done":
-        return (f"Video đã tạo xong ({PROVIDERS[job['provider']]['name']}, khổ {job.get('aspect')}, {job.get('duration')} giây), "
+        dur = f", {job['duration']} giây" if job.get("duration") else ""
+        return (f"Video đã tạo xong ({PROVIDERS[job['provider']]['name']}, khổ {job.get('aspect')}{dur}), "
                 f"lưu tại {job['path']}. Ghi đúng đường dẫn này trong câu trả lời để trang hiện video. "
                 f"Video tạo bằng AI: khi đăng phải gắn nhãn \"Video tạo bằng AI\".")
     if job.get("status") == "failed":
@@ -251,17 +256,19 @@ def _report(job: dict) -> str:
 
 def register(ctx):
     def _check():
-        return None if any(_ready(_config(ctx), p) for p in PROVIDERS) else _not_ready_msg()
+        return None if any(_ready(_config(ctx), p) for p in GEN) else _not_ready_msg()
 
     def _providers(args, cctx):
         cfg = _config(ctx)
         rows = []
-        for p, spec in PROVIDERS.items():
+        for p in GEN:
+            spec = PROVIDERS[p]
             rows.append({"provider": p, "name": spec["name"], "ready": _ready(cfg, p),
                          "model": (cfg[p].get("model") or spec["default_model"]) if _ready(cfg, p) else None,
                          "aspects": list(_ASPECTS), "native_aspects": list(ADAPTERS[p]["native"]),
                          "durations": list(ADAPTERS[p]["durations"])})
         return {"default": _pick(cfg, ""), "providers": rows,
+                "heygen_ready": _ready(cfg, "heygen"), "elevenlabs_ready": _ready(cfg, "elevenlabs"),
                 "note": ("Chỉ dùng dịch vụ ready=true. Khổ ngoài native_aspects thì Star tạo khổ gần nhất rồi tự cắt giữa khung. "
                          "Khoá do chủ dán ở trang plugin, không hỏi khoá trong chat.")}
 
@@ -360,13 +367,25 @@ def register(ctx):
     ctx.register_http("save", _h_save, methods=("POST",))
     ctx.register_http("status", _h_status, methods=("GET",))
 
+    async def _h_avatars(request, c=None):
+        return await _browse(ctx, "avatars", request.query_params.get("src") or "heygen")
+
+    async def _h_voices(request, c=None):
+        return await _browse(ctx, "voices", request.query_params.get("src") or "elevenlabs")
+
+    ctx.register_http("avatars", _h_avatars, methods=("GET",))
+    ctx.register_http("voices", _h_voices, methods=("GET",))
+    _register_av(ctx)
+
 
 # ---------------------------------------------------------------- trang cài khoá (/ext/star-video/)
 _LABEL = {"access_key": "Access Key (kiểu cũ, tuỳ chọn)", "secret_key": "Secret Key (kiểu cũ, tuỳ chọn)", "api_key": "API key", "base_url": "Địa chỉ API (tuỳ chọn)",
-          "model": "Mô hình (tuỳ chọn)"}
+          "model": "Mô hình (tuỳ chọn)", "avatar_id": "Avatar mặc định (avatar_id)", "voice_id": "Giọng mặc định (voice_id)"}
 _HELP = {
     "kling": "Tạo API key ở trang nhà phát triển của Kling AI (kling.ai, mục API keys); tài khoản API nạp tiền riêng với gói thành viên. Có sẵn cặp Access Key / Secret Key kiểu cũ thì dán cặp đó thay cho API key (dùng mô hình kling-v2-6).",
     "seedance": "Tạo API key ở BytePlus ModelArk (console.byteplus.com > ModelArk > API Keys) và kích hoạt mô hình Seedance trong mục quản lý mô hình. Seedance 2.x từ chối ảnh khuôn mặt người thật làm ảnh đầu.",
+    "heygen": "Video có người dẫn (avatar) nói theo kịch bản, khớp khẩu hình. Tạo API key ở HeyGen (app.heygen.com > Settings > API); API tính tiền riêng bằng ví nạp trước, không cần gói HeyGen. Có ElevenLabs thì Star lồng giọng ElevenLabs cho avatar (giọng tiếng Việt tốt hơn). Khổ: 9:16, 16:9, 1:1, 4:5. Chỉ dùng avatar có sẵn của HeyGen hoặc avatar của chính người đã đồng ý.",
+    "elevenlabs": "Giọng đọc tiếng Việt cho video (kèm phụ đề .srt). Tạo API key ở elevenlabs.io > Developers > API Keys. Gói miễn phí không được dùng thương mại: cần gói Starter trở lên. Mô hình mặc định eleven_v3 (eleven_flash_v2_5 rẻ hơn một nửa); eleven_multilingual_v2 KHÔNG đọc tiếng Việt.",
     "google": "Google đã tắt Veo trên Gemini API; mục này dùng mô hình thay thế Gemini Omni Flash với cùng API key. Tạo key ở Google AI Studio (aistudio.google.com > Get API key), dự án phải bật thanh toán. Chỉ làm khổ 16:9 và 9:16; khổ khác Star tự cắt.",
 }
 
@@ -374,8 +393,10 @@ _HELP = {
 def _status_json(ctx) -> dict:
     cfg = _config(ctx)
     return {"ok": True, "default": _pick(cfg, ""),
-            "providers": [{"provider": p, "name": s["name"], "ready": _ready(cfg, p), "aspects": list(_ASPECTS), "native": list(ADAPTERS[p]["native"])}
-                          for p, s in PROVIDERS.items()]}
+            "providers": [{"provider": p, "name": PROVIDERS[p]["name"], "ready": _ready(cfg, p), "aspects": list(_ASPECTS),
+                           "native": list(ADAPTERS[p]["native"])} for p in GEN],
+            "heygen": {"ready": _ready(cfg, "heygen"), "avatar": bool(cfg["heygen"].get("avatar_id"))},
+            "elevenlabs": {"ready": _ready(cfg, "elevenlabs")}}
 
 
 def _mask(v: str) -> str:
@@ -395,19 +416,22 @@ def _page(ctx, request, msg: str = ""):
                 rows.append(f'<label>{_LABEL[f]} <small>({html.escape(_mask(v))})</small>'
                             f'<input name="{p}.{f}" type="password" autocomplete="off" placeholder="Dán để thay, để trống là giữ nguyên"></label>')
             else:
-                ph = _DEFAULT_BASE[p] if f == "base_url" else spec["default_model"]
-                rows.append(f'<label>{_LABEL[f]}<input name="{p}.{f}" value="{html.escape(v)}" placeholder="{html.escape(ph)}"></label>')
+                ph = _DEFAULT_BASE[p] if f == "base_url" else ("" if f in ("avatar_id", "voice_id") else spec["default_model"])
+                pick = (f' <a href="#" class="browse" data-kind="{"avatars" if f == "avatar_id" else "voices"}" data-src="{p}" data-target="{p}.{f}">Chọn từ danh sách</a>'
+                        if f in ("avatar_id", "voice_id") else "")
+                rows.append(f'<label>{_LABEL[f]}{pick}<input name="{p}.{f}" id="{p}.{f}" value="{html.escape(v)}" placeholder="{html.escape(ph)}"></label>')
         ready = _ready(cfg, p)
+        extra = (f' Khổ dịch vụ làm thẳng: {", ".join(ADAPTERS[p]["native"])} (khổ khác Star tạo khổ gần nhất rồi cắt); độ dài: '
+                 f'{", ".join(str(x) for x in ADAPTERS[p]["durations"])} giây.') if p in GEN else ""
         blocks.append(
             f'<section><h2>{html.escape(spec["name"])} <span class="{"ok" if ready else "no"}">{"Sẵn sàng" if ready else "Chưa có khoá"}</span></h2>'
-            f'<p class="help">{html.escape(_HELP[p])} Khổ dịch vụ làm thẳng: {", ".join(ADAPTERS[p]["native"])} (khổ khác Star tạo khổ gần nhất rồi cắt); độ dài: '
-            f'{", ".join(str(x) for x in ADAPTERS[p]["durations"])} giây.</p>{"".join(rows)}'
+            f'<p class="help">{html.escape(_HELP[p])}{extra}</p>{"".join(rows)}<div class="pick" id="pick-{p}"></div>'
             f'<label class="chk"><input type="checkbox" name="{p}.clear" value="1"> Xoá khoá của dịch vụ này</label></section>')
     opts = "".join(f'<option value="{p}"{" selected" if cfg.get("default") == p else ""}>{html.escape(s["name"])}</option>'
-                   for p, s in PROVIDERS.items())
+                   for p, s in PROVIDERS.items() if p in GEN)
     jrows = "".join(
         f'<tr><td>{time.strftime("%d/%m %H:%M", time.localtime(j.get("created", 0)))}</td><td>{html.escape(PROVIDERS.get(j.get("provider"), {}).get("name", ""))}</td>'
-        f'<td>{html.escape(j.get("aspect") or "")} · {j.get("duration")}s</td><td>{html.escape({"done": "Xong", "failed": "Lỗi", "running": "Đang dựng"}.get(j.get("status"), j.get("status") or ""))}</td>'
+        f'<td>{html.escape(j.get("aspect") or "")}{(" · " + str(j.get("duration")) + "s") if j.get("duration") else ""}</td><td>{html.escape({"done": "Xong", "failed": "Lỗi", "running": "Đang dựng"}.get(j.get("status"), j.get("status") or ""))}</td>'
         f'<td>{html.escape(j.get("path") or j.get("error") or "")}</td></tr>' for j in jobs) or '<tr><td colspan="5">Chưa có video nào.</td></tr>'
     body = f"""<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tạo video AI · Star OS</title><style>
@@ -423,7 +447,10 @@ input:not([type=checkbox]),select{{padding:9px 11px;border-radius:9px;border:1px
 .chk{{flex-direction:row;align-items:center;gap:6px;color:var(--muted)}}
 button{{padding:10px 18px;border:0;border-radius:10px;background:var(--acc);color:#fff;font:inherit;font-weight:600;cursor:pointer}}
 .msg{{padding:10px 12px;border-radius:10px;background:var(--card);border:1px solid var(--ok);margin-bottom:14px}}
-table{{width:100%;border-collapse:collapse;font-size:12.5px}}td{{border-top:1px solid var(--line);padding:6px 4px;vertical-align:top;word-break:break-word}}
+table{{width:100%;border-collapse:collapse;font-size:12.5px}}a.browse{{font-size:12px;color:var(--acc)}}
+.pick{{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:6px 0}}.pick:empty{{display:none}}
+.pick div{{border:1px solid var(--line);border-radius:10px;padding:6px;cursor:pointer;font-size:12px}}.pick div:hover{{border-color:var(--acc)}}
+.pick img{{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px}}.pick audio{{width:100%;height:28px}}.pick small{{color:var(--muted);display:block}}td{{border-top:1px solid var(--line);padding:6px 4px;vertical-align:top;word-break:break-word}}
 </style></head><body><main><h1>Tạo video AI</h1>
 <p class="lead">Dán khoá API của dịch vụ bạn dùng. Khoá được lưu mã hoá trên máy chủ Star, các cộng sự AI không nhìn thấy khoá. Mỗi video tạo ra trừ tiền vào tài khoản của bạn ở dịch vụ đó.</p>
 {f'<div class="msg">{html.escape(msg)}</div>' if msg else ''}
@@ -431,7 +458,29 @@ table{{width:100%;border-collapse:collapse;font-size:12.5px}}td{{border-top:1px 
 <section><h2>Dịch vụ mặc định</h2><p class="help">Dùng khi cộng sự không chỉ định dịch vụ. Dịch vụ chưa có khoá sẽ bị bỏ qua.</p>
 <select name="default"><option value="">Tự chọn dịch vụ đầu tiên đã có khoá</option>{opts}</select></section>
 {''.join(blocks)}<button type="submit">Lưu</button></form>
-<section style="margin-top:18px"><h2>Video gần đây</h2><table>{jrows}</table></section></main></body></html>"""
+<section style="margin-top:18px"><h2>Video gần đây</h2><table>{jrows}</table></section></main>
+<script>
+document.querySelectorAll("a.browse").forEach(function (a) {{
+  a.onclick = function (e) {{
+    e.preventDefault();
+    var box = document.getElementById("pick-" + a.dataset.src); box.textContent = "Đang tải danh sách… (cần lưu API key trước)";
+    fetch(a.dataset.kind + "?src=" + a.dataset.src, {{ credentials: "include" }}).then(function (r) {{ return r.json(); }}).then(function (d) {{
+      box.innerHTML = "";
+      if (!d.ok) {{ box.textContent = d.error || "Không tải được"; return; }}
+      if (!d.items.length) {{ box.textContent = "Không có mục nào."; return; }}
+      d.items.forEach(function (it) {{
+        var c = document.createElement("div");
+        if (it.image) {{ var im = document.createElement("img"); im.src = it.image; im.loading = "lazy"; c.appendChild(im); }}
+        var b = document.createElement("b"); b.textContent = it.name; c.appendChild(b);
+        var s = document.createElement("small"); s.textContent = it.note || ""; c.appendChild(s);
+        if (it.audio) {{ var au = document.createElement("audio"); au.controls = true; au.preload = "none"; au.src = it.audio; c.appendChild(au); }}
+        c.onclick = function (ev) {{ if (ev.target.tagName === "AUDIO") return; document.getElementById(a.dataset.target).value = it.id; box.innerHTML = ""; }};
+        box.appendChild(c);
+      }});
+    }}).catch(function () {{ box.textContent = "Không tải được danh sách"; }});
+  }};
+}});
+</script></body></html>"""
     return HTMLResponse(body)
 
 
@@ -457,7 +506,7 @@ async def _save_page(ctx, request):
                         c[f] = v[:80]
             raw[p] = c
         d = str(form.get("default") or "")
-        raw["default"] = d if d in PROVIDERS else ""
+        raw["default"] = d if d in GEN else ""
         _write(_dir(ctx) / "config.json", raw)
     return _page(ctx, request, "Đã lưu.")
 
@@ -520,7 +569,7 @@ def _err_text(r: httpx.Response) -> str:
         return f"HTTP {r.status_code}: {r.text[:200]}"
     if isinstance(d, list) and d and isinstance(d[0], dict):
         d = d[0]
-    e = d.get("error") if isinstance(d, dict) else None
+    e = (d.get("error") or d.get("detail")) if isinstance(d, dict) else None
     if isinstance(e, dict):
         return f"HTTP {r.status_code}: {e.get('message') or e.get('code') or e}"
     if isinstance(d, dict) and (d.get("message") or d.get("msg")):
@@ -739,3 +788,313 @@ ADAPTERS = {
     "seedance": {"submit": _seed_submit, "poll": _seed_poll, "native": ("9:16", "16:9", "1:1", "3:4"), "durations": (5, 10)},
     "google": {"submit": _google_submit, "poll": _google_poll, "native": ("9:16", "16:9"), "durations": (6, 8, 10)},
 }
+
+
+# ---------------------------------------------------------------- ElevenLabs: giọng đọc tiếng Việt
+_VI_MODELS = {"eleven_v3": 5000, "eleven_flash_v2_5": 40000, "eleven_v4": 100000, "eleven_v4_turbo": 40000}
+
+
+def _el_hdr(cfg) -> dict:
+    return {"xi-api-key": cfg["elevenlabs"]["api_key"]}
+
+
+async def _el_voice_id(ctx, cfg, want: str) -> str:
+    """Giọng chọn từ thư viện chung (shared:<chủ>:<id>) phải thêm vào tài khoản trước; thêm một lần rồi nhớ id mới."""
+    v = (want or cfg["elevenlabs"].get("voice_id") or "").strip()
+    if not v:
+        raise RuntimeError("Chưa chọn giọng ElevenLabs: chủ vào trang Tạo video AI > ElevenLabs > Chọn từ danh sách.")
+    if not v.startswith("shared:"):
+        return v
+    _, owner, vid = v.split(":", 2)
+    async with _client() as cl:
+        r = await cl.post(f"{_base(cfg, 'elevenlabs')}/v1/voices/add/{owner}/{vid}", headers=_el_hdr(cfg),
+                          json={"new_name": f"Star {vid[:8]}"})
+    if r.status_code >= 400:
+        raise RuntimeError("Không thêm được giọng từ thư viện: " + _err_text(r))
+    new = r.json().get("voice_id") or vid
+    if not want:   # giọng mặc định: ghi id mới để lần sau khỏi thêm lại
+        with _LOCK:
+            raw = _read(_dir(ctx) / "config.json", {})
+            raw.setdefault("elevenlabs", {})["voice_id"] = new
+            _write(_dir(ctx) / "config.json", raw)
+    return new
+
+
+def _srt(al: dict) -> str:
+    """Phụ đề .srt từ mốc thời gian từng ký tự: gom từ thành câu ngắn (≤ 42 ký tự, ≤ 3,5 giây, ngắt ở dấu câu)."""
+    chars = al.get("characters") or []
+    st = al.get("character_start_times_seconds") or []
+    en = al.get("character_end_times_seconds") or []
+    words, cur, t0, t1 = [], "", None, None
+    for i, ch in enumerate(chars):
+        if ch.isspace():
+            if cur:
+                words.append((cur, t0, t1))
+            cur, t0 = "", None
+            continue
+        if t0 is None:
+            t0 = st[i] if i < len(st) else 0
+        t1 = en[i] if i < len(en) else t0
+        cur += ch
+    if cur:
+        words.append((cur, t0, t1))
+
+    def ts(x):
+        x = max(0.0, float(x or 0))
+        h, rem = divmod(int(x * 1000), 3600000)
+        m, rem = divmod(rem, 60000)
+        s, ms = divmod(rem, 1000)
+        return f"{h:02}:{m:02}:{s:02},{ms:03}"
+    cues, line, c0, c1 = [], [], None, None
+    for w, a, b in words:
+        if line and (len(" ".join(line + [w])) > 42 or (b - c0) > 3.5):
+            cues.append((c0, c1, " ".join(line)))
+            line, c0 = [], None
+        if c0 is None:
+            c0 = a
+        line.append(w)
+        c1 = b
+        if w[-1] in ".!?…":
+            cues.append((c0, c1, " ".join(line)))
+            line, c0 = [], None
+    if line:
+        cues.append((c0, c1, " ".join(line)))
+    return "\n".join(f"{i}\n{ts(a)} --> {ts(b)}\n{txt}\n" for i, (a, b, txt) in enumerate(cues, 1))
+
+
+async def _el_tts(ctx, cfg, vault_root, text: str, voice: str = "", speed: float | None = None) -> dict:
+    model = cfg["elevenlabs"].get("model") or PROVIDERS["elevenlabs"]["default_model"]
+    lim = _VI_MODELS.get(model, 5000)
+    if model == "eleven_multilingual_v2":
+        raise RuntimeError("Mô hình eleven_multilingual_v2 không đọc tiếng Việt: đổi sang eleven_v3 hoặc eleven_flash_v2_5 ở trang Tạo video AI.")
+    if len(text) > lim:
+        raise RuntimeError(f"Lời đọc dài {len(text)} ký tự, quá giới hạn {lim} của mô hình {model}: chia nhỏ rồi gọi nhiều lần.")
+    vid = await _el_voice_id(ctx, cfg, voice)
+    body = {"text": text, "model_id": model, "language_code": "vi"}
+    if speed:
+        body["voice_settings"] = {"speed": max(0.7, min(1.2, float(speed)))}
+    async with httpx.AsyncClient(timeout=httpx.Timeout(180, connect=20),
+                                 transport=httpx.AsyncHTTPTransport(retries=3, local_address="0.0.0.0")) as cl:
+        r = await cl.post(f"{_base(cfg, 'elevenlabs')}/v1/text-to-speech/{vid}/with-timestamps",
+                          params={"output_format": "mp3_44100_128"}, headers=_el_hdr(cfg), json=body)
+    if r.status_code >= 400:
+        raise RuntimeError("ElevenLabs từ chối: " + _err_text(r))
+    d = r.json()
+    audio = base64.b64decode(d.get("audio_base64") or "")
+    if len(audio) < 500:
+        raise RuntimeError("ElevenLabs trả âm thanh rỗng")
+    vault = image_gen._resolve_vault(vault_root).resolve()
+    adir = image_gen._attachments_dir(vault)
+    stem = f"star-voice-{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(3)}"
+    (adir / f"{stem}.mp3").write_bytes(audio)
+    srt = _srt(d.get("alignment") or d.get("normalized_alignment") or {})
+    if srt:
+        (adir / f"{stem}.srt").write_text(srt, encoding="utf-8")
+    al = d.get("alignment") or {}
+    dur = (al.get("character_end_times_seconds") or [0])[-1] if al.get("character_end_times_seconds") else None
+    mp3 = str((adir / f"{stem}.mp3").relative_to(vault))
+    return {"mp3": mp3, "srt": str((adir / f"{stem}.srt").relative_to(vault)) if srt else "", "seconds": dur, "model": model}
+
+
+# ---------------------------------------------------------------- HeyGen: video người dẫn (API v3)
+def _hg_hdr(cfg, extra: dict | None = None) -> dict:
+    h = {"x-api-key": cfg["heygen"]["api_key"]}
+    h.update(extra or {})
+    return h
+
+
+async def _hg_submit(cfg, job, img, neg):
+    c = cfg["heygen"]
+    base = _base(cfg, "heygen")
+    body = {"type": "avatar", "avatar_id": job["avatar_id"], "aspect_ratio": job["ask_aspect"], "resolution": "1080p",
+            "title": job["prompt"][:80]}
+    if job.get("captions"):
+        body["caption"] = {"file_format": "srt", "style": "default"}
+    async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=20),
+                                 transport=httpx.AsyncHTTPTransport(retries=3, local_address="0.0.0.0")) as cl:
+        if job.get("audio_abs"):
+            with open(job["audio_abs"], "rb") as f:
+                up = await cl.post(f"{base}/v3/assets", headers=_hg_hdr(cfg),
+                                   files={"file": (os.path.basename(job["audio_abs"]), f, "audio/mpeg")})
+            if up.status_code >= 400:
+                raise RuntimeError("tải giọng đọc lên HeyGen lỗi: " + _err_text(up))
+            aid = (up.json().get("data") or {}).get("asset_id")
+            if not aid:
+                raise RuntimeError("HeyGen không trả mã tệp giọng đọc")
+            body["audio_asset_id"] = aid
+        else:
+            body["script"] = job["prompt"]
+            body["voice_id"] = job["voice_id"]
+        r = await cl.post(f"{base}/v3/videos", headers=_hg_hdr(cfg, {"Idempotency-Key": job["id"]}), json=body)
+    if r.status_code >= 400:
+        raise RuntimeError(_err_text(r))
+    vid = (r.json().get("data") or {}).get("video_id")
+    if not vid:
+        raise RuntimeError("HeyGen không trả mã video")
+    return vid
+
+
+async def _hg_poll(cfg, job):
+    async with _client() as cl:
+        r = await cl.get(f"{_base(cfg, 'heygen')}/v3/videos/{job['remote_id']}", headers=_hg_hdr(cfg))
+    if r.status_code >= 400:
+        return {"state": "running"} if r.status_code in (409, 429) or r.status_code >= 500 else {"state": "failed", "error": _err_text(r)}
+    d = r.json().get("data") or {}
+    st = d.get("status")
+    if st == "completed":
+        url = (d.get("captioned_video_url") if job.get("captions") else None) or d.get("video_url")
+        return {"state": "done", "url": url} if url else {"state": "failed", "error": "HeyGen báo xong nhưng không có video"}
+    if st == "failed":
+        return {"state": "failed", "error": d.get("failure_message") or d.get("failure_code") or "HeyGen báo lỗi"}
+    return {"state": "running"}
+
+
+ADAPTERS["heygen"] = {"submit": _hg_submit, "poll": _hg_poll, "native": ("9:16", "16:9", "1:1", "4:5"), "durations": ()}
+
+
+# ---------------------------------------------------------------- duyệt avatar / giọng cho trang cài khoá
+async def _browse(ctx, kind: str, src: str) -> dict:
+    cfg = _config(ctx)
+    if src not in ("heygen", "elevenlabs") or not _ready(cfg, src):
+        return {"ok": False, "error": "Hãy dán và lưu API key của dịch vụ này trước."}
+    items = []
+    try:
+        async with _client() as cl:
+            if src == "heygen" and kind == "avatars":
+                for own in ("private", "public"):
+                    r = await cl.get(f"{_base(cfg, 'heygen')}/v3/avatars/looks", headers=_hg_hdr(cfg),
+                                     params={"ownership": own, "limit": 50})
+                    if r.status_code >= 400:
+                        return {"ok": False, "error": _scrub(_err_text(r), cfg)}
+                    for a in (r.json().get("data") or []):
+                        items.append({"id": a.get("id"), "name": a.get("name") or a.get("id"), "image": a.get("preview_image_url"),
+                                      "note": ("của bạn · " if own == "private" else "") + " ".join(x for x in (a.get("gender"), a.get("preferred_orientation")) if x)})
+            elif src == "heygen":
+                r = await cl.get(f"{_base(cfg, 'heygen')}/v3/models/audio/voices", headers=_hg_hdr(cfg),
+                                 params={"type": "public", "language": "vi", "limit": 50})
+                if r.status_code >= 400:
+                    return {"ok": False, "error": _scrub(_err_text(r), cfg)}
+                for v in (r.json().get("data") or []):
+                    items.append({"id": v.get("voice_id"), "name": v.get("name"), "audio": v.get("preview_audio_url"),
+                                  "note": " · ".join(x for x in (v.get("language"), v.get("gender")) if x)})
+            else:
+                r = await cl.get(f"{_base(cfg, 'elevenlabs')}/v2/voices", headers=_el_hdr(cfg), params={"page_size": 100})
+                if r.status_code >= 400:
+                    return {"ok": False, "error": _scrub(_err_text(r), cfg)}
+                for v in (r.json().get("voices") or []):
+                    langs = [x.get("language") for x in (v.get("verified_languages") or [])]
+                    items.append({"id": v.get("voice_id"), "name": v.get("name"), "audio": v.get("preview_url"),
+                                  "note": "của bạn" + (" · có tiếng Việt" if "vi" in langs else "")})
+                r = await cl.get(f"{_base(cfg, 'elevenlabs')}/v1/shared-voices", headers=_el_hdr(cfg),
+                                 params={"language": "vi", "page_size": 60, "sort": "trending"})
+                if r.status_code < 400:
+                    for v in (r.json().get("voices") or []):
+                        items.append({"id": f"shared:{v.get('public_owner_id')}:{v.get('voice_id')}", "name": v.get("name"),
+                                      "audio": v.get("preview_url"),
+                                      "note": "thư viện · " + " ".join(x for x in (v.get("gender"), v.get("age"), v.get("accent")) if x)})
+    except httpx.HTTPError as e:
+        return {"ok": False, "error": f"Lỗi mạng: {type(e).__name__}"}
+    return {"ok": True, "items": items[:120]}
+
+
+# ---------------------------------------------------------------- công cụ giọng đọc + người dẫn
+def _register_av(ctx):
+    def _el_check():
+        return None if _ready(_config(ctx), "elevenlabs") else (
+            "Chưa cài khoá ElevenLabs. Chủ vào Plugin > Tạo video AI > Mở trang để dán khoá và chọn giọng.")
+
+    def _hg_check():
+        return None if _ready(_config(ctx), "heygen") else (
+            "Chưa cài khoá HeyGen. Chủ vào Plugin > Tạo video AI > Mở trang để dán khoá và chọn avatar.")
+
+    async def _voice(args, cctx):
+        args = args or {}
+        cfg = _config(ctx)
+        text = str(args.get("text") or "").strip()
+        if not text:
+            return "ERROR: thiếu 'text' (lời đọc tiếng Việt)."
+        try:
+            res = await _el_tts(ctx, cfg, cctx.vault_root, text, str(args.get("voice_id") or ""), args.get("speed"))
+        except Exception as e:  # noqa: BLE001
+            return "ERROR: " + _scrub(str(e), cfg)
+        sec = f", dài khoảng {res['seconds']:.1f} giây" if res.get("seconds") else ""
+        return (f"Đã tạo giọng đọc (ElevenLabs {res['model']}{sec}): {res['mp3']}"
+                + (f"; phụ đề: {res['srt']}" if res["srt"] else "")
+                + ". Dùng tệp mp3 này làm tiếng cho video (ghép bằng ffmpeg hoặc truyền vào star_avatar_video_create).")
+
+    async def _avatar(args, cctx):
+        args = args or {}
+        cfg = _config(ctx)
+        if not _ready(cfg, "heygen"):
+            return "ERROR: " + _hg_check()
+        avatar = str(args.get("avatar_id") or cfg["heygen"].get("avatar_id") or "").strip()
+        if not avatar:
+            return "ERROR: chưa chọn avatar HeyGen: chủ vào trang Tạo video AI > HeyGen > Chọn từ danh sách."
+        aspect = str(args.get("aspect_ratio") or "9:16")
+        if aspect not in _ASPECTS:
+            return f"ERROR: khổ '{aspect}' không hợp lệ; chọn một trong {', '.join(_ASPECTS)}."
+        script = str(args.get("script") or "").strip()[:5000]
+        audio = str(args.get("audio") or "").strip()
+        vault = image_gen._resolve_vault(cctx.vault_root).resolve()
+        abs_audio = ""
+        made = ""
+        if not audio and script and _ready(cfg, "elevenlabs") and not args.get("heygen_voice"):
+            try:   # giọng tiếng Việt của ElevenLabs tốt hơn: đọc trước rồi đưa cho avatar nói theo
+                res = await _el_tts(ctx, cfg, cctx.vault_root, script, "", args.get("speed"))
+                audio, made = res["mp3"], res["mp3"]
+            except Exception as e:  # noqa: BLE001
+                return "ERROR: " + _scrub(f"tạo giọng ElevenLabs lỗi: {e}", cfg)
+        if audio:
+            pa = (vault / audio).resolve()
+            try:
+                pa.relative_to(vault)
+            except ValueError:
+                return "ERROR: tệp giọng đọc phải nằm trong brain."
+            if not pa.is_file() or pa.suffix.lower() not in (".mp3", ".wav", ".m4a"):
+                return f"ERROR: không thấy tệp âm thanh '{audio}' (mp3/wav/m4a) trong brain."
+            abs_audio = str(pa)
+        elif not script:
+            return "ERROR: cần 'script' (lời người dẫn nói) hoặc 'audio' (tệp giọng đọc trong brain)."
+        voice = str(args.get("voice_id") or cfg["heygen"].get("voice_id") or "").strip()
+        if not abs_audio and not voice:
+            return "ERROR: chưa có giọng HeyGen: chủ chọn giọng mặc định ở trang Tạo video AI, hoặc cài ElevenLabs để lồng giọng."
+        job = {"id": "vid_" + secrets.token_hex(6), "provider": "heygen", "model": "avatar", "prompt": script or os.path.basename(audio),
+               "aspect": aspect, "ask_aspect": _nearest(aspect, ADAPTERS["heygen"]["native"]), "duration": None,
+               "avatar_id": avatar, "voice_id": voice, "audio_abs": abs_audio, "captions": bool(args.get("captions")),
+               "status": "submitting", "created": int(time.time())}
+        try:
+            job["remote_id"] = await _hg_submit(cfg, job, None, "")
+        except Exception as e:  # noqa: BLE001
+            return "ERROR: " + _scrub(f"HeyGen từ chối yêu cầu: {e}", cfg)
+        job["status"] = "running"
+        _save_job(ctx, job)
+        job = await _run_until(ctx, cfg, job, cctx.vault_root)
+        return (f"(Giọng đọc ElevenLabs: {made}) " if made else "") + _report(job)
+
+    ctx.register_tool(
+        name="star_voice_create", min_mode="safe", handler=_voice, check_fn=_el_check,
+        description=("TẠO GIỌNG ĐỌC TIẾNG VIỆT (mp3 + phụ đề .srt) bằng ElevenLabs với giọng chủ đã chọn. Tốn tiền theo số ký tự: "
+                     "chỉ đọc lời đã duyệt, đọc một lần. Tham số: text (lời đọc, viết số và từ viết tắt thành chữ cho dễ đọc), "
+                     "voice_id (bỏ trống = giọng mặc định), speed (0.7-1.2). Trả đường dẫn mp3 / srt trong attachments/."),
+        schema={"type": "object", "properties": {
+            "text": {"type": "string", "description": "Lời đọc tiếng Việt"},
+            "voice_id": {"type": "string", "description": "Bỏ trống để dùng giọng mặc định chủ đã chọn"},
+            "speed": {"type": "number", "description": "Tốc độ 0.7-1.2, mặc định 1.0"}},
+            "required": ["text"]},
+    )
+    ctx.register_tool(
+        name="star_avatar_video_create", min_mode="safe", handler=_avatar, check_fn=_hg_check,
+        description=("TẠO VIDEO NGƯỜI DẪN (avatar HeyGen nói theo kịch bản, khớp khẩu hình). TỐN TIỀN theo giây video: một video "
+                     "một lần gọi, không tạo lại khi đã có kết quả. Tham số: script (lời người dẫn tiếng Việt, tối đa 5000 ký tự; "
+                     "có ElevenLabs thì Star tự đọc bằng giọng ElevenLabs rồi cho avatar nói theo), hoặc audio (tệp giọng đọc mp3 "
+                     "trong brain), aspect_ratio (9:16|16:9|1:1|4:5), captions (true = chèn phụ đề), avatar_id / voice_id (bỏ trống "
+                     "= mặc định chủ chọn). Chờ tối đa ~4 phút; chưa xong thì trả mã việc để gọi star_video_status."),
+        schema={"type": "object", "properties": {
+            "script": {"type": "string", "description": "Lời người dẫn nói (tiếng Việt)"},
+            "audio": {"type": "string", "description": "Tệp giọng đọc có sẵn trong brain (vd attachments/star-voice-....mp3)"},
+            "aspect_ratio": {"type": "string", "enum": list(_ASPECTS)},
+            "captions": {"type": "boolean", "description": "Chèn phụ đề vào video"},
+            "avatar_id": {"type": "string"}, "voice_id": {"type": "string"},
+            "heygen_voice": {"type": "boolean", "description": "true = dùng giọng HeyGen thay vì ElevenLabs"},
+            "speed": {"type": "number"}}},
+    )
