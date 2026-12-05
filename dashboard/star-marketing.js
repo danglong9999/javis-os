@@ -418,7 +418,7 @@
     var h = '<div class="mkt-sch"><div class="mkt-seg">' + SCH_MODES.map(function (m) {
       return '<button type="button" class="' + (s.mode === m[0] ? "on" : "") + '" data-sch="' + m[0] + '">' + m[1] + "</button>";
     }).join("") + "</div>";
-    if (s.mode === "now") return h + '<div class="mkt-hint">Làm xong bài, bạn bấm <b>Đăng bài</b> là đăng luôn lên các kênh đã chọn.</div></div>';
+    if (s.mode === "now") return h + '<div class="mkt-hint">Làm xong bài, bạn bấm <b>Đăng thật ngay</b> trong mục Đăng bài là đăng luôn lên các kênh đã chọn.</div></div>';
     h += '<div class="mkt-fields"><label>Giờ đăng<input id="mktSchTime" type="time" value="' + esc(s.time) + '"></label>' +
       '<label>Từ ngày<input id="mktSchStart" type="date" value="' + esc(s.start) + '"></label>' +
       '<label>Đến ngày<input id="mktSchEnd" type="date" value="' + esc(s.end) + '"></label></div>';
@@ -459,7 +459,7 @@
     var acts = [];
     if (status === "running") acts.push('<span class="mkt-running"><span class="mkt-spin"></span> ' + esc(agentName("fp-lich-dang")) + " đang đăng… kết quả tự hiện ở đây.</span>");
     if (status === "idle" || status === "needs_you") {
-      acts.push('<button class="mkt-btn warn" data-act="publish"' + (ready ? "" : " disabled") + ">" + ic("send") + (r.schedule && r.schedule.mode !== "now" ? " Đăng thật theo lịch này" : " Đăng thật ngay") + "</button>");
+      acts.push('<button class="mkt-btn warn" data-act="publish"' + (ready ? "" : " disabled") + ">" + ic("send") + (r.schedule ? (r.schedule.mode !== "now" ? " Đăng thật theo lịch này" : " Đăng thật ngay") : " Đăng thật theo lịch đã lập") + "</button>");
       acts.push('<button class="mkt-btn ghost" data-act="sched-edit">' + ic("calendar") + " Đổi lịch đăng</button>");
     }
     if (state.schedEdit === r.id && (status === "idle" || status === "needs_you"))
