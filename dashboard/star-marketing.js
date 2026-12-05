@@ -119,7 +119,7 @@
   function adjStage(s, m) {
     if (s.key !== "anh_video" || !m) return s;
     var v = m.kind === "video";
-    return { key: s.key, icon: v ? "video" : "image", name: v ? "Tạo video" : "Tạo ảnh", agents: [v ? "fp-dung-video" : "fp-thiet-ke"],
+    return { key: s.key, icon: v ? "play" : "image", name: v ? "Tạo video" : "Tạo ảnh", agents: [v ? "fp-dung-video" : "fp-thiet-ke"],
       what: v ? "Dựng video làm video ngắn khổ " + vsize(m.size).name + " (" + vsize(m.size).px + "), gắn nhãn AI. Yêu cầu này chỉ làm video, không làm ảnh."
         : "Thiết kế ảnh tạo ảnh cho từng bài, gắn nhãn AI. Yêu cầu này chỉ làm ảnh, không làm video." };
   }
@@ -445,7 +445,7 @@
   // Ô chọn định dạng: Tạo ảnh HOẶC Tạo video (kèm khổ video). Không chọn được cả hai.
   function mediaFormHtml(m) {
     m = m || { kind: "image" };
-    var h = '<div class="mkt-media"><div class="mkt-seg">' + [["image", "image", "Tạo ảnh"], ["video", "video", "Tạo video"]].map(function (o) {
+    var h = '<div class="mkt-media"><div class="mkt-seg">' + [["image", "image", "Tạo ảnh"], ["video", "play", "Tạo video"]].map(function (o) {
       return '<button type="button" class="' + (m.kind === o[0] ? "on" : "") + '" data-media="' + o[0] + '">' + ic(o[1]) + " " + o[2] + "</button>";
     }).join("") + "</div>";
     if (m.kind !== "video") return h + '<div class="mkt-hint">Thiết kế ảnh tạo ảnh cho từng bài. Không làm video.</div></div>';
@@ -548,7 +548,7 @@
     meta.push('<span class="mkt-tag f-' + esc(r.flow || "noi_dung") + '">' + esc(flowDef(r.flow).name) + "</span>");
     if (chanText(r)) meta.push(ic("users") + " " + esc(chanText(r)));
     if (r.period) meta.push(ic("calendar") + " " + esc(r.period));
-    if (r.media) meta.push(ic(r.media.kind === "video" ? "video" : "image") + " " + esc(mediaText(r.media)));
+    if (r.media) meta.push(ic(r.media.kind === "video" ? "play" : "image") + " " + esc(mediaText(r.media)));
     if (hasPost(r) && r.schedule) meta.push(ic("send") + " " + esc(schedText(r.schedule)));
     if (r.deadline) meta.push(ic("clock") + " Hạn " + esc(r.deadline));
     if (r.budget) meta.push(ic("chart-column") + " " + esc(r.budget));
