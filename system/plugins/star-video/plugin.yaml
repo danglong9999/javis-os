@@ -1,9 +1,9 @@
-name: Tạo video AI (Kling, Seedance, Veo)
-name_en: "AI video (Kling, Seedance, Veo)"
+name: Tạo video AI (Kling, Seedance, Google)
+name_en: "AI video (Kling, Seedance, Google)"
 slug: star-video
 version: 1.0.0
-description: Star OS - tạo video ngắn bằng AI qua API chính thức của Kling, Seedance (BytePlus ModelArk) và Google Veo (Gemini API). Chủ dán khoá API ở trang riêng của plugin (lưu mã hoá, mô hình không thấy khoá). Video tải về attachments/ trong brain để xem và ghép. Mỗi lần tạo trừ tiền vào tài khoản của chủ ở dịch vụ đó.
-description_en: "Star OS - creates short AI videos through the official APIs of Kling, Seedance (BytePlus ModelArk) and Google Veo (Gemini API). The owner pastes API keys on the plugin's own page (stored encrypted, the model never sees them). Videos are downloaded to attachments/ in the brain. Each video is billed to the owner's account at that service."
+description: Star OS - tạo video ngắn bằng AI qua API chính thức của Kling, Seedance (BytePlus ModelArk) và Google Gemini Omni (thay cho Veo, Google đã tắt Veo trên Gemini API). Chủ dán khoá API ở trang riêng của plugin (lưu mã hoá, mô hình không thấy khoá). Video tải về attachments/ trong brain; khổ dịch vụ không làm thẳng thì tự cắt. Mỗi lần tạo trừ tiền vào tài khoản của chủ ở dịch vụ đó.
+description_en: "Star OS - creates short AI videos through the official APIs of Kling, Seedance (BytePlus ModelArk) and Google Gemini Omni (replacing Veo, which Google shut down on the Gemini API). The owner pastes API keys on the plugin's own page (stored encrypted, the model never sees them). Videos are downloaded to attachments/ in the brain; aspect ratios a service cannot make are cropped. Each video is billed to the owner's account at that service."
 author: Star OS
 enabled: true
 min_mode: safe
