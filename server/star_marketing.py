@@ -29,13 +29,12 @@ _LOCK = threading.Lock()
 # không còn là khâu ở đây.
 FLOWS = [
     {"key": "noi_dung", "name": "Nội dung & đăng bài", "icon": "pen-line",
-     "desc": "Ý tưởng, bài viết, ảnh / video, lịch đăng lên Fanpage, TikTok",
+     "desc": "Ý tưởng, bài viết, ảnh / video, rồi đăng lên Fanpage, TikTok theo lịch chọn khi tạo yêu cầu",
      "stages": [
          {"key": "tiep_nhan", "name": "Tiếp nhận yêu cầu", "icon": "inbox", "agents": ["fp-truong-phong"]},
          {"key": "y_tuong", "name": "Lên ý tưởng", "icon": "lightbulb", "agents": ["mk-y-tuong"]},
          {"key": "viet_bai", "name": "Viết bài", "icon": "pen-line", "agents": ["fp-bien-tap"]},
          {"key": "anh_video", "name": "Tạo ảnh / video", "icon": "image", "agents": ["fp-thiet-ke", "fp-dung-video"]},
-         {"key": "lich_dang", "name": "Lịch đăng / Đăng bài", "icon": "calendar", "agents": ["fp-lich-dang"]},
      ]},
     {"key": "quang_cao", "name": "Phân tích quảng cáo", "icon": "chart-column",
      "desc": "Đọc chiến dịch, phân tích, đề xuất cải thiện, hướng dẫn trên Trình quản lý quảng cáo",
@@ -51,6 +50,37 @@ _FLOW = {f["key"]: f for f in FLOWS}
 
 def _flow_keys(flow: str) -> list:
     return [s["key"] for s in (_FLOW.get(flow) or _FLOW["noi_dung"])["stages"]]
+
+
+# Đăng bài không còn là một khâu trong chuỗi: lịch đăng chọn ngay khi tạo yêu cầu (`schedule`), đăng thật chỉ khi chủ
+# bấm nút sau khâu cuối. Sổ vẫn ghi việc đăng như một khâu ẩn "dang_bai" để theo dõi việc Kanban như các khâu khác.
+_POST_KEY = {"noi_dung": "dang_bai"}
+_SCHED_MODES = {"now", "daily", "weekly", "monthly"}
+
+
+def _valid_keys(flow: str) -> list:
+    return _flow_keys(flow) + ([_POST_KEY[flow]] if flow in _POST_KEY else [])
+
+
+def _clean_schedule(s) -> dict | None:
+    if not isinstance(s, dict) or s.get("mode") not in _SCHED_MODES:
+        return None
+    out = {"mode": s["mode"]}
+    if s["mode"] == "now":
+        return out
+    out["time"] = _clip(s.get("time"), 5) or "08:00"
+    out["start"] = _clip(s.get("start"), 10)
+    out["end"] = _clip(s.get("end"), 10)
+    if s["mode"] == "weekly":
+        days = sorted({int(d) for d in (s.get("weekdays") or []) if str(d).isdigit() and 1 <= int(d) <= 7})
+        out["weekdays"] = days or [1]
+    if s["mode"] == "monthly":
+        try:
+            md = int(s.get("monthday") or 1)
+        except (TypeError, ValueError):
+            md = 1
+        out["monthday"] = min(max(md, 1), 28)
+    return out
 # idle: chưa làm | running: cộng sự đang làm | review: có kết quả, chờ chủ duyệt | needs_you: việc dừng, cần chủ
 # done: đã duyệt | skipped: bỏ qua khâu này
 _STATUS = {"idle", "running", "review", "needs_you", "done", "skipped"}
@@ -161,6 +191,7 @@ async def mk_create(request: Request):
         "flow": flow,
         "channels": chans,
         "period": _clip(b.get("period"), 80),
+        "schedule": _clean_schedule(b.get("schedule")) if flow in _POST_KEY else None,
         "id": "mk_" + secrets.token_hex(5),
         "title": _clip(b.get("title"), 120) or text.splitlines()[0][:80],
         "text": text,
@@ -192,7 +223,7 @@ async def mk_stage(rid: str, request: Request):
         req = next((r for r in items if r.get("id") == rid), None)
         if not req:
             return _err("Không tìm thấy yêu cầu", 404)
-        if key not in _flow_keys(req.get("flow") or "noi_dung"):
+        if key not in _valid_keys(req.get("flow") or "noi_dung"):
             return _err("Khâu không hợp lệ")
         st = req.setdefault("stages", {}).setdefault(key, _blank_stage())
         # So-và-đổi: nhiều trang Phòng Marketing có thể cùng mở (máy tính, điện thoại) và cùng theo dõi việc. Trang
@@ -238,6 +269,8 @@ async def mk_edit(rid: str, request: Request):
                 req[k] = _clip(b.get(k), n)
         if "auto" in b:
             req["auto"] = bool(b.get("auto"))
+        if "schedule" in b and (req.get("flow") or "noi_dung") in _POST_KEY:
+            req["schedule"] = _clean_schedule(b.get("schedule"))
         if "archived" in b:
             req["archived"] = bool(b.get("archived"))
         req["updated"] = int(time.time())

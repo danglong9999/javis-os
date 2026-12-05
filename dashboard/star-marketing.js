@@ -8,16 +8,19 @@
   var BRAIN = "brain";
   var POLL_MS = 7000;
   var CLIP_PREV = 3500;
-  // Các khâu nội bộ được phép tự chuyển khi bật "Tự chuyển khâu". Lịch đăng luôn chờ chủ; nhánh quảng cáo chỉ đọc và
-  // soạn hướng dẫn nên cả 4 khâu tự chuyển được.
+  // Các khâu nội bộ được phép tự chuyển khi bật "Tự chuyển khâu". Đăng bài không phải khâu: lịch đăng chọn khi tạo yêu
+  // cầu, đăng thật chỉ khi chủ bấm nút. Nhánh quảng cáo chỉ đọc và soạn hướng dẫn nên cả 4 khâu tự chuyển được.
   var AUTO_KEYS = ["tiep_nhan", "y_tuong", "viet_bai", "anh_video", "doc_qc", "phan_tich", "de_xuat", "huong_dan"];
+  // Việc đăng bài: không nằm trong chuỗi khâu (không hiện trên thanh tiến độ), sổ ghi ở khâu ẩn "dang_bai".
+  var POST = { key: "dang_bai", name: "Đăng bài", icon: "send", agents: ["fp-lich-dang"] };
+  var WD = ["", "T2", "T3", "T4", "T5", "T6", "T7", "CN"];
   var ADS_TOOLS = "Công cụ CHỈ ĐỌC: meta_ads_accounts, meta_ads_campaigns, meta_ads_insights (level campaign / adset / ad, có tên chiến dịch), meta_ads_get; TikTok Ads nếu đã kết nối. Mạng tới Facebook đôi khi chập chờn: lỗi mạng thì thử lại 1-2 lần rồi mới báo lỗi.";
 
   var GUIDE = {
     tiep_nhan: {
       what: "Trưởng phòng đọc yêu cầu của bạn, làm rõ mục tiêu, đối tượng, kênh, KPI và chia việc cho các khâu sau.",
       task: {
-        "fp-truong-phong": "Phân tích yêu cầu thành BẢN BRIEF: mục tiêu đo được, đối tượng khách, chương trình / đơn hàng liên quan (tra Điều hành Slink nếu cần, chỉ đơn Đang tuyển), kênh đăng (Fanpage / TikTok chủ đã chọn), thông điệp chủ đạo, KPI, hạn, việc cho từng khâu sau (Ý tưởng, Viết bài, Ảnh/Video, Lịch đăng). Cuối cùng liệt kê những điểm cần chủ làm rõ (nếu có). Không đăng hay nhắn gì ra ngoài."
+        "fp-truong-phong": "Phân tích yêu cầu thành BẢN BRIEF: mục tiêu đo được, đối tượng khách, chương trình / đơn hàng liên quan (tra Điều hành Slink nếu cần, chỉ đơn Đang tuyển), kênh đăng (Fanpage / TikTok chủ đã chọn), thông điệp chủ đạo, KPI, hạn, việc cho từng khâu sau (Ý tưởng, Viết bài, Ảnh/Video). Số bài cần làm khớp với LỊCH ĐĂNG chủ đã chọn (số lần đăng ghi ở trên). Cuối cùng liệt kê những điểm cần chủ làm rõ (nếu có). Không đăng hay nhắn gì ra ngoài."
       }
     },
     y_tuong: {
@@ -26,7 +29,7 @@
     },
     viet_bai: {
       what: "Viết bài Fanpage và bản ngắn cho quảng cáo / caption, chỉ dùng số liệu có trong Điều hành Slink.",
-      task: { "fp-bien-tap": "Viết nội dung theo ý tưởng đã duyệt cho từng kênh chủ đã chọn: bài Fanpage (mỗi Fanpage một bản nếu đối tượng khác nhau), caption + kịch bản ngắn cho TikTok nếu có chọn TikTok, gợi ý ảnh cho từng bài. Chỉ dùng số liệu có trong Điều hành Slink và ghi nguồn. Đưa toàn văn bài trong câu trả lời." }
+      task: { "fp-bien-tap": "Viết nội dung theo ý tưởng đã duyệt cho từng kênh chủ đã chọn, đủ số bài cho LỊCH ĐĂNG chủ đã chọn (đánh số Bài 1, Bài 2... theo thứ tự đăng): bài Fanpage (mỗi Fanpage một bản nếu đối tượng khác nhau), caption + kịch bản ngắn cho TikTok nếu có chọn TikTok, gợi ý ảnh cho từng bài. Chỉ dùng số liệu có trong Điều hành Slink và ghi nguồn. Đưa toàn văn bài trong câu trả lời." }
     },
     anh_video: {
       what: "Thiết kế ảnh tạo ảnh cho từng bài; Dựng video làm video ngắn nếu ý tưởng cần. Ảnh, video AI đều gắn nhãn.",
@@ -35,10 +38,13 @@
         "fp-dung-video": "Nếu ý tưởng / bài đã duyệt cần video: viết kịch bản và dựng video ngắn (9:16) theo skill Dựng video, gắn nhãn AI, trả về đường dẫn tệp. Nếu không cần video thì trả lời đúng một câu: \"Yêu cầu này không cần video.\""
       }
     },
-    lich_dang: {
-      what: "Lập lịch đăng cho từng kênh (Fanpage, TikTok). Chỉ đăng thật khi bạn bấm \"Đăng thật theo lịch này\".",
-      task: { "fp-lich-dang": "Lập LỊCH ĐĂNG dạng bảng (ngày giờ, kênh: Fanpage / TikTok, bài, ảnh/video kèm theo), tránh trùng với bài đang chờ đăng. CHƯA đăng và CHƯA đặt lịch thật: chủ sẽ duyệt trên trang Phòng Marketing rồi mới bấm Đăng thật." },
-      publish: "CHỦ ĐÃ DUYỆT và yêu cầu ĐĂNG THẬT theo lịch đăng đã duyệt ở trên: đăng ngay hoặc đặt lịch các bài lên đúng kênh, đúng giờ trong bảng. Kênh nào Star chưa có công cụ đăng (vd TikTok chưa kết nối) thì KHÔNG đăng, ghi rõ \"chủ tự đăng\". Không đăng gì ngoài lịch này. Báo lại từng bài: kênh, giờ đăng, link / mã bài, lỗi nếu có."
+    dang_bai: {
+      what: "Đăng bài viết và ảnh / video đã duyệt lên các kênh đã chọn, theo lịch đăng chọn khi tạo yêu cầu.",
+      publish: "CHỦ ĐÃ DUYỆT và yêu cầu ĐĂNG THẬT theo LỊCH ĐĂNG chủ đã chọn (ghi ở trên), dùng đúng bài viết và ảnh / video đã duyệt ở các khâu trước. " +
+        "Đăng ngay: đăng luôn từng bài lên đúng kênh. Lịch theo ngày / tuần / tháng: mỗi mốc trong lịch một bài, theo thứ tự Bài 1, Bài 2..., đặt lịch hẹn giờ trên Facebook (giờ Việt Nam); " +
+        "hết bài thì dừng, thiếu bài cho các mốc còn lại thì báo, KHÔNG tự viết thêm. Mốc nào Facebook chưa cho hẹn giờ (quá xa) thì không đăng, liệt kê ở mục \"Cần đặt lịch sau\". " +
+        "Kênh Star chưa có công cụ đăng (vd TikTok chưa kết nối) thì KHÔNG đăng, ghi rõ \"chủ tự đăng\". Không đăng gì ngoài các bài đã duyệt. " +
+        "Báo lại BẢNG: bài, kênh, giờ đăng / giờ hẹn, link hoặc mã bài, lỗi nếu có."
     },
     doc_qc: {
       what: "Đọc số liệu các chiến dịch quảng cáo trong kỳ bạn chọn, ra bảng tổng hợp. Chỉ đọc, không sửa gì.",
@@ -60,7 +66,7 @@
 
   var ST_LABEL = { idle: "Chưa làm", running: "Đang làm", review: "Chờ duyệt", needs_you: "Cần bạn", done: "Đã duyệt", skipped: "Bỏ qua" };
   var state = { flows: [], requests: [], agents: {}, channels: { content: [], ads: [] }, newFlow: "noi_dung", draft: "",
-    sel: null, stage: null, view: "list", root: null, timer: null, busy: {} };
+    sched: null, schedEdit: null, sel: null, stage: null, view: "list", root: null, timer: null, busy: {} };
 
   function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
   function ic(n) { try { return window.Icons && window.Icons.has(n) ? window.Icons.ic(n) : ""; } catch (e) { return ""; } }
@@ -102,7 +108,29 @@
   function stagesOf(r) { return flowDef((r && r.flow) || "noi_dung").stages; }
   function stageDef(k) {
     for (var i = 0; i < state.flows.length; i++) { var s = state.flows[i].stages.find(function (x) { return x.key === k; }); if (s) return s; }
-    return null;
+    return k === POST.key ? POST : null;
+  }
+  function hasPost(r) { return ((r && r.flow) || "noi_dung") === "noi_dung"; }
+  function ddmm(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ""); return m ? m[3] + "/" + m[2] + "/" + m[1] : ""; }
+  // Các mốc đăng theo lịch (tối đa 200), để báo số bài cần làm.
+  function schedSlots(s) {
+    if (!s || s.mode === "now") return 1;
+    var a = new Date((s.start || "") + "T00:00:00"), b = new Date((s.end || "") + "T00:00:00");
+    if (isNaN(a) || isNaN(b) || b < a) return 0;
+    var n = 0;
+    for (var d = new Date(a); d <= b && n < 200; d.setDate(d.getDate() + 1)) {
+      if (s.mode === "daily" || (s.mode === "weekly" && (s.weekdays || []).indexOf(d.getDay() || 7) >= 0) ||
+          (s.mode === "monthly" && d.getDate() === (s.monthday || 1))) n++;
+    }
+    return n;
+  }
+  function schedText(s) {
+    if (!s) return "";
+    if (s.mode === "now") return "Đăng ngay khi bạn bấm Đăng bài";
+    var when = s.mode === "daily" ? "Mỗi ngày" : s.mode === "weekly" ? "Hằng tuần vào " + (s.weekdays || []).map(function (d) { return WD[d]; }).join(", ")
+      : "Hằng tháng ngày " + (s.monthday || 1);
+    var n = schedSlots(s);
+    return when + " lúc " + (s.time || "08:00") + ", từ " + ddmm(s.start) + " đến " + ddmm(s.end) + (n ? " (" + n + " lần đăng)" : "");
   }
   function chanText(r) { return (r.channels || []).map(function (c) { return c.label; }).concat(r.pages || []).join(", "); }
   function agentName(slug) { return (state.agents[slug] && state.agents[slug].name) || slug; }
@@ -118,6 +146,7 @@
   }
   function needCount(r) {
     var n = 0; stagesOf(r).forEach(function (s) { var st = (r.stages[s.key] || {}).status; if (st === "review" || st === "needs_you") n++; });
+    if (hasPost(r) && (r.stages[POST.key] || {}).status === "needs_you") n++;
     return n;
   }
   function currentStage(r) {
@@ -135,6 +164,7 @@
     var ads = r.flow === "quang_cao";
     if (chanText(r)) lines.push("", (ads ? "Nguồn quảng cáo: " : "Kênh đăng: ") + chanText(r));
     if (r.period) lines.push("Kỳ số liệu: " + r.period);
+    if (hasPost(r)) lines.push("Lịch đăng chủ đã chọn: " + (schedText(r.schedule) || ((r.stages.lich_dang || {}).result ? "theo lịch đăng đã lập bên dưới" : "chưa chọn, chủ sẽ chọn khi đăng")));
     if (r.deadline) lines.push("Hạn: " + r.deadline);
     if (r.budget) lines.push("Ngân sách quảng cáo: " + r.budget);
     lines.push("Ngày tạo yêu cầu: " + fmt(r.created));
@@ -142,10 +172,11 @@
     stagesOf(r).forEach(function (s) {
       if (s.key === key) return;
       var st = r.stages[s.key] || {};
-      if ((st.status === "done" || (key === "lich_dang" && extra === "publish" && s.key === "lich_dang")) && st.result)
-        prev.push("## " + s.name + "\n" + String(st.result).slice(0, CLIP_PREV));
+      if (st.status === "done" && st.result)
+        prev.push("## " + s.name + "\n" + String(st.result).slice(0, extra === "publish" ? 12000 : CLIP_PREV));
     });
-    if (extra === "publish") prev.push("## Lịch đăng đã duyệt\n" + String((r.stages.lich_dang || {}).result || "").slice(0, 8000));
+    // Yêu cầu tạo trước khi bỏ khâu Lịch đăng: lịch đã lập nằm ở khâu cũ đó.
+    if (extra === "publish" && !r.schedule && (r.stages.lich_dang || {}).result) prev.push("## Lịch đăng đã lập\n" + String(r.stages.lich_dang.result).slice(0, 8000));
     if (prev.length) lines.push("", "KẾT QUẢ CÁC KHÂU TRƯỚC (đã được chủ duyệt):", prev.join("\n\n"));
     var g = GUIDE[key] || {};
     lines.push("", "VIỆC CỦA BẠN Ở KHÂU \"" + (stageDef(key) || {}).name + "\":", extra === "publish" ? g.publish : (g.task || {})[slug] || "");
@@ -173,10 +204,9 @@
   function runStage(r, key, extra) {
     var s = stageDef(key); if (!s || state.busy[r.id + key]) return Promise.resolve();
     state.busy[r.id + key] = true;
-    var slugs = extra === "publish" ? ["fp-lich-dang"] : s.agents;
+    var slugs = s.agents;
     var jobs = [];
-    var chain = saveStage(r, key, { status: "running", expect: (r.stages[key] || {}).status || "idle", reset_jobs: extra !== "publish",
-      result: extra === "publish" ? (r.stages[key] || {}).result : "" }).then(function (d) {
+    var chain = saveStage(r, key, { status: "running", expect: (r.stages[key] || {}).status || "idle", reset_jobs: true, result: "" }).then(function (d) {
       if (!d || !d.ok) { var e = new Error("conflict"); e.conflict = true; throw e; }
     });
     slugs.forEach(function (slug) {
@@ -210,7 +240,7 @@
     if (!state.root || !document.body.contains(state.root)) return;
     var work = [];
     state.requests.forEach(function (r) {
-      stagesOf(r).forEach(function (s) {
+      stagesOf(r).concat(hasPost(r) ? [POST] : []).forEach(function (s) {
         var st = r.stages[s.key] || {};
         if (st.status === "running" && (st.jobs || []).length) work.push([r, s.key, st]);
       });
@@ -266,7 +296,6 @@
       if (blocked) return saveStage(r, key, { status: "needs_you", expect: "running", note: blocked }).then(draw);
       if (!done) return;
       var text = parts.length > 1 ? parts.map(function (p) { return "### " + agentName(p.slug) + "\n\n" + p.text; }).join("\n\n") : (parts[0] || {}).text || "";
-      if (kind === "publish") text = String(st.result || "") + "\n\n---\n### Kết quả đăng thật\n\n" + text;
       if (kind === "render") text = String(st.result || "") + "\n\n---\n### Video đã ghép (mp4)\n\n" + text;
       var cur = state.requests.find(function (x) { return x.id === r.id; }) || r;
       var auto = cur.auto && AUTO_KEYS.indexOf(key) >= 0 && kind === "run";
@@ -277,7 +306,8 @@
           var ss = stagesOf(d.request), i = ss.findIndex(function (s) { return s.key === key; });
           var nx = ss[i + 1];
           if (nx && ((d.request.stages[nx.key] || {}).status === "idle")) { toast("Tự chuyển sang khâu " + nx.name); return runStage(d.request, nx.key); }
-        } else if (!auto) toast("Khâu \"" + (stageDef(key) || {}).name + "\" có kết quả, chờ bạn duyệt");
+        } else if (kind === "publish") toast("Đăng bài xong, xem kết quả trong mục Đăng bài");
+        else if (!auto) toast("Khâu \"" + (stageDef(key) || {}).name + "\" có kết quả, chờ bạn duyệt");
       });
     }).catch(function () {}).finally(function () { delete state.busy[lock]; });
   }
@@ -294,7 +324,7 @@
 
   function header() {
     var tot = state.requests.length, need = 0, run = 0;
-    state.requests.forEach(function (r) { need += needCount(r); stagesOf(r).forEach(function (s) { if ((r.stages[s.key] || {}).status === "running") run++; }); });
+    state.requests.forEach(function (r) { need += needCount(r); stagesOf(r).concat(hasPost(r) ? [POST] : []).forEach(function (s) { if ((r.stages[s.key] || {}).status === "running") run++; }); });
     // Tiêu đề trang do khung chung của Star vẽ (page.marketing.*), ở đây chỉ còn số liệu và nút.
     return '<header class="mkt-head"><div class="mkt-head-l">Hai nhánh: <b>Nội dung &amp; đăng bài</b> và <b>Phân tích quảng cáo</b>. Các khâu chạy nối tiếp, bạn duyệt kết quả từng khâu.</div>' +
       '<div class="mkt-kpis"><span><b>' + tot + '</b> yêu cầu</span><span class="k-run"><b>' + run + '</b> đang làm</span><span class="k-need"><b>' + need + '</b> chờ bạn</span>' +
@@ -358,9 +388,10 @@
         '<div class="mkt-lbl">Đọc quảng cáo từ</div>' + chipsHtml(ch, "Chưa kết nối tài khoản quảng cáo nào. Vào <b>Kết nối</b> để nối Meta Ads hoặc TikTok Ads.")
       : '<div class="mkt-fields two"><label>Tên ngắn (tuỳ chọn)<input id="mktTitle" maxlength="120" placeholder="VD: Kỹ sư cơ khí Nhật - T12"></label>' +
         '<label>Hạn hoàn thành<input id="mktDeadline" type="date"></label></div>' +
-        '<div class="mkt-lbl">Kênh đăng bài</div>' + chipsHtml(ch, "Chưa kết nối kênh nào. Vào <b>Kết nối</b> để nối Fanpage hoặc TikTok.");
+        '<div class="mkt-lbl">Kênh đăng bài</div>' + chipsHtml(ch, "Chưa kết nối kênh nào. Vào <b>Kết nối</b> để nối Fanpage hoặc TikTok.") +
+        '<div class="mkt-lbl">Lịch đăng</div>' + schedFormHtml(state.sched);
     var autoTxt = ads ? "4 khâu xong là tự sang khâu sau khi trang đang mở. Star chỉ đọc số liệu, không sửa chiến dịch."
-      : "4 khâu đầu (Tiếp nhận, Ý tưởng, Viết bài, Ảnh/Video) xong là tự sang khâu sau khi trang đang mở. Lịch đăng luôn chờ bạn duyệt.";
+      : "4 khâu (Tiếp nhận, Ý tưởng, Viết bài, Ảnh/Video) xong là tự sang khâu sau khi trang đang mở. Đăng bài luôn chờ bạn bấm.";
     return '<div class="mkt-intake"><div class="mkt-intake-h">' + ic("inbox") + ' <div><h3>Cửa sổ tiếp nhận yêu cầu</h3><p>Chọn nhánh việc, rồi viết điều bạn cần như nói với trưởng phòng.</p></div></div>' + pick +
       '<textarea id="mktText" rows="5" placeholder="' + (ads ? "Ví dụ: Phân tích chiến dịch tuyển kỹ sư Nhật Bản 30 ngày qua..." : "Ví dụ: Tuyển 20 kỹ sư cơ khí đi Nhật...") + '">' + esc(state.draft) + "</textarea>" +
       '<div class="mkt-ex">' + EXAMPLES[f].map(function (e, i) { return '<button class="mkt-ex-b" data-ex="' + i + '">' + esc(e.slice(0, 70)) + "…</button>"; }).join("") + "</div>" +
@@ -368,6 +399,72 @@
       '<label class="mkt-auto"><input type="checkbox" id="mktAuto" checked> <span><b>Tự chuyển khâu</b>: ' + autoTxt + "</span></label>" +
       '<div class="mkt-actions"><button class="mkt-btn pri big" data-act="create">' + ic("send") + " Giao cho Phòng Marketing</button>" +
       (state.requests.length ? '<button class="mkt-btn" data-act="cancel-new">Huỷ</button>' : "") + "</div>" + flowHtml(f) + "</div>";
+  }
+
+  function isoDay(add) { var d = new Date(); d.setDate(d.getDate() + (add || 0)); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  function defSched(mode) {
+    var s = { mode: mode || "now" };
+    if (s.mode === "now") return s;
+    s.time = "08:00"; s.start = isoDay(1);
+    s.end = isoDay(s.mode === "daily" ? 7 : s.mode === "weekly" ? 28 : 91);
+    if (s.mode === "weekly") s.weekdays = [1, 3, 5];
+    if (s.mode === "monthly") s.monthday = 5;
+    return s;
+  }
+  var SCH_MODES = [["now", "Đăng ngay"], ["daily", "Theo ngày"], ["weekly", "Theo tuần"], ["monthly", "Theo tháng"]];
+  // Ô chọn lịch đăng: dùng ở cửa sổ tiếp nhận và ở mục Đăng bài (đổi lịch trước khi đăng).
+  function schedFormHtml(s) {
+    s = s || defSched("now");
+    var h = '<div class="mkt-sch"><div class="mkt-seg">' + SCH_MODES.map(function (m) {
+      return '<button type="button" class="' + (s.mode === m[0] ? "on" : "") + '" data-sch="' + m[0] + '">' + m[1] + "</button>";
+    }).join("") + "</div>";
+    if (s.mode === "now") return h + '<div class="mkt-hint">Làm xong bài, bạn bấm <b>Đăng bài</b> là đăng luôn lên các kênh đã chọn.</div></div>';
+    h += '<div class="mkt-fields"><label>Giờ đăng<input id="mktSchTime" type="time" value="' + esc(s.time) + '"></label>' +
+      '<label>Từ ngày<input id="mktSchStart" type="date" value="' + esc(s.start) + '"></label>' +
+      '<label>Đến ngày<input id="mktSchEnd" type="date" value="' + esc(s.end) + '"></label></div>';
+    if (s.mode === "weekly") h += '<div class="mkt-chips mkt-wd">' + [1, 2, 3, 4, 5, 6, 7].map(function (d) {
+      return '<label class="mkt-chip"><input type="checkbox" name="wd" value="' + d + '"' + ((s.weekdays || []).indexOf(d) >= 0 ? " checked" : "") + "><span>" + WD[d] + "</span></label>";
+    }).join("") + "</div>";
+    if (s.mode === "monthly") h += '<div class="mkt-fields"><label>Ngày trong tháng<select id="mktSchDay">' +
+      Array.from({ length: 28 }, function (_, i) { return '<option value="' + (i + 1) + '"' + ((s.monthday || 1) === i + 1 ? " selected" : "") + ">Ngày " + (i + 1) + "</option>"; }).join("") + "</select></label></div>";
+    return h + '<div class="mkt-hint" id="mktSchSum">' + esc(schedText(s)) + ". Mỗi lần đăng một bài, cộng sự làm đủ số bài.</div></div>";
+  }
+  function readSched(root) {
+    var s = { mode: (state.sched || {}).mode || "now" };
+    if (s.mode === "now") return s;
+    var q = function (id) { var x = root.querySelector("#" + id); return x ? x.value : ""; };
+    s.time = q("mktSchTime") || "08:00"; s.start = q("mktSchStart"); s.end = q("mktSchEnd");
+    if (s.mode === "weekly") s.weekdays = Array.prototype.map.call(root.querySelectorAll("input[name=wd]:checked"), function (x) { return +x.value; });
+    if (s.mode === "monthly") s.monthday = +q("mktSchDay") || 1;
+    return s;
+  }
+  function schedErr(s) {
+    if (s.mode === "now") return "";
+    if (!s.start || !s.end || s.end < s.start) return "Lịch đăng: chọn ngày bắt đầu và ngày kết thúc (kết thúc không trước bắt đầu)";
+    if (s.mode === "weekly" && !s.weekdays.length) return "Lịch đăng: chọn ít nhất một thứ trong tuần";
+    if (!schedSlots(s)) return "Lịch đăng: khoảng ngày đã chọn không có lần đăng nào";
+    return "";
+  }
+
+  // Mục Đăng bài, dưới thanh tiến độ của nhánh Nội dung: lịch đăng, nút đăng thật, kết quả đăng.
+  function postHtml(r) {
+    var st = r.stages[POST.key] || {}, status = st.status || "idle";
+    var ready = progress(r) >= stagesOf(r).length;
+    var sch = schedText(r.schedule) || ((r.stages.lich_dang || {}).result ? "Theo lịch đăng đã lập trước đây" : "Chưa chọn lịch");
+    var h = '<div class="mkt-post s-' + status + '"><div class="mkt-post-h"><span class="mkt-stage-ic">' + ic("send") + "</span><div><h4>Đăng bài " +
+      '<span class="mkt-pill s-' + status + '">' + (status === "idle" ? (ready ? "Sẵn sàng" : "Chờ làm xong các khâu") : status === "done" ? "Đã đăng" : ST_LABEL[status]) + "</span></h4>" +
+      "<p>" + ic("calendar") + " " + esc(sch) + (chanText(r) ? " · " + esc(chanText(r)) : "") + "</p></div></div>";
+    if (status === "needs_you" && st.note) h += '<div class="mkt-warn">' + ic("triangle-alert") + " " + esc(st.note) + "</div>";
+    if (st.result) h += '<details class="mkt-post-r"' + (status === "done" ? " open" : "") + '><summary>Kết quả đăng</summary><div class="mkt-md">' + resultHtml(st.result) + "</div></details>";
+    var acts = [];
+    if (status === "running") acts.push('<span class="mkt-running"><span class="mkt-spin"></span> ' + esc(agentName("fp-lich-dang")) + " đang đăng… kết quả tự hiện ở đây.</span>");
+    if (status === "idle" || status === "needs_you") {
+      acts.push('<button class="mkt-btn warn" data-act="publish"' + (ready ? "" : " disabled") + ">" + ic("send") + (r.schedule && r.schedule.mode !== "now" ? " Đăng thật theo lịch này" : " Đăng thật ngay") + "</button>");
+      acts.push('<button class="mkt-btn ghost" data-act="sched-edit">' + ic("calendar") + " Đổi lịch đăng</button>");
+    }
+    if (state.schedEdit === r.id && (status === "idle" || status === "needs_you"))
+      h += '<div class="mkt-sched-ed">' + schedFormHtml(state.sched) + '<div class="mkt-actions"><button class="mkt-btn pri" data-act="sched-save">' + ic("save") + ' Lưu lịch</button><button class="mkt-btn" data-act="sched-cancel">Huỷ</button></div></div>';
+    return h + '<div class="mkt-actions">' + acts.join("") + "</div></div>";
   }
 
   function flowHtml(f) {
@@ -396,6 +493,7 @@
     meta.push('<span class="mkt-tag f-' + esc(r.flow || "noi_dung") + '">' + esc(flowDef(r.flow).name) + "</span>");
     if (chanText(r)) meta.push(ic("users") + " " + esc(chanText(r)));
     if (r.period) meta.push(ic("calendar") + " " + esc(r.period));
+    if (hasPost(r) && r.schedule) meta.push(ic("send") + " " + esc(schedText(r.schedule)));
     if (r.deadline) meta.push(ic("clock") + " Hạn " + esc(r.deadline));
     if (r.budget) meta.push(ic("chart-column") + " " + esc(r.budget));
     meta.push((r.auto ? "Tự chuyển khâu: bật" : "Tự chuyển khâu: tắt"));
@@ -407,14 +505,14 @@
     }
     if (status === "review") {
       acts.push('<button class="mkt-btn pri" data-act="approve">' + ic("circle-check") + " Duyệt &amp; sang khâu tiếp</button>");
-      if (s.key === "lich_dang") acts.push('<button class="mkt-btn warn" data-act="publish">' + ic("send") + " Duyệt &amp; đăng thật theo lịch này</button>");
+      var ss0 = stagesOf(r);
+      if (hasPost(r) && ss0[ss0.length - 1].key === s.key && !(r.stages[POST.key] || {}).status)
+        acts.push('<button class="mkt-btn warn" data-act="approve-post">' + ic("send") + " Duyệt &amp; đăng thật</button>");
       acts.push('<button class="mkt-btn" data-act="redo">' + ic("refresh-cw") + " Yêu cầu làm lại</button>");
       acts.push('<button class="mkt-btn" data-act="edit">' + ic("pencil") + " Sửa kết quả</button>");
     }
     if (status === "done" || status === "skipped") {
       acts.push('<button class="mkt-btn" data-act="redo">' + ic("refresh-cw") + " Làm lại khâu này</button>");
-      if (s.key === "lich_dang" && status === "done" && !(st.jobs || []).some(function (j) { return j.kind === "publish"; }))
-        acts.push('<button class="mkt-btn warn" data-act="publish">' + ic("send") + " Đăng thật theo lịch này</button>");
     }
     // Ghép video: chỉ khi Dựng video đã có kịch bản / ảnh cảnh mà chưa có mp4.
     if (s.key === "anh_video" && (status === "review" || status === "done") && /Dựng video/.test(st.result || "") &&
@@ -434,7 +532,7 @@
     return '<div class="mkt-req"><div class="mkt-req-h"><div><h3>' + esc(r.title) + '</h3><div class="mkt-meta">' + meta.map(function (m) { return "<span>" + m + "</span>"; }).join("") + "</div></div>" +
       '<div class="mkt-req-a"><button class="mkt-btn ghost" data-act="toggle-auto">' + (r.auto ? "Tắt tự chuyển khâu" : "Bật tự chuyển khâu") + '</button><button class="mkt-btn ghost" data-act="archive">' + ic("archive") + " Lưu trữ</button></div></div>" +
       '<details class="mkt-orig"><summary>Yêu cầu gốc</summary><div>' + esc(r.text).replace(/\n/g, "<br>") + "</div></details>" +
-      pipeHtml(r) +
+      pipeHtml(r) + (hasPost(r) ? postHtml(r) : "") +
       '<div class="mkt-stage"><div class="mkt-stage-h"><span class="mkt-stage-ic">' + ic(s.icon) + '</span><div><h4>' + esc(s.name) + ' <span class="mkt-pill s-' + status + '">' + ST_LABEL[status] + "</span></h4>" +
       "<p>" + esc(g.what || "") + '</p><div class="mkt-agents">' + s.agents.map(function (a) { return '<span class="mkt-agent">' + ic("bot") + " " + esc(agentName(a)) + "</span>"; }).join("") + "</div></div></div>" +
       note + extra + result + noteBox + '<div class="mkt-actions">' + acts.join("") + "</div></div></div>";
@@ -448,14 +546,30 @@
     el.querySelectorAll("[data-flow]").forEach(function (b) {
       b.onclick = function () { var t = el.querySelector("#mktText"); state.draft = t ? t.value : ""; state.newFlow = b.getAttribute("data-flow"); draw(); };
     });
+    el.querySelectorAll(".mkt-sch").forEach(bindSch);
     el.querySelectorAll("[data-act]").forEach(function (b) { b.onclick = function () { act(b.getAttribute("data-act"), b); }; });
+  }
+
+  // Đổi kiểu lịch chỉ vẽ lại ô lịch, để tên, hạn, kênh đã chọn trong cửa sổ tiếp nhận không mất.
+  function bindSch(box) {
+    box.querySelectorAll("[data-sch]").forEach(function (b) {
+      b.onclick = function () {
+        var m = b.getAttribute("data-sch"), cur = readSched(box);
+        state.sched = cur.mode === m ? cur : defSched(m);
+        var w = document.createElement("div"); w.innerHTML = schedFormHtml(state.sched);
+        var nb = w.firstChild; box.replaceWith(nb); bindSch(nb);
+      };
+    });
+    box.querySelectorAll("input, select").forEach(function (x) {
+      x.onchange = function () { state.sched = readSched(box); var sm = box.querySelector("#mktSchSum"); if (sm) sm.textContent = schedText(state.sched) + ". Mỗi lần đăng một bài, cộng sự làm đủ số bài."; };
+    });
   }
 
   function noteVal() { var n = document.getElementById("mktNote"); return n ? n.value.trim() : ""; }
 
   function act(a, btn) {
     var r = req();
-    if (a === "new") { state.view = "new"; state.draft = ""; draw(); var t = document.getElementById("mktText"); if (t) t.focus(); return; }
+    if (a === "new") { state.view = "new"; state.draft = ""; state.sched = defSched("now"); state.schedEdit = null; draw(); var t = document.getElementById("mktText"); if (t) t.focus(); return; }
     if (a === "cancel-new") { state.view = "list"; draw(); return; }
     if (a === "create") {
       var flow = state.newFlow, adsF = flow === "quang_cao";
@@ -467,9 +581,11 @@
       var chans = Array.prototype.map.call(document.querySelectorAll("input[name=ch]:checked"), function (x) { var c = all[+x.value]; return { type: c.type, label: c.label }; });
       if (adsF && !chans.length) chans = all.filter(function (c) { return c.connected; }).map(function (c) { return { type: c.type, label: c.label }; });
       if (adsF && !chans.length) { toast("Chưa có tài khoản quảng cáo nào đã kết nối", true); return; }
+      var sched = adsF ? null : readSched(state.root);
+      if (sched && schedErr(sched)) { toast(schedErr(sched), true); return; }
       btn.disabled = true;
       api("/star/marketing/requests", { json: { flow: flow, text: text, title: document.getElementById("mktTitle").value, deadline: document.getElementById("mktDeadline").value,
-        period: per ? per.value : "", channels: chans, auto: document.getElementById("mktAuto").checked } }).then(function (d) {
+        period: per ? per.value : "", schedule: sched, channels: chans, auto: document.getElementById("mktAuto").checked } }).then(function (d) {
         if (!d.ok) { toast(d.error || "Không tạo được yêu cầu", true); btn.disabled = false; return; }
         var first = stagesOf(d.request)[0];
         upd(d.request); state.sel = d.request.id; state.view = "list"; state.stage = first.key; state.draft = ""; draw();
@@ -490,9 +606,22 @@
     }
     if (a === "edit") { editResult(r, key); return; }
     if (a === "render") { renderVideo(r, key); return; }
-    if (a === "publish") {
-      if (!window.confirm("Đăng THẬT lên Fanpage theo lịch đăng này?\n\nCộng sự Điều phối lịch đăng sẽ đăng / đặt lịch đúng các bài trong bảng. Bài đã đăng phải gỡ tay trên Facebook.")) return;
-      saveStage(r, key, { status: "done" }).then(function () { return runStage(req(), key, "publish"); }); return;
+    if (a === "publish") { publish(r); return; }
+    if (a === "approve-post") {
+      if (!confirmPost(r)) return;
+      saveStage(r, key, { status: "done", note: noteVal() || (r.stages[key] || {}).note || "" }).then(function () {
+        var c = req();
+        if (progress(c) < stagesOf(c).length) { draw(); toast("Còn khâu chưa duyệt, hãy duyệt hoặc bỏ qua hết rồi bấm Đăng thật", true); return; }
+        return runStage(c, POST.key, "publish");
+      }).then(draw); return;
+    }
+    if (a === "sched-edit") { state.schedEdit = r.id; state.sched = r.schedule || defSched("now"); draw(); return; }
+    if (a === "sched-cancel") { state.schedEdit = null; draw(); return; }
+    if (a === "sched-save") {
+      var ns = readSched(state.root); if (schedErr(ns)) { toast(schedErr(ns), true); return; }
+      api("/star/marketing/requests/" + r.id + "/edit", { json: { schedule: ns } }).then(function (d) {
+        if (d.ok) { upd(d.request); state.schedEdit = null; draw(); toast("Đã lưu lịch đăng"); } else toast(d.error || "Không lưu được", true);
+      }); return;
     }
     if (a === "tasks") { try { window.JavisNav.go("tasks"); } catch (e) {} return; }
     if (a === "toggle-auto") { api("/star/marketing/requests/" + r.id + "/edit", { json: { auto: !r.auto } }).then(function (d) { if (d.ok) { upd(d.request); draw(); } }); return; }
@@ -532,10 +661,22 @@
       .catch(function (e) { toast(String(e.message || e), true); });
   }
 
+  function confirmPost(r) {
+    var s = r.schedule;
+    return window.confirm("Đăng THẬT lên " + (chanText(r) || "các kênh đã chọn") + "?\n\nLịch: " + (schedText(s) || "theo lịch đăng đã lập") +
+      "\n\nCộng sự " + agentName("fp-lich-dang") + " sẽ đăng / hẹn giờ đúng các bài đã duyệt. Bài đã đăng phải gỡ tay trên Facebook.");
+  }
+  function publish(r) {
+    if (progress(r) < stagesOf(r).length) { toast("Hãy duyệt hoặc bỏ qua hết các khâu trước khi đăng", true); return; }
+    if (!r.schedule && !(r.stages.lich_dang || {}).result) { toast("Chưa có lịch đăng: bấm Đổi lịch đăng để chọn", true); return; }
+    if (!confirmPost(r)) return;
+    runStage(r, POST.key, "publish").then(draw);
+  }
+
   function nextStage(key, run) {
     var r = req(), ss = stagesOf(r), i = ss.findIndex(function (s) { return s.key === key; });
     var nx = ss[i + 1];
-    if (!nx) { draw(); toast("Yêu cầu đã đi hết " + ss.length + " khâu"); return; }
+    if (!nx) { draw(); toast(hasPost(r) ? "Đã xong " + ss.length + " khâu. Bấm Đăng thật trong mục Đăng bài khi bạn sẵn sàng." : "Yêu cầu đã đi hết " + ss.length + " khâu"); return; }
     state.stage = nx.key; draw();
     // Khâu kế tiếp là việc nội bộ (soạn, lập kế hoạch) nên duyệt xong thì giao luôn. Đăng thật / chi tiền vẫn cần nút riêng.
     if (run && r && (r.stages[nx.key] || {}).status === "idle") runStage(r, nx.key);
@@ -666,6 +807,12 @@
     ".mkt-loading{padding:40px;color:var(--text2)}.mkt-pre{white-space:pre-wrap;font:inherit;margin:0}",
     ".mkt-toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:9999;background:var(--panel-solid,#222);color:var(--text,#fff);border:1px solid var(--border);padding:10px 16px;border-radius:10px;box-shadow:var(--shadow-2,0 4px 18px rgba(0,0,0,.2));font-size:13px;max-width:90vw}",
     ".mkt-toast.bad{border-color:var(--red,#d33)}",
+    ".mkt-seg{display:inline-flex;border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:10px}.mkt-seg button{all:unset;cursor:pointer;padding:7px 14px;font-size:13px;border-right:1px solid var(--border)}",
+    ".mkt-seg button:last-child{border-right:0}.mkt-seg button.on{background:var(--accent-solid,var(--accent));color:var(--on-accent,#fff)}.mkt-wd{margin-top:10px}",
+    ".mkt-post{margin:0 0 16px;padding:12px 14px;border:1px solid var(--warn-line,var(--border));border-radius:12px;background:var(--warn-wash,transparent)}",
+    ".mkt-post.s-done{border-color:var(--green,#2e9d5b);background:transparent}.mkt-post-h{display:flex;gap:12px}.mkt-post h4{margin:0;font-size:15px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}",
+    ".mkt-post-h p{margin:4px 0 0;color:var(--text2);display:flex;gap:5px;align-items:center;flex-wrap:wrap}.mkt-post-h p svg{width:14px;height:14px}",
+    ".mkt-post .mkt-actions{margin-top:10px}.mkt-post-r{margin-top:10px}.mkt-post-r summary{cursor:pointer;font-size:13px;color:var(--text2)}.mkt-sched-ed{margin-top:12px;padding-top:12px;border-top:1px dashed var(--border)}",
     "@media (max-width:1100px){.mkt-flow ol{grid-template-columns:repeat(2,1fr)!important}}",
     "@media (max-width:860px){.mkt-body{grid-template-columns:1fr}.mkt-list{position:static;max-height:none;flex-direction:row;overflow-x:auto}.mkt-card{min-width:220px}.mkt-fields,.mkt-fields.two,.mkt-fsel{grid-template-columns:1fr}.mkt-pipe{grid-template-columns:repeat(2,1fr)}.mkt-node::after{display:none}}"
   ].join("\n");
