@@ -14,6 +14,15 @@
   // Việc đăng bài: không nằm trong chuỗi khâu (không hiện trên thanh tiến độ), sổ ghi ở khâu ẩn "dang_bai".
   var POST = { key: "dang_bai", name: "Đăng bài", icon: "send", agents: ["fp-lich-dang"] };
   var WD = ["", "T2", "T3", "T4", "T5", "T6", "T7", "CN"];
+  // Khổ video cho lựa chọn "Tạo video" khi tạo yêu cầu.
+  var VSIZES = [
+    { k: "9:16", name: "Dọc 9:16", px: "1080×1920", use: "Reels, TikTok, Story" },
+    { k: "4:5", name: "Dọc 4:5", px: "1080×1350", use: "Bảng tin Facebook" },
+    { k: "1:1", name: "Vuông 1:1", px: "1080×1080", use: "Bảng tin" },
+    { k: "16:9", name: "Ngang 16:9", px: "1920×1080", use: "Video thường, YouTube" }
+  ];
+  function vsize(k) { return VSIZES.find(function (v) { return v.k === k; }) || VSIZES[0]; }
+  function mediaText(m) { if (!m) return ""; return m.kind === "video" ? "Video " + vsize(m.size).name + " (" + vsize(m.size).px + ")" : "Ảnh"; }
   var ADS_TOOLS = "Công cụ CHỈ ĐỌC: meta_ads_accounts, meta_ads_campaigns, meta_ads_insights (level campaign / adset / ad, có tên chiến dịch), meta_ads_get; TikTok Ads nếu đã kết nối. Mạng tới Facebook đôi khi chập chờn: lỗi mạng thì thử lại 1-2 lần rồi mới báo lỗi.";
 
   var GUIDE = {
@@ -66,7 +75,7 @@
 
   var ST_LABEL = { idle: "Chưa làm", running: "Đang làm", review: "Chờ duyệt", needs_you: "Cần bạn", done: "Đã duyệt", skipped: "Bỏ qua" };
   var state = { flows: [], requests: [], agents: {}, channels: { content: [], ads: [] }, newFlow: "noi_dung", draft: "",
-    sched: null, schedEdit: null, sel: null, stage: null, view: "list", root: null, timer: null, busy: {} };
+    sched: null, schedEdit: null, media: { kind: "image" }, sel: null, stage: null, view: "list", root: null, timer: null, busy: {} };
 
   function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
   function ic(n) { try { return window.Icons && window.Icons.has(n) ? window.Icons.ic(n) : ""; } catch (e) { return ""; } }
@@ -105,7 +114,17 @@
   }
   function req() { return state.requests.find(function (r) { return r.id === state.sel; }) || null; }
   function flowDef(f) { return state.flows.find(function (x) { return x.key === f; }) || state.flows[0] || { key: "noi_dung", name: "", stages: [] }; }
-  function stagesOf(r) { return flowDef((r && r.flow) || "noi_dung").stages; }
+  // Khâu Tạo ảnh / video theo định dạng chủ chọn: chỉ Thiết kế ảnh HOẶC chỉ Dựng video. Yêu cầu cũ (chưa có `media`)
+  // giữ cả hai người.
+  function adjStage(s, m) {
+    if (s.key !== "anh_video" || !m) return s;
+    var v = m.kind === "video";
+    return { key: s.key, icon: v ? "video" : "image", name: v ? "Tạo video" : "Tạo ảnh", agents: [v ? "fp-dung-video" : "fp-thiet-ke"],
+      what: v ? "Dựng video làm video ngắn khổ " + vsize(m.size).name + " (" + vsize(m.size).px + "), gắn nhãn AI. Yêu cầu này chỉ làm video, không làm ảnh."
+        : "Thiết kế ảnh tạo ảnh cho từng bài, gắn nhãn AI. Yêu cầu này chỉ làm ảnh, không làm video." };
+  }
+  function stagesOf(r) { var m = r && r.media; return flowDef((r && r.flow) || "noi_dung").stages.map(function (s) { return adjStage(s, m); }); }
+  function stageOf(r, k) { return stagesOf(r).find(function (s) { return s.key === k; }) || stageDef(k); }
   function stageDef(k) {
     for (var i = 0; i < state.flows.length; i++) { var s = state.flows[i].stages.find(function (x) { return x.key === k; }); if (s) return s; }
     return k === POST.key ? POST : null;
@@ -164,6 +183,7 @@
     var ads = r.flow === "quang_cao";
     if (chanText(r)) lines.push("", (ads ? "Nguồn quảng cáo: " : "Kênh đăng: ") + chanText(r));
     if (r.period) lines.push("Kỳ số liệu: " + r.period);
+    if (r.media) lines.push("Định dạng chủ chọn: " + mediaText(r.media) + (r.media.kind === "video" ? " - chỉ làm video, KHÔNG làm ảnh bài đăng riêng" : " - chỉ làm ảnh, KHÔNG làm video"));
     if (hasPost(r)) lines.push("Lịch đăng chủ đã chọn: " + (schedText(r.schedule) || ((r.stages.lich_dang || {}).result ? "theo lịch đăng đã lập bên dưới" : "chưa chọn, chủ sẽ chọn khi đăng")));
     if (r.deadline) lines.push("Hạn: " + r.deadline);
     if (r.budget) lines.push("Ngân sách quảng cáo: " + r.budget);
@@ -179,7 +199,7 @@
     if (extra === "publish" && !r.schedule && (r.stages.lich_dang || {}).result) prev.push("## Lịch đăng đã lập\n" + String(r.stages.lich_dang.result).slice(0, 8000));
     if (prev.length) lines.push("", "KẾT QUẢ CÁC KHÂU TRƯỚC (đã được chủ duyệt):", prev.join("\n\n"));
     var g = GUIDE[key] || {};
-    lines.push("", "VIỆC CỦA BẠN Ở KHÂU \"" + (stageDef(key) || {}).name + "\":", extra === "publish" ? g.publish : (g.task || {})[slug] || "");
+    lines.push("", "VIỆC CỦA BẠN Ở KHÂU \"" + (stageOf(r, key) || {}).name + "\":", extra === "publish" ? g.publish : mediaTask(r, key, slug) || (g.task || {})[slug] || "");
     var note = (r.stages[key] || {}).note;
     if (note) lines.push("", "CHỦ DẶN THÊM: " + note);
     if (!ads) lines.push("", "Ảnh / video do công cụ tạo ảnh của Star nằm sẵn ở attachments/: dùng thẳng đường dẫn đó, KHÔNG cần và không đòi chủ chép sang thư mục khác.");
@@ -187,6 +207,16 @@
       "Dán TOÀN VĂN sản phẩm (brief, ý tưởng, bài viết, lịch, bảng số liệu, phân tích, đề xuất, hướng dẫn...) trước, rồi mới đến vài dòng báo cáo ngắn. " +
       "Ảnh / video: ghi đúng đường dẫn tệp trong bộ não (vd attachments/javis-img-....png) để trang hiện ảnh.");
     return lines.join("\n");
+  }
+
+  function mediaTask(r, key, slug) {
+    if (key !== "anh_video" || !r.media) return "";
+    if (r.media.kind === "video") {
+      var v = vsize(r.media.size);
+      return "Viết kịch bản và dựng video ngắn khổ " + v.name + " (" + v.px + ") theo skill Dựng video cho các bài đã duyệt: ảnh cảnh tạo đúng khổ " + v.k +
+        ", gắn nhãn \"Video minh hoạ tạo bằng AI\", trả về đường dẫn kịch bản và các ảnh cảnh / tệp video. Yêu cầu này CHỈ làm video, không tạo ảnh bài đăng riêng.";
+    }
+    return "Tạo ảnh cho các bài đã duyệt bằng công cụ tạo ảnh của Star OS, gắn nhãn \"Ảnh tạo bằng AI\". Trả về danh sách: bài nào - tệp ảnh nào (đường dẫn trong brain). Yêu cầu này CHỈ làm ảnh, không làm video. Thiếu công cụ tạo ảnh thì nói rõ thiếu gì, không bịa.";
   }
 
   function saveStage(r, key, patch) {
@@ -202,7 +232,7 @@
   }
 
   function runStage(r, key, extra) {
-    var s = stageDef(key); if (!s || state.busy[r.id + key]) return Promise.resolve();
+    var s = stageOf(r, key); if (!s || state.busy[r.id + key]) return Promise.resolve();
     state.busy[r.id + key] = true;
     var slugs = s.agents;
     var jobs = [];
@@ -266,7 +296,7 @@
       var last = st.jobs || [];
       kind = last.length ? last[last.length - 1].kind : "run";
       jobs = last.filter(function (j) { return j.kind === kind; });
-      var need = kind === "run" ? ((stageDef(key) || {}).agents || []).length : 1;
+      var need = kind === "run" ? ((stageOf(r, key) || {}).agents || []).length : 1;
       if (jobs.length < need) return null;   // còn đang giao việc cho người tiếp theo
       return Promise.all(jobs.map(function (j) {
         return api("/kanban/task/show?id=" + encodeURIComponent(j.task_id) + "&brain=" + BRAIN).then(function (d) { return { j: j, d: d }; });
@@ -307,7 +337,7 @@
           var nx = ss[i + 1];
           if (nx && ((d.request.stages[nx.key] || {}).status === "idle")) { toast("Tự chuyển sang khâu " + nx.name); return runStage(d.request, nx.key); }
         } else if (kind === "publish") toast("Đăng bài xong, xem kết quả trong mục Đăng bài");
-        else if (!auto) toast("Khâu \"" + (stageDef(key) || {}).name + "\" có kết quả, chờ bạn duyệt");
+        else if (!auto) toast("Khâu \"" + (stageOf(r, key) || {}).name + "\" có kết quả, chờ bạn duyệt");
       });
     }).catch(function () {}).finally(function () { delete state.busy[lock]; });
   }
@@ -389,6 +419,7 @@
       : '<div class="mkt-fields two"><label>Tên ngắn (tuỳ chọn)<input id="mktTitle" maxlength="120" placeholder="VD: Kỹ sư cơ khí Nhật - T12"></label>' +
         '<label>Hạn hoàn thành<input id="mktDeadline" type="date"></label></div>' +
         '<div class="mkt-lbl">Kênh đăng bài</div>' + chipsHtml(ch, "Chưa kết nối kênh nào. Vào <b>Kết nối</b> để nối Fanpage hoặc TikTok.") +
+        '<div class="mkt-lbl">Tạo ảnh hay video</div>' + mediaFormHtml(state.media) +
         '<div class="mkt-lbl">Lịch đăng</div>' + schedFormHtml(state.sched);
     var autoTxt = ads ? "4 khâu xong là tự sang khâu sau khi trang đang mở. Star chỉ đọc số liệu, không sửa chiến dịch."
       : "4 khâu (Tiếp nhận, Ý tưởng, Viết bài, Ảnh/Video) xong là tự sang khâu sau khi trang đang mở. Đăng bài luôn chờ bạn bấm.";
@@ -411,6 +442,30 @@
     if (s.mode === "monthly") s.monthday = 5;
     return s;
   }
+  // Ô chọn định dạng: Tạo ảnh HOẶC Tạo video (kèm khổ video). Không chọn được cả hai.
+  function mediaFormHtml(m) {
+    m = m || { kind: "image" };
+    var h = '<div class="mkt-media"><div class="mkt-seg">' + [["image", "image", "Tạo ảnh"], ["video", "video", "Tạo video"]].map(function (o) {
+      return '<button type="button" class="' + (m.kind === o[0] ? "on" : "") + '" data-media="' + o[0] + '">' + ic(o[1]) + " " + o[2] + "</button>";
+    }).join("") + "</div>";
+    if (m.kind !== "video") return h + '<div class="mkt-hint">Thiết kế ảnh tạo ảnh cho từng bài. Không làm video.</div></div>';
+    return h + '<div class="mkt-vsz">' + VSIZES.map(function (v) {
+      return '<label class="mkt-vopt' + ((m.size || "9:16") === v.k ? " on" : "") + '"><input type="radio" name="msize" value="' + v.k + '"' + ((m.size || "9:16") === v.k ? " checked" : "") + ">" +
+        '<i class="r' + v.k.replace(":", "x") + '"></i><span><b>' + v.name + "</b><small>" + v.px + " · " + v.use + "</small></span></label>";
+    }).join("") + '</div><div class="mkt-hint">Dựng video làm video ngắn đúng khổ đã chọn. Không làm ảnh bài đăng riêng.</div></div>';
+  }
+  function bindMedia(box) {
+    var redraw = function () {
+      var w = document.createElement("div"); w.innerHTML = mediaFormHtml(state.media);
+      var nb = w.firstChild; box.replaceWith(nb); bindMedia(nb);
+      var fl = state.root.querySelector(".mkt-flow"); if (fl) { w.innerHTML = flowHtml(state.newFlow); fl.replaceWith(w.firstChild); }
+    };
+    box.querySelectorAll("[data-media]").forEach(function (b) {
+      b.onclick = function () { var k = b.getAttribute("data-media"); state.media = k === "video" ? { kind: "video", size: (state.media || {}).size || "9:16" } : { kind: "image" }; redraw(); };
+    });
+    box.querySelectorAll("input[name=msize]").forEach(function (x) { x.onchange = function () { state.media = { kind: "video", size: x.value }; redraw(); }; });
+  }
+
   var SCH_MODES = [["now", "Đăng ngay"], ["daily", "Theo ngày"], ["weekly", "Theo tuần"], ["monthly", "Theo tháng"]];
   // Ô chọn lịch đăng: dùng ở cửa sổ tiếp nhận và ở mục Đăng bài (đổi lịch trước khi đăng).
   function schedFormHtml(s) {
@@ -468,7 +523,7 @@
   }
 
   function flowHtml(f) {
-    var ss = flowDef(f).stages;
+    var ss = flowDef(f).stages.map(function (s) { return f === "noi_dung" ? adjStage(s, state.media || { kind: "image" }) : s; });
     return '<div class="mkt-flow"><div class="mkt-lbl">Quy trình ' + ss.length + ' khâu · ' + esc(flowDef(f).name) + '</div><ol style="grid-template-columns:repeat(' + Math.min(ss.length, 5) + ',1fr)">' + ss.map(function (s, i) {
       return "<li><span class=\"n\">" + (i + 1) + "</span>" + ic(s.icon) + "<b>" + esc(s.name) + "</b><small>" + esc(s.agents.map(agentName).join(" + ")) + "</small></li>";
     }).join("") + "</ol></div>";
@@ -487,12 +542,13 @@
   }
 
   function detailHtml(r) {
-    if (!state.stage || !stageDef(state.stage)) state.stage = currentStage(r);
-    var s = stageDef(state.stage), st = r.stages[s.key] || {}, g = GUIDE[s.key] || {};
+    if (!state.stage || !stagesOf(r).some(function (x) { return x.key === state.stage; })) state.stage = currentStage(r);
+    var s = stageOf(r, state.stage), st = r.stages[s.key] || {}, g = GUIDE[s.key] || {};
     var meta = [];
     meta.push('<span class="mkt-tag f-' + esc(r.flow || "noi_dung") + '">' + esc(flowDef(r.flow).name) + "</span>");
     if (chanText(r)) meta.push(ic("users") + " " + esc(chanText(r)));
     if (r.period) meta.push(ic("calendar") + " " + esc(r.period));
+    if (r.media) meta.push(ic(r.media.kind === "video" ? "video" : "image") + " " + esc(mediaText(r.media)));
     if (hasPost(r) && r.schedule) meta.push(ic("send") + " " + esc(schedText(r.schedule)));
     if (r.deadline) meta.push(ic("clock") + " Hạn " + esc(r.deadline));
     if (r.budget) meta.push(ic("chart-column") + " " + esc(r.budget));
@@ -515,7 +571,7 @@
       acts.push('<button class="mkt-btn" data-act="redo">' + ic("refresh-cw") + " Làm lại khâu này</button>");
     }
     // Ghép video: chỉ khi Dựng video đã có kịch bản / ảnh cảnh mà chưa có mp4.
-    if (s.key === "anh_video" && (status === "review" || status === "done") && /Dựng video/.test(st.result || "") &&
+    if (s.key === "anh_video" && (status === "review" || status === "done") && (r.media ? r.media.kind === "video" : /Dựng video/.test(st.result || "")) &&
         !(st.jobs || []).some(function (j) { return j.kind === "render"; }))
       acts.push('<button class="mkt-btn warn" data-act="render">' + ic("play") + " Ghép video thành mp4</button>");
     if (status === "running") acts.push('<span class="mkt-running"><span class="mkt-spin"></span> ' + esc(s.agents.map(agentName).join(" + ")) + " đang làm… kết quả tự hiện ở đây.</span>");
@@ -534,7 +590,7 @@
       '<details class="mkt-orig"><summary>Yêu cầu gốc</summary><div>' + esc(r.text).replace(/\n/g, "<br>") + "</div></details>" +
       pipeHtml(r) + (hasPost(r) ? postHtml(r) : "") +
       '<div class="mkt-stage"><div class="mkt-stage-h"><span class="mkt-stage-ic">' + ic(s.icon) + '</span><div><h4>' + esc(s.name) + ' <span class="mkt-pill s-' + status + '">' + ST_LABEL[status] + "</span></h4>" +
-      "<p>" + esc(g.what || "") + '</p><div class="mkt-agents">' + s.agents.map(function (a) { return '<span class="mkt-agent">' + ic("bot") + " " + esc(agentName(a)) + "</span>"; }).join("") + "</div></div></div>" +
+      "<p>" + esc(s.what || g.what || "") + '</p><div class="mkt-agents">' + s.agents.map(function (a) { return '<span class="mkt-agent">' + ic("bot") + " " + esc(agentName(a)) + "</span>"; }).join("") + "</div></div></div>" +
       note + extra + result + noteBox + '<div class="mkt-actions">' + acts.join("") + "</div></div></div>";
   }
 
@@ -547,6 +603,7 @@
       b.onclick = function () { var t = el.querySelector("#mktText"); state.draft = t ? t.value : ""; state.newFlow = b.getAttribute("data-flow"); draw(); };
     });
     el.querySelectorAll(".mkt-sch").forEach(bindSch);
+    el.querySelectorAll(".mkt-media").forEach(bindMedia);
     el.querySelectorAll("[data-act]").forEach(function (b) { b.onclick = function () { act(b.getAttribute("data-act"), b); }; });
   }
 
@@ -569,7 +626,7 @@
 
   function act(a, btn) {
     var r = req();
-    if (a === "new") { state.view = "new"; state.draft = ""; state.sched = defSched("now"); state.schedEdit = null; draw(); var t = document.getElementById("mktText"); if (t) t.focus(); return; }
+    if (a === "new") { state.view = "new"; state.draft = ""; state.sched = defSched("now"); state.media = { kind: "image" }; state.schedEdit = null; draw(); var t = document.getElementById("mktText"); if (t) t.focus(); return; }
     if (a === "cancel-new") { state.view = "list"; draw(); return; }
     if (a === "create") {
       var flow = state.newFlow, adsF = flow === "quang_cao";
@@ -585,7 +642,7 @@
       if (sched && schedErr(sched)) { toast(schedErr(sched), true); return; }
       btn.disabled = true;
       api("/star/marketing/requests", { json: { flow: flow, text: text, title: document.getElementById("mktTitle").value, deadline: document.getElementById("mktDeadline").value,
-        period: per ? per.value : "", schedule: sched, channels: chans, auto: document.getElementById("mktAuto").checked } }).then(function (d) {
+        period: per ? per.value : "", schedule: sched, media: adsF ? null : (state.media || { kind: "image" }), channels: chans, auto: document.getElementById("mktAuto").checked } }).then(function (d) {
         if (!d.ok) { toast(d.error || "Không tạo được yêu cầu", true); btn.disabled = false; return; }
         var first = stagesOf(d.request)[0];
         upd(d.request); state.sel = d.request.id; state.view = "list"; state.stage = first.key; state.draft = ""; draw();
@@ -643,7 +700,7 @@
     var intent = [
       "[Phòng Marketing] Yêu cầu " + r.id + ": " + r.title + " - GHÉP VIDEO MP4.",
       "Chủ đã duyệt kịch bản và ảnh cảnh dưới đây và yêu cầu ghép thành video theo Bước 3 của skill Dựng video ngắn Fanpage (fanpage-dung-video).",
-      "Thư mục bộ não hiện tại là gốc; ảnh cảnh nằm ở attachments/. Làm trong fanpage/video/<thu-muc-cua-kich-ban>/: chép ảnh cảnh vào đó (canh-01.png...), dựng 9:16 bằng ffmpeg, chữ tiêu đề cảnh nếu kịch bản có, nhãn \"Video minh hoạ tạo bằng AI\", xuất video-final.mp4, kiểm tra thời lượng bằng ffprobe.",
+      "Thư mục bộ não hiện tại là gốc; ảnh cảnh nằm ở attachments/. Làm trong fanpage/video/<thu-muc-cua-kich-ban>/: chép ảnh cảnh vào đó (canh-01.png...), dựng khổ " + (r.media && r.media.kind === "video" ? vsize(r.media.size).name + " (" + vsize(r.media.size).px + ")" : "9:16") + " bằng ffmpeg, chữ tiêu đề cảnh nếu kịch bản có, nhãn \"Video minh hoạ tạo bằng AI\", xuất video-final.mp4, kiểm tra thời lượng bằng ffprobe.",
       "Chỉ dùng ffmpeg, ffprobe, ls, mkdir, cp, printf trên tệp trong bộ não. Không truy cập mạng, không cài gói, không đăng bài.",
       "Câu trả lời cuối: đường dẫn video-final.mp4 (ghi đúng đường dẫn để trang hiện video), thời lượng, kích thước tệp, và lỗi nếu có.",
       "", "KỊCH BẢN VÀ ẢNH CẢNH ĐÃ DUYỆT:", vid.slice(0, 9000)
@@ -808,6 +865,11 @@
     ".mkt-toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:9999;background:var(--panel-solid,#222);color:var(--text,#fff);border:1px solid var(--border);padding:10px 16px;border-radius:10px;box-shadow:var(--shadow-2,0 4px 18px rgba(0,0,0,.2));font-size:13px;max-width:90vw}",
     ".mkt-toast.bad{border-color:var(--red,#d33)}",
     ".mkt-seg{display:inline-flex;border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:10px}.mkt-seg button{all:unset;cursor:pointer;padding:7px 14px;font-size:13px;border-right:1px solid var(--border)}",
+    ".mkt-seg button{display:inline-flex;align-items:center;gap:6px}.mkt-seg button svg{width:15px;height:15px}",
+    ".mkt-vsz{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.mkt-vopt{cursor:pointer;display:flex;gap:10px;align-items:center;padding:10px;border:1px solid var(--border);border-radius:10px}",
+    ".mkt-vopt input{display:none}.mkt-vopt.on{border-color:var(--accent);background:var(--accent-wash,transparent);box-shadow:0 0 0 1px var(--accent)}.mkt-vopt b{display:block;font-size:13px}.mkt-vopt small{display:block;font-size:11px;color:var(--text3)}",
+    ".mkt-vopt i{flex:none;border:2px solid var(--text3);border-radius:3px}.mkt-vopt.on i{border-color:var(--accent)}.r9x16{width:14px;height:24px}.r4x5{width:18px;height:22px}.r1x1{width:20px;height:20px}.r16x9{width:26px;height:15px}",
+    "@media (max-width:860px){.mkt-vsz{grid-template-columns:1fr 1fr}}",
     ".mkt-seg button:last-child{border-right:0}.mkt-seg button.on{background:var(--accent-solid,var(--accent));color:var(--on-accent,#fff)}.mkt-wd{margin-top:10px}",
     ".mkt-post{margin:0 0 16px;padding:12px 14px;border:1px solid var(--warn-line,var(--border));border-radius:12px;background:var(--warn-wash,transparent)}",
     ".mkt-post.s-done{border-color:var(--green,#2e9d5b);background:transparent}.mkt-post-h{display:flex;gap:12px}.mkt-post h4{margin:0;font-size:15px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}",

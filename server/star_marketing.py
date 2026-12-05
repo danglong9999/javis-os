@@ -62,6 +62,18 @@ def _valid_keys(flow: str) -> list:
     return _flow_keys(flow) + ([_POST_KEY[flow]] if flow in _POST_KEY else [])
 
 
+# Định dạng nội dung: chỉ ảnh HOẶC chỉ video (không cả hai). Khâu Tạo ảnh / video giao đúng một cộng sự theo lựa chọn.
+_VIDEO_SIZES = {"9:16", "1:1", "4:5", "16:9"}
+
+
+def _clean_media(m) -> dict:
+    m = m if isinstance(m, dict) else {}
+    if m.get("kind") == "video":
+        size = str(m.get("size") or "9:16")
+        return {"kind": "video", "size": size if size in _VIDEO_SIZES else "9:16"}
+    return {"kind": "image"}
+
+
 def _clean_schedule(s) -> dict | None:
     if not isinstance(s, dict) or s.get("mode") not in _SCHED_MODES:
         return None
@@ -192,6 +204,7 @@ async def mk_create(request: Request):
         "channels": chans,
         "period": _clip(b.get("period"), 80),
         "schedule": _clean_schedule(b.get("schedule")) if flow in _POST_KEY else None,
+        "media": _clean_media(b.get("media")) if flow == "noi_dung" else None,
         "id": "mk_" + secrets.token_hex(5),
         "title": _clip(b.get("title"), 120) or text.splitlines()[0][:80],
         "text": text,
