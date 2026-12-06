@@ -407,14 +407,52 @@
   var PERIODS = ["7 ngày gần nhất", "14 ngày gần nhất", "30 ngày gần nhất", "90 ngày gần nhất", "Tháng này", "Tháng trước"];
   var CH_LABEL = { fanpage: "Fanpage", tiktok: "TikTok", meta_ads: "Meta Ads", tiktok_ads: "TikTok Ads" };
 
+  // Mỗi nền tảng một ô (Facebook, TikTok, Meta Ads...): bấm ô để xổ danh sách trang / tài khoản ra chọn.
+  // Nền tảng mới chỉ cần thêm vào PLAT; loại lạ vẫn tự thành một ô riêng.
+  var PLAT = {
+    fanpage: { name: "Facebook", unit: "Fanpage", logo: "facebook", icon: "globe" },
+    tiktok: { name: "TikTok", unit: "tài khoản", icon: "play" },
+    meta_ads: { name: "Meta Ads", unit: "tài khoản quảng cáo", logo: "meta", icon: "chart-column" },
+    tiktok_ads: { name: "TikTok Ads", unit: "tài khoản quảng cáo", icon: "chart-column" }
+  };
+  function platIc(P) {
+    try { if (P.logo && window.Icons && window.Icons.kenh) { var s = window.Icons.kenh(P.logo, { size: "22px" }); if (s) return s; } } catch (e) {}
+    return ic(P.icon || "globe");
+  }
+  function platSum(type, n, total, ready) {
+    var u = (PLAT[type] || {}).unit || "tài khoản";
+    if (!ready) return "Chưa đăng nhập · vào Kết nối";
+    return n ? "Đã chọn " + n + "/" + total + " " + u : "Bấm để chọn " + u;
+  }
   function chipsHtml(list, emptyMsg) {
     if (!list.length) return '<div class="mkt-hint">' + emptyMsg + "</div>";
-    return '<div class="mkt-chips">' + list.map(function (c, i) {
-      var off = !c.connected;
-      return '<label class="mkt-chip' + (off ? " off" : "") + '" title="' + esc(off ? "Chưa đăng nhập tài khoản: vào Kết nối để đăng nhập" : CH_LABEL[c.type] || c.type) + '">' +
-        '<input type="checkbox" name="ch" value="' + i + '"' + (off ? " disabled" : "") + "><span><em>" + esc(CH_LABEL[c.type] || c.type) + "</em> " + esc(c.label) +
-        (off ? " · chưa đăng nhập" : "") + "</span></label>";
+    var order = [], groups = {};
+    list.forEach(function (c, i) { if (!groups[c.type]) { groups[c.type] = []; order.push(c.type); } groups[c.type].push({ c: c, i: i }); });
+    return '<div class="mkt-plats">' + order.map(function (type) {
+      var g = groups[type], P = PLAT[type] || { name: CH_LABEL[type] || type }, ready = g.some(function (x) { return x.c.connected; });
+      return '<details class="mkt-plat' + (ready ? "" : " off") + '" data-plat="' + esc(type) + '"><summary>' + platIc(P) +
+        '<span class="mkt-plat-t"><b>' + esc(P.name) + "</b><small>" + esc(platSum(type, 0, g.length, ready)) + "</small></span>" +
+        '<span class="mkt-plat-c">' + ic("chevron-down") + "</span></summary>" +
+        '<div class="mkt-plat-l">' + (g.length > 1 && ready ? '<label class="mkt-plat-all"><input type="checkbox" data-all="1"> <span>Chọn tất cả</span></label>' : "") +
+        g.map(function (x) {
+          var off = !x.c.connected;
+          return '<label class="mkt-plat-i' + (off ? " off" : "") + '"' + (off ? ' title="Chưa đăng nhập tài khoản: vào Kết nối để đăng nhập"' : "") + '>' +
+            '<input type="checkbox" name="ch" value="' + x.i + '"' + (off ? " disabled" : "") + "> <span>" + esc(x.c.label) + (off ? " · chưa đăng nhập" : "") + "</span></label>";
+        }).join("") + "</div></details>";
     }).join("") + "</div>";
+  }
+  function bindPlats(el) {
+    el.querySelectorAll(".mkt-plat").forEach(function (d) {
+      var boxes = d.querySelectorAll("input[name=ch]:not(:disabled)"), all = d.querySelector("input[data-all]");
+      var upd = function () {
+        var n = Array.prototype.filter.call(boxes, function (x) { return x.checked; }).length;
+        var s = d.querySelector(".mkt-plat-t small"); if (s) s.textContent = platSum(d.getAttribute("data-plat"), n, d.querySelectorAll("input[name=ch]").length, !d.classList.contains("off"));
+        d.classList.toggle("has", n > 0);
+        if (all) all.checked = n === boxes.length;
+      };
+      boxes.forEach(function (x) { x.onchange = upd; });
+      if (all) all.onchange = function () { boxes.forEach(function (x) { x.checked = all.checked; }); upd(); };
+    });
   }
 
   function chanList(flow) { return flow === "quang_cao" ? state.channels.ads : state.channels.content; }
@@ -640,6 +678,7 @@
     });
     el.querySelectorAll(".mkt-sch").forEach(bindSch);
     el.querySelectorAll(".mkt-media").forEach(bindMedia);
+    bindPlats(el);
     el.querySelectorAll("[data-act]").forEach(function (b) { b.onclick = function () { act(b.getAttribute("data-act"), b); }; });
   }
 
@@ -858,6 +897,15 @@
     ".mkt-tag.f-quang_cao{background:var(--warn-wash,#fff4d6);color:var(--warn-ink,#8a5a00)}.mkt-fields label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--text2)}",
     ".mkt-lbl{font-size:12px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.03em;margin:14px 0 6px}",
     ".mkt-chips{display:flex;flex-wrap:wrap;gap:6px}.mkt-chip{cursor:pointer}.mkt-chip input{display:none}",
+    ".mkt-plats{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;align-items:start}",
+    ".mkt-plat{border:1px solid var(--border);border-radius:12px;background:var(--bg,transparent)}.mkt-plat[open]{border-color:var(--accent-line,var(--accent))}.mkt-plat.has{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}",
+    ".mkt-plat summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:12px 14px}.mkt-plat summary::-webkit-details-marker{display:none}",
+    ".mkt-plat summary>svg{width:22px;height:22px;flex:none;color:var(--text3)}.mkt-plat.has summary>svg{color:var(--accent)}",
+    ".mkt-plat-t{flex:1;min-width:0}.mkt-plat-t b{display:block;font-size:14px}.mkt-plat-t small{display:block;font-size:12px;color:var(--text3);margin-top:2px}",
+    ".mkt-plat-c svg{width:18px;height:18px;color:var(--text3);transition:transform .15s}.mkt-plat[open] .mkt-plat-c svg{transform:rotate(180deg)}",
+    ".mkt-plat.off summary{opacity:.55}.mkt-plat-l{border-top:1px solid var(--border);padding:6px;max-height:320px;overflow:auto}",
+    ".mkt-plat-i,.mkt-plat-all{display:flex;align-items:flex-start;gap:8px;padding:9px 8px;border-radius:8px;font-size:13.5px;cursor:pointer;line-height:1.35}.mkt-plat-i:hover,.mkt-plat-all:hover{background:var(--bg3,var(--surface-2))}",
+    ".mkt-plat-i input,.mkt-plat-all input{margin-top:2px;accent-color:var(--accent)}.mkt-plat-all{font-weight:600;color:var(--text2)}.mkt-plat-i.off{opacity:.45;cursor:not-allowed}",
     ".mkt-chip span{display:inline-block;padding:5px 11px;border-radius:999px;border:1px solid var(--border);font-size:12.5px}.mkt-chip input:checked+span{background:var(--accent-solid,var(--accent));color:var(--on-accent,#fff);border-color:transparent}",
     ".mkt-chip em{font-style:normal;font-weight:600;opacity:.7;margin-right:2px}.mkt-chip.off{cursor:not-allowed}.mkt-chip.off span{opacity:.45;border-style:dashed}",
     ".mkt-auto{display:flex;gap:8px;align-items:flex-start;margin-top:14px;font-size:13px;color:var(--text2);line-height:1.45}.mkt-auto input{margin-top:3px}",
