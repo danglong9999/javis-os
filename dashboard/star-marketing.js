@@ -1,7 +1,7 @@
 /* Star OS (fork): trang "Phòng Marketing" trong nhóm Năng lực.
    Sổ yêu cầu ở server/star_marketing.py (/star/marketing/*). Mỗi khâu giao việc cho cộng sự phụ trách qua nút Giao việc
    có sẵn của Javis (POST /agents/{slug}/jobs) rồi chạy ngay (POST /kanban/run); trang theo dõi /kanban/task/show và
-   ghi kết quả về sổ. Hai nhánh: Nội dung & đăng bài (đăng thật chỉ khi chủ bấm), Phân tích quảng cáo (chỉ đọc số liệu,
+   ghi kết quả về sổ. Hai nhánh: Nội dung & đăng bài (đăng thật chỉ khi chủ bấm), Tạo và tối ưu quảng cáo (bản nháp tạm dừng, chủ duyệt mới chạy;
    chủ tự sửa chiến dịch trên Trình quản lý quảng cáo). */
 (function () {
   "use strict";
@@ -385,7 +385,7 @@
     var tot = state.requests.length, need = 0, run = 0;
     state.requests.forEach(function (r) { need += needCount(r); stagesOf(r).concat(hasPost(r) ? [POST] : []).forEach(function (s) { if ((r.stages[s.key] || {}).status === "running") run++; }); });
     // Tiêu đề trang do khung chung của Star vẽ (page.marketing.*), ở đây chỉ còn số liệu và nút.
-    return '<header class="mkt-head"><div class="mkt-head-l">Hai nhánh: <b>Nội dung &amp; đăng bài</b> và <b>Phân tích quảng cáo</b>. Các khâu chạy nối tiếp, bạn duyệt kết quả từng khâu.</div>' +
+    return '<header class="mkt-head"><div class="mkt-head-l">Hai nhánh: <b>Nội dung &amp; đăng bài</b> và <b>Tạo và tối ưu quảng cáo</b>. Các khâu chạy nối tiếp, bạn duyệt kết quả từng khâu.</div>' +
       '<div class="mkt-kpis"><span><b>' + tot + '</b> yêu cầu</span><span class="k-run"><b>' + run + '</b> đang làm</span><span class="k-need"><b>' + need + '</b> chờ bạn</span>' +
       '<button class="mkt-btn pri" data-act="new">' + ic("plus") + ' Yêu cầu mới</button></div></header>';
   }
@@ -495,10 +495,10 @@
         '<div class="mkt-lbl">Kênh đăng bài</div>' + chipsHtml(ch, "Chưa kết nối kênh nào. Vào <b>Kết nối</b> để nối Fanpage hoặc TikTok.") +
         '<div class="mkt-lbl">Tạo ảnh hay video</div>' + mediaFormHtml(state.media) +
         '<div class="mkt-lbl">Lịch đăng</div>' + schedFormHtml(state.sched);
-    var autoTxt = ads ? "4 khâu xong là tự sang khâu sau khi trang đang mở. Star chỉ đọc số liệu, không sửa chiến dịch."
+    var autoTxt = ads ? "Theo dõi, Phân tích, Đề xuất tối ưu xong là tự sang khâu sau khi trang đang mở. Tạo quảng cáo luôn chờ bạn duyệt; bật chạy, đổi ngân sách chỉ khi bạn bấm Duyệt."
       : "4 khâu (Tiếp nhận, Ý tưởng, Viết bài, Ảnh/Video) xong là tự sang khâu sau khi trang đang mở. Đăng bài luôn chờ bạn bấm.";
     return '<div class="mkt-intake"><div class="mkt-intake-h">' + ic("inbox") + ' <div><h3>Cửa sổ tiếp nhận yêu cầu</h3><p>Chọn nhánh việc, rồi viết điều bạn cần như nói với trưởng phòng.</p></div></div>' + pick +
-      '<textarea id="mktText" rows="5" placeholder="' + (ads ? "Ví dụ: Phân tích chiến dịch tuyển kỹ sư Nhật Bản 30 ngày qua..." : "Ví dụ: Tuyển 20 kỹ sư cơ khí đi Nhật...") + '">' + esc(state.draft) + "</textarea>" +
+      '<textarea id="mktText" rows="5" placeholder="' + (ads ? "Ví dụ: Quảng cáo tin nhắn tuyển 20 kỹ sư cơ khí đi Nhật, đối tượng nam 22-35 tuổi..." : "Ví dụ: Tuyển 20 kỹ sư cơ khí đi Nhật...") + '">' + esc(state.draft) + "</textarea>" +
       '<div class="mkt-ex">' + EXAMPLES[f].map(function (e, i) { return '<button class="mkt-ex-b" data-ex="' + i + '">' + esc(e.slice(0, 70)) + "…</button>"; }).join("") + "</div>" +
       fields +
       '<label class="mkt-auto"><input type="checkbox" id="mktAuto" checked> <span><b>Tự chuyển khâu</b>: ' + autoTxt + "</span></label>" +
