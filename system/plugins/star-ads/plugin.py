@@ -299,6 +299,119 @@ async def _resolve_page(page: str, token: str):
     return hit[0]["id"], None
 
 
+# ---------------------------------------------------------------- bài có sẵn trên Fanpage
+_POST_FIELDS = ("id,message,created_time,full_picture,permalink_url,status_type,is_eligible_for_promotion,"
+                "attachments{media_type,type,url,unshimmed_url,target{id}},"
+                "reactions.summary(true).limit(0),comments.summary(true).limit(0),shares")
+
+
+async def _page_token(page_id: str, token: str):
+    """Đọc bài Fanpage cần mã truy cập của TRANG (lấy từ mã người dùng, có quyền pages_read_engagement)."""
+    d = await _get(page_id, {"fields": "access_token,name"}, token)
+    if _errmsg(d):
+        return None, None, _errmsg(d)
+    if not d.get("access_token"):
+        return None, None, "Tài khoản Meta đang đăng nhập không quản lý Fanpage này"
+    return d["access_token"], d.get("name", ""), None
+
+
+def _post_kind(p: dict) -> str:
+    att = ((p.get("attachments") or {}).get("data") or [{}])[0]
+    mt = str(att.get("media_type") or "").lower()
+    ty = str(att.get("type") or "").lower()
+    if mt == "video" or "video" in ty:
+        return "video"
+    if ty in ("share", "link") or mt == "link":
+        return "link"
+    if mt in ("photo", "album") or ty.startswith("photo") or ty == "album":
+        return "photo"
+    return "text" if not p.get("full_picture") else "photo"
+
+
+def _post_row(p: dict, page_id: str = "", page_name: str = "") -> dict:
+    att = ((p.get("attachments") or {}).get("data") or [{}])[0]
+    return {"id": p.get("id"), "page_id": page_id or str(p.get("id", "")).split("_")[0], "page": page_name,
+            "created": p.get("created_time"), "message": str(p.get("message") or "")[:600],
+            "picture": p.get("full_picture") or "", "permalink": p.get("permalink_url") or "", "kind": _post_kind(p),
+            "link": (att.get("unshimmed_url") or att.get("url") or "") if _post_kind(p) == "link" else "",
+            "video_id": ((att.get("target") or {}).get("id") or "") if _post_kind(p) == "video" else "",
+            "reactions": ((p.get("reactions") or {}).get("summary") or {}).get("total_count", 0),
+            "comments": ((p.get("comments") or {}).get("summary") or {}).get("total_count", 0),
+            "shares": (p.get("shares") or {}).get("count", 0),
+            "eligible": p.get("is_eligible_for_promotion") is not False}
+
+
+async def page_posts(page: str, token: str, limit: int = 15):
+    page_id, err = await _resolve_page(page, token)
+    if err:
+        return None, err
+    ptok, pname, err = await _page_token(page_id, token)
+    if err:
+        return None, err
+    d = await _get(f"{page_id}/posts", {"fields": _POST_FIELDS, "limit": max(1, min(50, int(limit or 15)))}, ptok)
+    if _errmsg(d):
+        return None, _errmsg(d) + " (cần quyền pages_read_engagement: Kết nối lại thẻ Meta Ads)"
+    return [_post_row(p, page_id, pname) for p in d.get("data") or []], None
+
+
+def _post_ref(s: str):
+    """Từ mã hoặc link bài, trả (mã_trang hoặc '', mã_bài hoặc '', link pfbid hoặc '')."""
+    s = str(s or "").strip()
+    if re.fullmatch(r"\d{5,}_\d{5,}", s):
+        a, b = s.split("_", 1)
+        return a, b, ""
+    if re.fullmatch(r"\d{5,}", s):
+        return "", s, ""
+    m = re.search(r"story_fbid=(\d+).*?[?&]id=(\d+)", s) or re.search(r"[?&]id=(\d+).*?story_fbid=(\d+)", s)
+    if m:
+        a, b = (m.group(2), m.group(1)) if "story_fbid=" in s.split("id=")[0] else (m.group(1), m.group(2))
+        return a, b, ""
+    m = re.search(r"/(?:posts|videos|reel|photos(?:/[^/]+)?)/(\d{5,})", s) or re.search(r"[?&]fbid=(\d{5,})", s)
+    if m:
+        return "", m.group(1), ""
+    if "pfbid" in s or "facebook.com" in s or "fb.watch" in s:
+        return "", "", s
+    return "", "", ""
+
+
+async def resolve_post(ref: str, page_id: str, token: str):
+    """Trả (dữ liệu bài, lỗi). Nhận mã bài, pageid_postid hoặc link bài Facebook (cả link pfbid)."""
+    pg, pid, link = _post_ref(ref)
+    page_id = pg or page_id
+    ptok, pname, err = await _page_token(page_id, token)
+    if err:
+        return None, err
+    if pid:
+        d = await _get(f"{page_id}_{pid}", {"fields": _POST_FIELDS}, ptok)
+        if not _errmsg(d):
+            return _post_row(d, page_id, pname), None
+        # Link ảnh / video: mã trong link là mã ảnh / video, không phải mã bài. Tìm trong bài gần đây.
+        link = link or str(ref)
+    if not link:
+        return None, f"Không hiểu mã / link bài '{ref}'"
+    d = await _get(f"{page_id}/posts", {"fields": _POST_FIELDS, "limit": 100}, ptok)
+    if _errmsg(d):
+        return None, _errmsg(d)
+    key = re.sub(r"[?#].*$", "", link).rstrip("/").split("/")[-1]
+    for p in d.get("data") or []:
+        row = _post_row(p, page_id, pname)
+        if key and (key in (row["permalink"] or "") or key == row["video_id"] or key == str(row["id"]).split("_")[-1]):
+            return row, None
+    return None, (f"Không tìm thấy bài '{ref}' trong 100 bài gần nhất của Fanpage {pname}. Lấy mã bài bằng "
+                  "star_ads_page_posts hoặc nhờ chủ chọn bài ở Phòng Marketing.")
+
+
+async def t_page_posts(args, cctx):
+    token = await _token()
+    if not token:
+        return "ERROR: " + (_check() or "")
+    a = args or {}
+    rows, err = await page_posts(a.get("page"), token, a.get("limit") or 15)
+    if err:
+        return "ERROR: " + err
+    return json.dumps(rows, ensure_ascii=False)
+
+
 def _targeting(t: dict, special: list) -> dict:
     t = t if isinstance(t, dict) else {}
     countries = [str(c).upper()[:2] for c in (t.get("countries") or ["VN"]) if str(c).strip()][:10] or ["VN"]
@@ -378,11 +491,27 @@ async def t_create(args, cctx):
     end = _iso(a.get("end_date"), end=True)
     rid = str(a.get("request_id") or "")[:40]
     # Kiểm mẫu quảng cáo trước khi tạo gì trên Meta.
+    posts = {}
     for i, ad in enumerate(ads, 1):
-        if G["need"] == "post" and not str(ad.get("post_id") or "").strip():
+        pref = str(ad.get("post_id") or "").strip()
+        if G["need"] == "post" and not pref:
             return f"ERROR: mẫu {i}: mục tiêu tương tác cần post_id của bài Fanpage có sẵn"
+        if pref:
+            # Bài có sẵn: đọc bài trước, kiểm Meta có cho quảng cáo bài này không.
+            row, err = await resolve_post(pref, page_id, token)
+            if err:
+                return f"ERROR: mẫu {i}: {err}"
+            if not row["eligible"]:
+                return f"ERROR: mẫu {i}: Meta không cho quảng cáo bài {row['id']} (bài đã chia sẻ lại, đã ẩn, hoặc vi phạm chính sách)"
+            if row["page_id"] != page_id:
+                return f"ERROR: mẫu {i}: bài {row['id']} không thuộc Fanpage chạy quảng cáo ({page_id})"
+            if goal == "truy_cap" and row["kind"] != "link" and not str(ad.get("link") or "").startswith("https://"):
+                return (f"ERROR: mẫu {i}: bài {row['id']} không có đường dẫn web; mục tiêu truy cập cần thêm link https:// "
+                        "(Star chép nội dung + ảnh của bài sang mẫu mới gắn link này)")
+            posts[i] = row
+            continue
         if G["need"] != "post" and not (str(ad.get("image") or "").strip() and str(ad.get("message") or "").strip()):
-            return f"ERROR: mẫu {i}: cần image (đường dẫn ảnh trong brain) và message (nội dung quảng cáo)"
+            return f"ERROR: mẫu {i}: cần image (đường dẫn ảnh trong brain) và message (nội dung quảng cáo), hoặc post_id của bài có sẵn"
         if G["need"] == "image+link" and not str(ad.get("link") or "").startswith("https://"):
             return f"ERROR: mẫu {i}: mục tiêu truy cập cần link https://"
     made, log = [], []
@@ -422,9 +551,36 @@ async def t_create(args, cctx):
     import image_gen
     for i, ad in enumerate(ads, 1):
         aname = str(ad.get("name") or f"{name} - mẫu {i}")[:150]
-        if G["need"] == "post":
-            pid = str(ad["post_id"]).strip()
-            spec = {"name": aname, "object_story_id": pid if "_" in pid else f"{page_id}_{pid}"}
+        how = ""
+        row = posts.get(i)
+        if row and (goal in ("tuong_tac", "nhan_dien") or (goal == "truy_cap" and row["kind"] == "link")):
+            # Chạy thẳng bài gốc: giữ nguyên lượt thích, bình luận, chia sẻ của bài.
+            spec = {"name": aname, "object_story_id": row["id"]}
+            how = f" · chạy thẳng bài {row['id']}"
+        elif row:
+            # Meta không nhận bài có sẵn cho quảng cáo nhắn tin (và bài không có link cho mục tiêu truy cập): chép nội dung,
+            # ảnh / video của bài sang mẫu mới. Lượt tương tác cũ của bài không đi theo.
+            msg = str(ad.get("message") or row["message"] or "")[:2000]
+            if goal == "tin_nhan":
+                cta = {"type": "MESSAGE_PAGE", "value": {"app_destination": "MESSENGER"}}
+            else:
+                cta = {"type": "LEARN_MORE", "value": {"link": str(ad["link"])}}
+            if row["kind"] == "video" and row["video_id"]:
+                vd = {"video_id": row["video_id"], "message": msg, "call_to_action": cta}
+                if row["picture"]:
+                    vd["image_url"] = row["picture"]
+                if ad.get("headline"):
+                    vd["title"] = str(ad["headline"])[:200]
+                spec = {"name": aname, "object_story_spec": {"page_id": page_id, "video_data": vd}}
+            else:
+                ld = {"message": msg, "call_to_action": cta,
+                      "link": "https://fb.com/messenger_doc/" if goal == "tin_nhan" else str(ad["link"])}
+                if row["picture"]:
+                    ld["picture"] = row["picture"]
+                if ad.get("headline"):
+                    ld["name"] = str(ad["headline"])[:200]
+                spec = {"name": aname, "object_story_spec": {"page_id": page_id, "link_data": ld}}
+            how = f" · chép nội dung + {'video' if row['kind'] == 'video' else 'ảnh'} của bài {row['id']} (lượt tương tác cũ không đi theo)"
         else:
             ref = image_gen.read_reference_image(str(ad["image"]).strip(), vault_root=getattr(cctx, "vault_root", None))
             if not ref.get("ok"):
@@ -458,8 +614,9 @@ async def t_create(args, cctx):
         made.append("quảng cáo " + d["id"])
         children.append(d["id"])
         _note(ctx, {"id": d["id"], "kind": "ad", "name": aname, "account": act, "campaign": cid, "adset": sid,
-                    "creative": crid, "request_id": rid, "star_state": "draft", "created": _now()})
-        log.append(f"- Mẫu {i}: {aname} (quảng cáo {d['id']})")
+                    "creative": crid, "post": (row or {}).get("id", ""), "request_id": rid, "star_state": "draft",
+                    "created": _now()})
+        log.append(f"- Mẫu {i}: {aname} (quảng cáo {d['id']}){how}")
     _note(ctx, {"id": cid, "children": children})
     p = _add_proposal(ctx, {"action": "activate", "object_id": cid, "object_name": name, "account": act, "request_id": rid,
                             "daily_budget": budget, "currency": cur,
@@ -678,6 +835,14 @@ def register(ctx):
         description="Liệt kê Fanpage (id, tên) mà tài khoản Meta Ads dùng được để chạy quảng cáo.",
         schema={"type": "object", "properties": {}})
     ctx.register_tool(
+        name="star_ads_page_posts", min_mode="safe", check_fn=_check, handler=t_page_posts,
+        description=("Liệt kê bài mới nhất của một Fanpage để chạy quảng cáo bài có sẵn: mã bài (dùng làm post_id), ngày đăng, "
+                     "nội dung, ảnh, link bài, loại (photo/video/link/text), lượt cảm xúc / bình luận / chia sẻ, eligible "
+                     "(Meta có cho quảng cáo không)."),
+        schema={"type": "object", "properties": {"page": {"type": "string", "description": "Fanpage: id hoặc tên"},
+                                                 "limit": {"type": "integer", "description": "Số bài, mặc định 15, tối đa 50"}},
+                "required": ["page"]})
+    ctx.register_tool(
         name="star_ads_find_interests", min_mode="safe", check_fn=_check, handler=t_interests,
         description="Tìm sở thích nhắm mục tiêu của Meta theo từ khoá (trả id, tên, quy mô) để đưa vào targeting.interests.",
         schema={"type": "object", "properties": {"q": {"type": "string"}}, "required": ["q"]})
@@ -685,8 +850,11 @@ def register(ctx):
         name="star_ads_create", min_mode="safe", check_fn=_check, handler=t_create,
         description=("Tạo BẢN NHÁP quảng cáo Meta: 1 chiến dịch + 1 nhóm quảng cáo + 1-5 mẫu quảng cáo, TẤT CẢ Ở TRẠNG THÁI TẠM "
                      "DỪNG (không tiêu tiền). Tạo xong tự ghi đề xuất 'Bật chạy' chờ CHỦ duyệt; cộng sự không tự bật được. "
-                     "goal: tin_nhan (quảng cáo nhắn tin Messenger, cần image + message), truy_cap (web, cần image + message + "
-                     "link), tuong_tac (đẩy bài Fanpage có sẵn, cần post_id), nhan_dien (tiếp cận, cần image + message). "
+                     "goal: tin_nhan (quảng cáo nhắn tin Messenger), truy_cap (web, cần link), tuong_tac (đẩy bài Fanpage có "
+                     "sẵn, bắt buộc post_id), nhan_dien (tiếp cận). Mỗi mẫu là MẪU MỚI (image + message) HOẶC BÀI CÓ SẴN "
+                     "(post_id = mã hoặc link bài của chính Fanpage chạy quảng cáo). Bài có sẵn: tương tác, nhận diện và "
+                     "truy cập (bài có link) chạy thẳng bài gốc, giữ lượt tương tác; tin nhắn và truy cập (bài không link, "
+                     "phải kèm link) thì Star chép nội dung + ảnh / video của bài sang mẫu mới vì Meta không nhận bài gốc. "
                      "daily_budget theo đơn vị tiền chính của tài khoản (VND). Ngân sách vượt trần chủ đặt sẽ bị từ chối. "
                      "Quảng cáo tuyển dụng / việc làm: đặt special_ad_categories=[\"EMPLOYMENT\"] (Meta khi đó bỏ giới hạn "
                      "tuổi, giới tính). Gọi MỘT lần cho mỗi chiến dịch; lỗi thì đọc thông báo, sửa, không gọi lặp mù."),
@@ -709,7 +877,7 @@ def register(ctx):
             "ads": {"type": "array", "items": {"type": "object", "properties": {
                 "name": {"type": "string"}, "message": {"type": "string", "description": "Nội dung chính (văn bản quảng cáo)"},
                 "headline": {"type": "string"}, "image": {"type": "string", "description": "Đường dẫn ảnh trong brain, vd attachments/abc.png"},
-                "link": {"type": "string"}, "post_id": {"type": "string", "description": "Mã bài Fanpage (cho goal tuong_tac)"}}}}},
+                "link": {"type": "string"}, "post_id": {"type": "string", "description": "Mã bài (pageid_postid từ star_ads_page_posts) hoặc link bài Fanpage có sẵn"}}}}},
             "required": ["name", "goal", "daily_budget", "page", "ads"]})
     ctx.register_tool(
         name="star_ads_propose", min_mode="safe", check_fn=_check, handler=t_propose,
@@ -755,6 +923,31 @@ def register(ctx):
         return {"ok": True, "proposals": ps[-60:], "caps": _config(ctx), "active_total": _active_total(ctx),
                 "connected": bool(_connected_id())}
 
+    async def h_posts(request, c=None):
+        # Ô chọn bài có sẵn ở Phòng Marketing: không có page thì trả danh sách Fanpage, có page thì trả bài mới nhất.
+        token = await _token()
+        if not token:
+            return {"ok": False, "error": _check()}
+        page = request.query_params.get("page") or ""
+        if not page:
+            d = await _get("me/accounts", {"fields": "id,name,picture{url}", "limit": 100}, token)
+            if _errmsg(d):
+                return {"ok": False, "error": _errmsg(d)}
+            return {"ok": True, "pages": [{"id": x.get("id"), "name": x.get("name"),
+                                           "picture": ((x.get("picture") or {}).get("data") or {}).get("url", "")}
+                                          for x in d.get("data") or []]}
+        ref = request.query_params.get("ref") or ""
+        if ref:
+            pid, err = await _resolve_page(page, token)
+            row, err = (None, err) if err else await resolve_post(ref, pid, token)
+            return {"ok": not err, "error": err, "posts": [row] if row else []}
+        try:
+            lim = int(request.query_params.get("limit") or 20)
+        except ValueError:
+            lim = 20
+        rows, err = await page_posts(page, token, lim)
+        return {"ok": not err, "error": err, "posts": rows or []}
+
     async def h_apply(request, c=None):
         b = await _form_or_json(request)
         return await apply_proposal(ctx, str(b.get("id") or ""))
@@ -766,6 +959,7 @@ def register(ctx):
     ctx.register_http("", h_page, methods=("GET",))
     ctx.register_http("save", h_save, methods=("POST",))
     ctx.register_http("proposals", h_list, methods=("GET",))
+    ctx.register_http("posts", h_posts, methods=("GET",))
     ctx.register_http("apply", h_apply, methods=("POST",))
     ctx.register_http("reject", h_reject, methods=("POST",))
 

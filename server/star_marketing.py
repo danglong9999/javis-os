@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -90,8 +91,15 @@ def _clean_ads(a) -> dict | None:
         budget = 0
     day = lambda v: v if isinstance(v, str) and len(v) == 10 and v[4] == "-" and v[7] == "-" else ""  # noqa: E731
     goal = str(a.get("goal") or "")
+    posts = []
+    for x in (a.get("posts") or [])[:5]:
+        if isinstance(x, dict) and re.fullmatch(r"\d{5,}_\d{5,}", str(x.get("id") or "")):
+            posts.append({"id": str(x["id"]), "page": _clip(x.get("page"), 120), "permalink": _clip(x.get("permalink"), 300),
+                          "text": _clip(x.get("text"), 200), "picture": _clip(x.get("picture"), 1000),
+                          "kind": _clip(x.get("kind"), 10), "created": _clip(x.get("created"), 30)})
     return {"goal": goal if goal in _ADS_GOALS else "tin_nhan", "daily_budget": budget,
-            "start": day(a.get("start")), "end": day(a.get("end")), "employment": bool(a.get("employment"))}
+            "start": day(a.get("start")), "end": day(a.get("end")), "employment": bool(a.get("employment")),
+            "source": "post" if posts else "new", "posts": posts, "from_request": _clip(a.get("from_request"), 40)}
 
 
 def _clean_schedule(s) -> dict | None:

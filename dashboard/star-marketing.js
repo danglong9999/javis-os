@@ -18,7 +18,8 @@
   function adsText(a) {
     if (!a) return "";
     return "Mục tiêu " + goalName(a.goal) + (a.daily_budget ? " · " + money(a.daily_budget) + "/ngày" : "") +
-      (a.start ? " · từ " + ddmm(a.start) : "") + (a.end ? " đến " + ddmm(a.end) : "") + (a.employment ? " · quảng cáo việc làm" : "");
+      (a.start ? " · từ " + ddmm(a.start) : "") + (a.end ? " đến " + ddmm(a.end) : "") + (a.employment ? " · quảng cáo việc làm" : "") +
+      ((a.posts || []).length ? " · " + a.posts.length + " bài có sẵn" : "");
   }
   // Việc đăng bài: không nằm trong chuỗi khâu (không hiện trên thanh tiến độ), sổ ghi ở khâu ẩn "dang_bai".
   var POST = { key: "dang_bai", name: "Đăng bài", icon: "send", agents: ["fp-lich-dang"] };
@@ -72,7 +73,7 @@
     },
     tao_qc: {
       what: "Lên phương án và tạo quảng cáo trên Facebook ở dạng BẢN NHÁP TẠM DỪNG (chưa tiêu tiền). Bạn xem, rồi bấm Duyệt trong mục Duyệt quảng cáo thì mới chạy.",
-      task: { "fp-quang-cao": "TẠO QUẢNG CÁO theo yêu cầu và THÔNG SỐ chủ chọn ở trên. 1) Phương án ngắn: đối tượng (tuổi, khu vực, sở thích tìm bằng star_ads_find_interests), thông điệp chính, 2-3 mẫu quảng cáo khác nhau (nội dung + tiêu đề + ảnh). Nội dung theo skill Quảng cáo Meta và Quy chuẩn nội dung; chương trình / đơn hàng tra Điều hành Slink (chỉ đơn Đang tuyển). Ảnh: dùng ảnh đã có trong attachments/ nếu chủ chỉ ra, không thì tạo bằng công cụ tạo ảnh của Star, gắn nhãn AI. 2) Fanpage: dùng Fanpage chủ chọn (star_ads_pages để lấy id); chủ chưa chọn thì dừng và hỏi. 3) Gọi star_ads_create ĐÚNG MỘT LẦN với request_id là mã yêu cầu ở dòng đầu, goal, daily_budget, start_date, end_date đúng thông số chủ chọn, page, targeting, ads; chủ đánh dấu quảng cáo việc làm thì special_ad_categories=[\"EMPLOYMENT\"]. Công cụ báo lỗi thì đọc, sửa đúng chỗ rồi gọi lại; không gọi lặp mù. Chủ yêu cầu làm lại: star_ads_discard bản nháp cũ rồi tạo bản mới. 4) Báo lại: phương án, BẢNG mẫu quảng cáo (toàn văn nội dung, tiêu đề, đường dẫn ảnh), mã chiến dịch / nhóm / quảng cáo, link xem trước. " + ADS_SAFE }
+      task: { "fp-quang-cao": "TẠO QUẢNG CÁO theo yêu cầu và THÔNG SỐ chủ chọn ở trên. 1) Phương án ngắn: đối tượng (tuổi, khu vực, sở thích tìm bằng star_ads_find_interests), thông điệp chính, 2-3 mẫu quảng cáo khác nhau (nội dung + tiêu đề + ảnh). Nội dung theo skill Quảng cáo Meta và Quy chuẩn nội dung; chương trình / đơn hàng tra Điều hành Slink (chỉ đơn Đang tuyển). Ảnh: dùng ảnh đã có trong attachments/ nếu chủ chỉ ra, không thì tạo bằng công cụ tạo ảnh của Star, gắn nhãn AI. 2) Fanpage: dùng Fanpage chủ chọn (star_ads_pages để lấy id); chủ chưa chọn thì dừng và hỏi. CHỦ ĐÃ CHỌN BÀI CÓ SẴN (mục BÀI CÓ SẴN ở trên): KHÔNG viết mẫu mới, KHÔNG tạo ảnh; mỗi bài là một mẫu quảng cáo ads=[{post_id: mã bài, name}], page = Fanpage của bài; mục tiêu truy cập mà bài không có link web thì thêm link https:// (lấy từ yêu cầu, không có thì dừng hỏi chủ); vẫn lên phương án đối tượng. Chủ dán link bài trong yêu cầu thì dùng link đó làm post_id; cần xem bài thì star_ads_page_posts. 3) Gọi star_ads_create ĐÚNG MỘT LẦN với request_id là mã yêu cầu ở dòng đầu, goal, daily_budget, start_date, end_date đúng thông số chủ chọn, page, targeting, ads; chủ đánh dấu quảng cáo việc làm thì special_ad_categories=[\"EMPLOYMENT\"]. Công cụ báo lỗi thì đọc, sửa đúng chỗ rồi gọi lại; không gọi lặp mù. Chủ yêu cầu làm lại: star_ads_discard bản nháp cũ rồi tạo bản mới. 4) Báo lại: phương án, BẢNG mẫu quảng cáo (toàn văn nội dung, tiêu đề, đường dẫn ảnh), mã chiến dịch / nhóm / quảng cáo, link xem trước. " + ADS_SAFE }
     },
     theo_doi: {
       what: "Đọc số liệu các chiến dịch của yêu cầu này từ ngày bắt đầu chạy, ra bảng theo chiến dịch, nhóm và mẫu quảng cáo.",
@@ -90,6 +91,7 @@
 
   var ST_LABEL = { idle: "Chưa làm", running: "Đang làm", review: "Chờ duyệt", needs_you: "Cần bạn", done: "Đã duyệt", skipped: "Bỏ qua" };
   var state = { flows: [], requests: [], agents: {}, channels: { content: [], ads: [] }, newFlow: "noi_dung", draft: "",
+    adsSrc: "new", adsGoal: "tin_nhan", pp: null, boost: null,
     sched: null, schedEdit: null, media: { kind: "image" }, vsvc: [], sel: null, stage: null, view: "list", root: null, timer: null, busy: {}, props: {} };
 
   function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
@@ -201,6 +203,9 @@
       (r.ads.daily_budget ? ", ngân sách " + r.ads.daily_budget + " VND/ngày" : ", ngân sách chưa chọn (đề xuất mức hợp lý, không vượt trần)") +
       (r.ads.start ? ", bắt đầu " + r.ads.start : "") + (r.ads.end ? ", kết thúc " + r.ads.end : "") +
       (r.ads.employment ? ", quảng cáo việc làm (special_ad_categories EMPLOYMENT)" : "") + ". Mã yêu cầu (request_id): " + r.id);
+    if (ads && r.ads && (r.ads.posts || []).length) lines.push("BÀI CÓ SẴN chủ chọn để chạy quảng cáo (mỗi bài một mẫu, dùng mã làm post_id):\n" + r.ads.posts.map(function (p) {
+      return "- " + p.id + " · Fanpage " + (p.page || "?") + " · " + (p.kind || "") + (p.permalink ? " · " + p.permalink : "") + (p.text ? " · \"" + p.text.slice(0, 120) + "\"" : "");
+    }).join("\n"));
     if (r.period) lines.push("Kỳ số liệu: " + r.period);
     if (r.media) lines.push("Định dạng chủ chọn: " + mediaText(r.media) + (r.media.kind === "video" ? " - chỉ làm video, KHÔNG làm ảnh bài đăng riêng" : " - chỉ làm ảnh, KHÔNG làm video"));
     if (hasPost(r)) lines.push("Lịch đăng chủ đã chọn: " + (schedText(r.schedule) || ((r.stages.lich_dang || {}).result ? "theo lịch đăng đã lập bên dưới" : "chưa chọn, chủ sẽ chọn khi đăng")));
@@ -438,20 +443,21 @@
     if (!ready) return "Chưa đăng nhập · vào Kết nối";
     return n ? "Đã chọn " + n + "/" + total + " " + u : "Bấm để chọn " + u;
   }
-  function chipsHtml(list, emptyMsg) {
+  function chipsHtml(list, emptyMsg, pre) {
     if (!list.length) return '<div class="mkt-hint">' + emptyMsg + "</div>";
     var order = [], groups = {};
     list.forEach(function (c, i) { if (!groups[c.type]) { groups[c.type] = []; order.push(c.type); } groups[c.type].push({ c: c, i: i }); });
     return '<div class="mkt-plats">' + order.map(function (type) {
       var g = groups[type], P = PLAT[type] || { name: CH_LABEL[type] || type }, ready = g.some(function (x) { return x.c.connected; });
-      return '<details class="mkt-plat' + (ready ? "" : " off") + '" data-plat="' + esc(type) + '"><summary>' + platIc(P) +
-        '<span class="mkt-plat-t"><b>' + esc(P.name) + "</b><small>" + esc(platSum(type, 0, g.length, ready)) + "</small></span>" +
+      var nPre = g.filter(function (x) { return x.c.connected && (pre || []).indexOf(x.c.label) >= 0; }).length;
+      return '<details class="mkt-plat' + (ready ? "" : " off") + (nPre ? " has" : "") + '" data-plat="' + esc(type) + '"><summary>' + platIc(P) +
+        '<span class="mkt-plat-t"><b>' + esc(P.name) + "</b><small>" + esc(platSum(type, nPre, g.length, ready)) + "</small></span>" +
         '<span class="mkt-plat-c">' + ic("chevron-down") + "</span></summary>" +
         '<div class="mkt-plat-l">' + (g.length > 1 && ready ? '<label class="mkt-plat-all"><input type="checkbox" data-all="1"> <span>Chọn tất cả</span></label>' : "") +
         g.map(function (x) {
           var off = !x.c.connected;
           return '<label class="mkt-plat-i' + (off ? " off" : "") + '"' + (off ? ' title="Chưa đăng nhập tài khoản: vào Kết nối để đăng nhập"' : "") + '>' +
-            '<input type="checkbox" name="ch" value="' + x.i + '"' + (off ? " disabled" : "") + "> <span>" + esc(x.c.label) + (off ? " · chưa đăng nhập" : "") + "</span></label>";
+            '<input type="checkbox" name="ch" value="' + x.i + '"' + (off ? " disabled" : (pre || []).indexOf(x.c.label) >= 0 ? " checked" : "") + "> <span>" + esc(x.c.label) + (off ? " · chưa đăng nhập" : "") + "</span></label>";
         }).join("") + "</div></details>";
     }).join("") + "</div>";
   }
@@ -483,12 +489,13 @@
     var ch = chanList(f);
     var fields = ads
       ? '<div class="mkt-fields"><label>Tên ngắn (tuỳ chọn)<input id="mktTitle" maxlength="120" placeholder="VD: Kỹ sư cơ khí Nhật - T12"></label>' +
-        '<label>Mục tiêu quảng cáo<select id="mktGoal">' + GOAL_OPTS.map(function (g) { return '<option value="' + g[0] + '">' + esc(g[1]) + "</option>"; }).join("") + "</select></label>" +
+        '<label>Mục tiêu quảng cáo<select id="mktGoal">' + GOAL_OPTS.map(function (g) { return '<option value="' + g[0] + '"' + (g[0] === state.adsGoal ? " selected" : "") + ">" + esc(g[1]) + "</option>"; }).join("") + "</select></label>" +
         '<label>Ngân sách mỗi ngày (VND)<input id="mktBudget" type="number" min="0" step="10000" placeholder="VD: 200000"></label>' +
         '<label>Ngày bắt đầu<input id="mktStart" type="date" value="' + isoDay(1) + '"></label>' +
         '<label>Ngày kết thúc<input id="mktEnd" type="date" value="' + isoDay(14) + '"></label>' +
         '<label class="mkt-chk"><span><input type="checkbox" id="mktEmp"> Quảng cáo việc làm / tuyển dụng</span><small>Hạng mục đặc biệt của Meta: không giới hạn được tuổi, giới tính</small></label></div>' +
-        '<div class="mkt-lbl">Tài khoản quảng cáo và Fanpage</div>' + chipsHtml(ch, "Chưa kết nối tài khoản quảng cáo nào. Vào <b>Kết nối</b> để nối Meta Ads.") +
+        '<div class="mkt-lbl">Tài khoản quảng cáo và Fanpage</div>' + chipsHtml(ch, "Chưa kết nối tài khoản quảng cáo nào. Vào <b>Kết nối</b> để nối Meta Ads.", state.boost ? state.boost.pages : null) +
+        '<div class="mkt-lbl">Nội dung quảng cáo</div>' + ppHtml() +
         '<div class="mkt-hint">Star tạo quảng cáo ở trạng thái <b>tạm dừng</b>. Quảng cáo chỉ chạy khi bạn bấm <b>Duyệt</b> trong mục Duyệt quảng cáo; trần ngân sách đặt ở <a href="/ext/star-ads/" target="_blank">trang Tạo &amp; tối ưu quảng cáo</a>.</div>'
       : '<div class="mkt-fields two"><label>Tên ngắn (tuỳ chọn)<input id="mktTitle" maxlength="120" placeholder="VD: Kỹ sư cơ khí Nhật - T12"></label>' +
         '<label>Hạn hoàn thành<input id="mktDeadline" type="date"></label></div>' +
@@ -504,6 +511,136 @@
       '<label class="mkt-auto"><input type="checkbox" id="mktAuto" checked> <span><b>Tự chuyển khâu</b>: ' + autoTxt + "</span></label>" +
       '<div class="mkt-actions"><button class="mkt-btn pri big" data-act="create">' + ic("send") + " Giao cho Phòng Marketing</button>" +
       (state.requests.length ? '<button class="mkt-btn" data-act="cancel-new">Huỷ</button>' : "") + "</div>" + flowHtml(f) + "</div>";
+  }
+
+  // Ô Nội dung quảng cáo: Tạo mẫu mới, hoặc Dùng bài có sẵn trên Fanpage (danh sách bài đọc từ plugin star-ads).
+  var PP_KIND = { photo: "Ảnh", video: "Video", link: "Bài có link", text: "Chữ" };
+  var PP_NOTE = {
+    tin_nhan: "Meta không cho chạy thẳng bài cũ cho quảng cáo tin nhắn. Star chép nội dung và ảnh / video của bài sang mẫu mới có nút Gửi tin nhắn; lượt thích, bình luận cũ của bài không đi theo.",
+    truy_cap: "Bài có link web thì chạy thẳng bài (giữ lượt tương tác). Bài không có link: Star chép nội dung + ảnh sang mẫu mới, bạn ghi link web trong yêu cầu.",
+    tuong_tac: "Chạy thẳng bài gốc, giữ nguyên lượt thích, bình luận, chia sẻ.",
+    nhan_dien: "Chạy thẳng bài gốc, giữ nguyên lượt thích, bình luận, chia sẻ."
+  };
+  function ppState() {
+    if (!state.pp) state.pp = { pages: null, page: "", posts: null, loading: false, err: "", sel: {} };
+    return state.pp;
+  }
+  function ppPicked() { var p = ppState(); return Object.keys(p.sel).map(function (k) { return p.sel[k]; }); }
+  function ppHtml() {
+    var src = state.adsSrc, goal = state.adsGoal, h = '<div id="mktPP" class="mkt-pp"><div class="mkt-seg">' +
+      [["new", "sparkles", "Tạo mẫu mới"], ["post", "file-text", "Dùng bài có sẵn trên Fanpage"]].map(function (o) {
+        var off = o[0] === "new" && goal === "tuong_tac";
+        return '<button type="button" class="' + (src === o[0] ? "on" : "") + '" data-src="' + o[0] + '"' + (off ? ' disabled title="Mục tiêu Tương tác bài viết chỉ chạy bài có sẵn"' : "") + ">" + ic(o[1]) + " " + o[2] + "</button>";
+      }).join("") + "</div>";
+    if (src !== "post") return h + '<div class="mkt-hint">Cộng sự viết 2-3 mẫu quảng cáo mới và tạo ảnh. Muốn chạy bài đã đăng thì chọn <b>Dùng bài có sẵn</b>.</div></div>';
+    var p = ppState(), n = ppPicked().length;
+    if (!p.pages && !p.loading && !p.err) setTimeout(ppLoadPages, 0);
+    h += '<div class="mkt-hint">' + esc(PP_NOTE[goal] || "") + "</div>";
+    if (p.err) h += '<div class="mkt-warn">' + ic("triangle-alert") + " " + esc(p.err) + "</div>";
+    h += '<div class="mkt-fields two"><label>Fanpage<select id="mktPPPage"><option value="">' + (p.pages ? "Chọn Fanpage…" : "Đang tải…") + "</option>" +
+      (p.pages || []).map(function (g) { return '<option value="' + esc(g.id) + '"' + (g.id === p.page ? " selected" : "") + ">" + esc(g.name) + "</option>"; }).join("") + "</select></label>" +
+      '<label>Hoặc dán link bài<span class="mkt-pp-add"><input id="mktPPRef" placeholder="https://www.facebook.com/.../posts/..."><button type="button" class="mkt-btn" data-pp="ref">Thêm</button></span></label></div>';
+    var sel = ppPicked();
+    if (sel.length) h += '<div class="mkt-lbl">Đã chọn ' + n + "/5 bài</div>" + '<div class="mkt-pp-l">' + sel.map(function (x) { return ppItem(x, true); }).join("") + "</div>";
+    if (p.page) {
+      if (p.loading) h += '<div class="mkt-hint">Đang tải bài của Fanpage…</div>';
+      else if (p.posts) {
+        var rest = p.posts.filter(function (x) { return !p.sel[x.id]; });
+        h += '<div class="mkt-lbl">Bài mới nhất của Fanpage' + (p.posts.length ? "" : ": chưa có bài") + "</div>" + '<div class="mkt-pp-l">' + rest.map(function (x) { return ppItem(x, false); }).join("") + "</div>";
+      }
+    }
+    return h + "</div>";
+  }
+  function ppItem(x, on) {
+    var d = x.created ? new Date(x.created) : null;
+    return '<label class="mkt-pp-i' + (on ? " on" : "") + (x.eligible === false ? " off" : "") + '"' + (x.eligible === false ? ' title="Meta không cho quảng cáo bài này"' : "") + ">" +
+      '<input type="checkbox" data-pp-id="' + esc(x.id) + '"' + (on ? " checked" : "") + (x.eligible === false ? " disabled" : "") + ">" +
+      (x.picture ? '<img src="' + esc(x.picture) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '<span class="mkt-pp-noimg">' + ic("file-text") + "</span>") +
+      '<span class="mkt-pp-t"><small>' + esc((d ? d.toLocaleDateString("vi-VN") + " · " : "") + (x.page ? x.page + " · " : "") + (PP_KIND[x.kind] || "")) +
+      (x.eligible === false ? " · không quảng cáo được" : "") + "</small>" + "<span>" + esc((x.message || "(không có chữ)").slice(0, 160)) + "</span>" +
+      "<small>" + ic("thumbs-up") + " " + (+x.reactions || 0) + "  " + ic("message-circle") + " " + (+x.comments || 0) + "  " + ic("share-2") + " " + (+x.shares || 0) +
+      (x.permalink ? ' · <a href="' + esc(x.permalink) + '" target="_blank" rel="noopener">Xem bài</a>' : "") + "</small></span></label>";
+  }
+  function ppRedraw() {
+    var box = state.root && state.root.querySelector("#mktPP");
+    if (!box) return;
+    var w = document.createElement("div"); w.innerHTML = ppHtml(); var nb = w.firstChild; box.replaceWith(nb); bindPP(nb);
+  }
+  function ppLoadPages() {
+    var p = ppState(); p.loading = true;
+    api("/ext/star-ads/posts").then(function (d) {
+      p.loading = false;
+      if (!d || !d.ok) { p.err = (d && d.error) || "Không đọc được Fanpage (plugin Tạo & tối ưu quảng cáo chưa bật?)"; ppRedraw(); return; }
+      p.pages = d.pages || [];
+      if (!p.page) {
+        var want = (state.boost ? state.boost.pages : []).map(function (w) { return normTxt(w); });
+        var hit = p.pages.find(function (g) { var n = normTxt(g.name); return n && want.some(function (w) { return w && (w === n || w.indexOf(n) >= 0 || n.indexOf(w) >= 0); }); });
+        if (hit) p.page = hit.id;
+      }
+      ppRedraw();
+      if (p.page) ppLoadPosts();
+    }).catch(function () { p.loading = false; p.err = "Không đọc được Fanpage"; ppRedraw(); });
+  }
+  function ppLoadPosts() {
+    var p = ppState(), page = p.page; p.loading = true; p.posts = null; p.err = ""; ppRedraw();
+    api("/ext/star-ads/posts?limit=20&page=" + encodeURIComponent(page)).then(function (d) {
+      if (p.page !== page) return;
+      p.loading = false;
+      if (!d || !d.ok) { p.err = (d && d.error) || "Không đọc được bài"; p.posts = []; ppRedraw(); return; }
+      p.posts = d.posts || [];
+      // Từ nút "Chạy quảng cáo bài này": chọn sẵn bài trùng nội dung với bài Star đã viết / đăng ở yêu cầu đó.
+      if (state.boost && !state.boost.done) {
+        state.boost.done = true;
+        p.posts.filter(function (x) { return x.eligible !== false && boostMatch(x); }).slice(0, 5).forEach(function (x) { p.sel[x.id] = x; });
+      }
+      ppRedraw();
+    }).catch(function () { p.loading = false; p.err = "Không đọc được bài"; p.posts = []; ppRedraw(); });
+  }
+  function normTxt(t) { return String(t || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ""); }
+  function boostMatch(x) {
+    var b = state.boost, id = String(x.id).split("_")[1] || "";
+    if (id && b.text.indexOf(id) >= 0) return true;
+    var head = normTxt(x.message).slice(0, 60);
+    return head.length >= 20 && b.norm.indexOf(head) >= 0;
+  }
+  function bindPP(box) {
+    box.querySelectorAll("[data-src]").forEach(function (b) { b.onclick = function () { state.adsSrc = b.getAttribute("data-src"); ppRedraw(); }; });
+    var ps = box.querySelector("#mktPPPage");
+    if (ps) ps.onchange = function () { ppState().page = ps.value; if (ps.value) ppLoadPosts(); else ppRedraw(); };
+    box.querySelectorAll("[data-pp-id]").forEach(function (c) {
+      c.onchange = function () {
+        var p = ppState(), id = c.getAttribute("data-pp-id");
+        if (c.checked) {
+          if (ppPicked().length >= 5) { c.checked = false; toast("Tối đa 5 bài cho một chiến dịch", true); return; }
+          p.sel[id] = (p.posts || []).find(function (x) { return x.id === id; });
+        } else delete p.sel[id];
+        ppRedraw();
+      };
+    });
+    var rb = box.querySelector("[data-pp=ref]");
+    if (rb) rb.onclick = function () {
+      var p = ppState(), ref = (box.querySelector("#mktPPRef").value || "").trim();
+      if (!ref) return;
+      if (!p.page) { toast("Chọn Fanpage của bài trước", true); return; }
+      if (ppPicked().length >= 5) { toast("Tối đa 5 bài cho một chiến dịch", true); return; }
+      rb.disabled = true;
+      api("/ext/star-ads/posts?page=" + encodeURIComponent(p.page) + "&ref=" + encodeURIComponent(ref)).then(function (d) {
+        rb.disabled = false;
+        var x = d && d.ok && (d.posts || [])[0];
+        if (!x) { toast((d && d.error) || "Không tìm thấy bài", true); return; }
+        if (x.eligible === false) { toast("Meta không cho quảng cáo bài này", true); return; }
+        p.sel[x.id] = x; ppRedraw();
+      });
+    };
+  }
+  function startBoost(r) {
+    var res = [r.stages.dang_bai, r.stages.viet_bai, r.stages.lich_dang].map(function (s) { return (s && s.result) || ""; }).join("\n");
+    state.boost = { from: r.id, pages: (r.channels || []).filter(function (c) { return c.type === "fanpage"; }).map(function (c) { return c.label; }),
+      text: res, norm: normTxt(res), done: false };
+    state.view = "new"; state.newFlow = "quang_cao"; state.adsSrc = "post"; state.adsGoal = "tin_nhan"; state.pp = null;
+    state.draft = "Chạy quảng cáo cho bài đã đăng ở yêu cầu “" + r.title + "”. ";
+    draw();
+    var t = document.getElementById("mktText"); if (t) t.focus();
   }
 
   function isoDay(add) { var d = new Date(); d.setDate(d.getDate() + (add || 0)); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
@@ -608,6 +745,8 @@
     if (st.result) h += '<details class="mkt-post-r"' + (status === "done" ? " open" : "") + '><summary>Kết quả đăng</summary><div class="mkt-md">' + resultHtml(st.result) + "</div></details>";
     var acts = [];
     if (status === "running") acts.push('<span class="mkt-running"><span class="mkt-spin"></span> ' + esc(agentName("fp-lich-dang")) + " đang đăng… kết quả tự hiện ở đây.</span>");
+    if (status === "done" && (r.channels || []).some(function (c) { return c.type === "fanpage"; }))
+      acts.push('<button class="mkt-btn pri" data-act="boost">' + ic("rocket") + " Chạy quảng cáo bài này</button>");
     if (status === "idle" || status === "needs_you") {
       acts.push('<button class="mkt-btn warn" data-act="publish"' + (ready ? "" : " disabled") + ">" + ic("send") + (r.schedule ? (r.schedule.mode !== "now" ? " Đăng thật theo lịch này" : " Đăng thật ngay") : " Đăng thật theo lịch đã lập") + "</button>");
       acts.push('<button class="mkt-btn ghost" data-act="sched-edit">' + ic("calendar") + " Đổi lịch đăng</button>");
@@ -745,6 +884,9 @@
     });
     el.querySelectorAll(".mkt-sch").forEach(bindSch);
     el.querySelectorAll(".mkt-media").forEach(bindMedia);
+    el.querySelectorAll("#mktPP").forEach(bindPP);
+    var gs = el.querySelector("#mktGoal");
+    if (gs) gs.onchange = function () { state.adsGoal = gs.value; if (gs.value === "tuong_tac") state.adsSrc = "post"; ppRedraw(); };
     bindPlats(el);
     el.querySelectorAll("[data-act]").forEach(function (b) { b.onclick = function () { act(b.getAttribute("data-act"), b); }; });
   }
@@ -768,7 +910,7 @@
 
   function act(a, btn) {
     var r = req();
-    if (a === "new") { state.view = "new"; state.draft = ""; state.sched = defSched("now"); state.media = { kind: "image" }; state.schedEdit = null; draw(); var t = document.getElementById("mktText"); if (t) t.focus(); return; }
+    if (a === "new") { state.view = "new"; state.draft = ""; state.adsSrc = "new"; state.adsGoal = "tin_nhan"; state.pp = null; state.boost = null; state.sched = defSched("now"); state.media = { kind: "image" }; state.schedEdit = null; draw(); var t = document.getElementById("mktText"); if (t) t.focus(); return; }
     if (a === "cancel-new") { state.view = "list"; draw(); return; }
     if (a === "create") {
       var flow = state.newFlow, adsF = flow === "quang_cao";
@@ -778,11 +920,19 @@
       if (adsF) {
         var gv = function (id) { var x = document.getElementById(id); return x ? x.value : ""; };
         adsP = { goal: gv("mktGoal"), daily_budget: +gv("mktBudget") || 0, start: gv("mktStart"), end: gv("mktEnd"), employment: !!(document.getElementById("mktEmp") || {}).checked };
+        var picked = state.adsSrc === "post" ? ppPicked() : [];
+        if (state.adsSrc === "post" && !picked.length) { toast("Chọn ít nhất một bài có sẵn (hoặc chuyển sang Tạo mẫu mới)", true); return; }
+        if (adsP.goal === "tuong_tac" && !picked.length) { toast("Mục tiêu Tương tác bài viết cần chọn bài có sẵn", true); return; }
+        if (picked.length > 1 && picked.some(function (x) { return x.page_id !== picked[0].page_id; })) { toast("Các bài chọn phải cùng một Fanpage (mỗi chiến dịch chạy trên một Fanpage)", true); return; }
+        adsP.posts = picked.map(function (x) { return { id: x.id, page: x.page, permalink: x.permalink, text: (x.message || "").slice(0, 200), picture: x.picture, kind: x.kind, created: x.created }; });
+        if (state.boost) adsP.from_request = state.boost.from;
         if (adsP.start && adsP.end && adsP.end < adsP.start) { toast("Ngày kết thúc phải sau ngày bắt đầu", true); return; }
       }
       if (!text) { toast("Hãy viết yêu cầu trước", true); return; }
       var all = chanList(flow);
       var chans = Array.prototype.map.call(document.querySelectorAll("input[name=ch]:checked"), function (x) { var c = all[+x.value]; return { type: c.type, label: c.label }; });
+      if (adsF && adsP.posts.length && !chans.some(function (c) { return c.type === "fanpage" && c.label === adsP.posts[0].page; }))
+        chans = chans.filter(function (c) { return c.type !== "fanpage"; }).concat([{ type: "fanpage", label: adsP.posts[0].page }]);
       if (adsF && !chans.some(function (c) { return c.type === "meta_ads" || c.type === "tiktok_ads"; }))
         chans = chans.concat(all.filter(function (c) { return c.connected && c.type === "meta_ads"; }).map(function (c) { return { type: c.type, label: c.label }; }));
       if (adsF && !chans.length) { toast("Chưa có tài khoản quảng cáo nào đã kết nối", true); return; }
@@ -793,7 +943,7 @@
         period: per ? per.value : "", schedule: sched, media: adsF ? null : (state.media || { kind: "image" }), channels: chans, auto: document.getElementById("mktAuto").checked } }).then(function (d) {
         if (!d.ok) { toast(d.error || "Không tạo được yêu cầu", true); btn.disabled = false; return; }
         var first = stagesOf(d.request)[0];
-        upd(d.request); state.sel = d.request.id; state.view = "list"; state.stage = first.key; state.draft = ""; draw();
+        upd(d.request); state.sel = d.request.id; state.view = "list"; state.stage = first.key; state.draft = ""; state.pp = null; state.boost = null; state.adsSrc = "new"; draw();
         toast("Đã nhận yêu cầu. " + first.agents.map(agentName).join(" + ") + " bắt đầu làm.");
         runStage(d.request, first.key);
       });
@@ -802,6 +952,7 @@
     if (!r) return;
     if (a === "ads-apply" || a === "ads-reject") { adsDecide(r, a, btn); return; }
     if (a === "ads-refresh") { loadProps(r, true); return; }
+    if (a === "boost") { startBoost(r); return; }
     var key = state.stage;
     if (a === "run") { var n = noteVal(); saveStage(r, key, { note: n }).then(function () { return runStage(req(), key); }); return; }
     if (a === "skip") { saveStage(r, key, { status: "skipped" }).then(function () { nextStage(key); }); return; }
@@ -973,6 +1124,12 @@
     ".mkt-tag.f-quang_cao{background:var(--warn-wash,#fff4d6);color:var(--warn-ink,#8a5a00)}.mkt-fields label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--text2)}",
     ".mkt-lbl{font-size:12px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.03em;margin:14px 0 6px}",
     ".mkt-chips{display:flex;flex-wrap:wrap;gap:6px}.mkt-chip{cursor:pointer}.mkt-chip input{display:none}",
+    ".mkt-pp .mkt-seg{margin-bottom:8px}.mkt-pp .mkt-seg button[disabled]{opacity:.45;cursor:not-allowed}.mkt-pp-add{display:flex;gap:6px}.mkt-pp-add input{flex:1;min-width:0}",
+    ".mkt-pp-l{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;margin:6px 0 10px}",
+    ".mkt-pp-i{display:flex;gap:10px;align-items:flex-start;padding:8px;border:1px solid var(--border);border-radius:10px;cursor:pointer;font-size:13px;background:var(--bg2,transparent)}",
+    ".mkt-pp-i.on{border-color:var(--accent,#2563eb);box-shadow:0 0 0 1px var(--accent,#2563eb) inset}.mkt-pp-i.off{opacity:.5;cursor:not-allowed}.mkt-pp-i input{margin-top:3px;flex:none}",
+    ".mkt-pp-i img,.mkt-pp-noimg{width:64px;height:64px;object-fit:cover;border-radius:6px;flex:none;display:flex;align-items:center;justify-content:center;background:var(--border)}",
+    ".mkt-pp-t{display:flex;flex-direction:column;gap:3px;min-width:0}.mkt-pp-t>span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.mkt-pp-t small{color:var(--text3)}.mkt-pp-t small svg{width:12px;height:12px;vertical-align:-2px}",
     ".mkt-prop{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;padding:10px 0;border-top:1px solid var(--border);font-size:13.5px}.mkt-prop small{color:var(--text3)}",
     ".mkt-prop-r{font-size:12.5px;color:var(--text2);margin-top:3px}.mkt-prop-a{display:flex;gap:6px;flex:none}.mkt-prop.s-rejected,.mkt-prop.s-replaced{opacity:.6}",
     ".mkt-chk{justify-content:flex-end}.mkt-chk span{display:flex;gap:6px;align-items:center;color:var(--text)}.mkt-chk small{color:var(--text3);font-size:11.5px}",

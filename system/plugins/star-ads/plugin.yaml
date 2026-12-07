@@ -10,6 +10,7 @@ min_mode: safe
 page: ""
 tools:
   - star_ads_pages
+  - star_ads_page_posts
   - star_ads_find_interests
   - star_ads_create
   - star_ads_propose
