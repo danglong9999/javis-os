@@ -2,7 +2,7 @@
 
 Module riêng (không có ở repo gốc), main.py chỉ thêm hai dòng để việc đồng bộ bản gốc ít xung đột.
 
-Lưu các YÊU CẦU marketing của chủ và tiến độ từng khâu, theo hai nhánh: Nội dung & đăng bài, Phân tích quảng cáo. Việc thật (viết bài, tạo ảnh...) do các
+Lưu các YÊU CẦU marketing của chủ và tiến độ từng khâu, theo hai nhánh: Nội dung & đăng bài, Tạo và tối ưu quảng cáo. Việc thật (viết bài, tạo ảnh...) do các
 cộng sự làm qua nút Giao việc có sẵn của Javis (POST /agents/{slug}/jobs): trang dashboard/star-marketing.js giao
 việc, theo dõi việc Kanban rồi ghi kết quả về đây. Module này chỉ giữ sổ, không tự gọi mô hình hay ra ngoài.
 """
@@ -36,13 +36,13 @@ FLOWS = [
          {"key": "viet_bai", "name": "Viết bài", "icon": "pen-line", "agents": ["fp-bien-tap"]},
          {"key": "anh_video", "name": "Tạo ảnh / video", "icon": "image", "agents": ["fp-thiet-ke", "fp-dung-video"]},
      ]},
-    {"key": "quang_cao", "name": "Phân tích quảng cáo", "icon": "chart-column",
-     "desc": "Đọc chiến dịch, phân tích, đề xuất cải thiện, hướng dẫn trên Trình quản lý quảng cáo",
+    {"key": "quang_cao", "name": "Tạo và tối ưu quảng cáo", "icon": "chart-column",
+     "desc": "Tạo quảng cáo Facebook (bản nháp tạm dừng, bạn duyệt mới chạy), theo dõi số liệu, phân tích, đề xuất tối ưu",
      "stages": [
-         {"key": "doc_qc", "name": "Đọc chiến dịch quảng cáo", "icon": "database", "agents": ["fp-phan-tich"]},
-         {"key": "phan_tich", "name": "Phân tích quảng cáo", "icon": "chart-column", "agents": ["fp-phan-tich"]},
-         {"key": "de_xuat", "name": "Đề xuất cải thiện", "icon": "lightbulb", "agents": ["fp-quang-cao"]},
-         {"key": "huong_dan", "name": "Hướng dẫn trên Trình quản lý QC", "icon": "list-checks", "agents": ["fp-quang-cao"]},
+         {"key": "tao_qc", "name": "Tạo quảng cáo", "icon": "plus", "agents": ["fp-quang-cao"]},
+         {"key": "theo_doi", "name": "Theo dõi số liệu", "icon": "database", "agents": ["fp-phan-tich"]},
+         {"key": "phan_tich", "name": "Phân tích hiệu quả", "icon": "chart-column", "agents": ["fp-phan-tich"]},
+         {"key": "toi_uu", "name": "Đề xuất tối ưu", "icon": "lightbulb", "agents": ["fp-quang-cao"]},
      ]},
 ]
 _FLOW = {f["key"]: f for f in FLOWS}
@@ -75,6 +75,23 @@ def _clean_media(m) -> dict:
                 "provider": prov if prov in ("kling", "seedance", "google", "heygen") else "",
                 "voice": bool(m.get("voice")) and prov != "heygen"}
     return {"kind": "image"}
+
+
+_ADS_GOALS = {"tin_nhan", "truy_cap", "tuong_tac", "nhan_dien"}
+
+
+def _clean_ads(a) -> dict | None:
+    """Thông số tạo quảng cáo chủ chọn ở cửa sổ tiếp nhận (nhánh quảng cáo). Tiền theo đơn vị của tài khoản (VND)."""
+    if not isinstance(a, dict):
+        return None
+    try:
+        budget = max(0, min(10**9, int(float(a.get("daily_budget") or 0))))
+    except (TypeError, ValueError):
+        budget = 0
+    day = lambda v: v if isinstance(v, str) and len(v) == 10 and v[4] == "-" and v[7] == "-" else ""  # noqa: E731
+    goal = str(a.get("goal") or "")
+    return {"goal": goal if goal in _ADS_GOALS else "tin_nhan", "daily_budget": budget,
+            "start": day(a.get("start")), "end": day(a.get("end")), "employment": bool(a.get("employment"))}
 
 
 def _clean_schedule(s) -> dict | None:
@@ -208,6 +225,7 @@ async def mk_create(request: Request):
         "period": _clip(b.get("period"), 80),
         "schedule": _clean_schedule(b.get("schedule")) if flow in _POST_KEY else None,
         "media": _clean_media(b.get("media")) if flow == "noi_dung" else None,
+        "ads": _clean_ads(b.get("ads")) if flow == "quang_cao" else None,
         "id": "mk_" + secrets.token_hex(5),
         "title": _clip(b.get("title"), 120) or text.splitlines()[0][:80],
         "text": text,
@@ -287,6 +305,8 @@ async def mk_edit(rid: str, request: Request):
             req["auto"] = bool(b.get("auto"))
         if "schedule" in b and (req.get("flow") or "noi_dung") in _POST_KEY:
             req["schedule"] = _clean_schedule(b.get("schedule"))
+        if "ads" in b and req.get("flow") == "quang_cao":
+            req["ads"] = _clean_ads(b.get("ads"))
         if "archived" in b:
             req["archived"] = bool(b.get("archived"))
         req["updated"] = int(time.time())

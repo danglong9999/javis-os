@@ -1,0 +1,18 @@
+name: Tạo & tối ưu quảng cáo (Meta)
+name_en: "Create & optimise Meta ads"
+slug: star-ads
+version: 1.0.0
+description: Star OS - cộng sự tạo bản nháp chiến dịch Facebook / Instagram (luôn ở trạng thái tạm dừng) và ghi đề xuất tối ưu. Bật chạy, tạm dừng, đổi ngân sách chỉ thực hiện khi chủ bấm Duyệt; có trần ngân sách mỗi nhóm và tổng mỗi ngày. Dùng chung đăng nhập thẻ Meta Ads ở trang Kết nối, xin thêm quyền ads_management và quyền Fanpage cho quảng cáo.
+description_en: "Star OS - agents create Facebook / Instagram campaign drafts (always paused) and record optimisation proposals. Activating, pausing and budget changes only run when the owner clicks Approve; per-ad-set and total daily budget caps. Uses the Meta Ads connection's login with the extra ads_management and Page ad permissions."
+author: Star OS
+enabled: true
+min_mode: safe
+page: ""
+tools:
+  - star_ads_pages
+  - star_ads_find_interests
+  - star_ads_create
+  - star_ads_propose
+  - star_ads_discard
+  - star_ads_list
+hooks: []
