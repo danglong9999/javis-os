@@ -8,6 +8,43 @@ English entries start at 0.66.0. Every earlier release is described in the Vietn
 
 Format: each release is a `## [x.y.z] - date` block, with changes grouped under `### Added / Fixed / Improved / Security`.
 
+## [0.708.0] - 2026-12-08
+### Added
+- **Each group picks when the AI speaks up.** In the Info panel of the Conversations page, "In this group, the AI speaks up when" now changes only the open group: one group can be on "Every message" while another stays on "Called by name". The first choice, "Bot setting", keeps the group on the bot-wide setting as before. Changing it used to change every group of the bot.
+
+## [0.707.1] - 2026-12-08
+### Fixed
+- **Approval teams catch a planted git repository anywhere.** When an assistant running on Codex creates a git repository or changes git config in any subfolder, its step stops for approval, as it already did for code files at the root.
+
+## [0.707.0] - 2026-12-08
+### Improved
+- **Javis voice notes reach Telegram as real voice messages.** Ask Javis to "read it to me" or turn on **Read it aloud** for a reminder, and the bot sends a voice message with a waveform and the 1.5x, 2x speed button, like a recorded one, instead of an mp3 music file. Without ffmpeg on the server, or with voice messages turned off, you still get the mp3 as before.
+- **The guides describe voice input correctly** for Telegram, Zalo and the other channels. A Groq key is no longer required: a ChatGPT plan, an OpenAI or Gemini key, or the offline ear all work.
+
+## [0.706.3] - 2026-12-08
+### Fixed
+- **Assistants can no longer plant a git repository to run commands.** In a team that needs approval, writing a file named HEAD now asks for approval, because git treats a folder holding it as a repository and can run commands from its config. A command that starts with a variable assignment or names its program by path no longer counts as read-only either.
+
+## [0.706.2] - 2026-12-08
+### Fixed
+- **Updates no longer trip on state files the app writes itself.** Updating Javis no longer fails to restore local changes because of a few runtime state files, and those files are kept as they were after the update.
+- **Approval teams no longer stop for read-only commands.** An assistant that only reads files with sort, uniq or a quoted $ such as "^$" no longer has to stop and ask for approval. The approval gate also blocks a few command spellings that used to slip through.
+
+## [0.706.1] - 2026-12-08
+### Fixed
+- **Messenger names the real error when Meta blocks the app.** When Meta blocks the whole Messenger app, or the account that connected the Page loses access to it, Javis says so and how to fix it instead of blaming development mode.
+- **Edge voice goes silent less often.** When Edge drops a speech request, Javis retries the same voice up to two more times.
+- **Dictation no longer stops early.** When the browser's speech recognition fails, the recording keeps going until you press Stop.
+- **Live calls keep your address form and language.** Live voice calls keep what your memory saved and no longer switch to English just because you greet with "Hello".
+- **Antigravity rotates accounts for background work.** Background work runs across every Google account you added, and an account out of quota rests until its reset time.
+- **Antigravity model picker follows the account.** With several accounts, the model picker shows the models of the account that answers, not only account 1's.
+- **GitHub merge works again after a draft refusal.** Pressing Merge after GitHub refused a draft pull request now merges it, and repositories without CI merge on the first press.
+
+## [0.706.0] - 2026-12-08
+### Added
+- **Hand an existing scheduled job to another assistant from chat.** Ask Javis to move jobs to an assistant and it does, for reminders and loops alike, with no delete and recreate. From the next run the job runs as that assistant; ask to give it back to Javis to undo.
+- **The job list in chat shows who runs each job.** When two assistants share a name, Javis asks which one instead of guessing.
+
 ## [0.705.3] - 2026-12-07
 ### Fixed
 - **Replies under photo posts no longer become new comments.** On Messenger, under a post that is a single photo, a reply from the bot or from you showed up as a separate comment on the post instead of under the customer's comment. It now lands in the right thread.

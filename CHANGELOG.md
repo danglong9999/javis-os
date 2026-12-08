@@ -6,6 +6,43 @@ Lịch sử phiên bản Javis OS. Bản mới nhất ở trên cùng. Xem ngay 
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [0.708.0] - 2026-12-08
+### Thêm mới
+- **Mỗi nhóm chọn riêng lúc A.I. lên tiếng.** Ở bảng Thông tin của trang Hội thoại, ô "Ở nhóm này, A.I. lên tiếng khi" giờ chỉ đổi cho nhóm đang mở: nhóm này "Mọi tin", nhóm kia "Được gọi tên" đều được. Lựa chọn đầu "Theo cài đặt bot" để nhóm đi theo cài đặt chung như trước. Trước đây đổi ô này là đổi cho mọi nhóm của bot.
+
+## [0.707.1] - 2026-12-08
+### Sửa lỗi
+- **Nhóm cần duyệt phát hiện kho git giả ở mọi chỗ.** Trợ lý chạy bằng Codex dựng một kho git hay sửa cấu hình git ở bất kỳ thư mục con nào thì bước đó dừng lại chờ duyệt, như khi sửa file chạy mã ở thư mục gốc.
+
+## [0.707.0] - 2026-12-08
+### Cải thiện
+- **Tin thoại của Javis tới Telegram đúng dạng tin nhắn thoại.** Bảo Javis "đọc cho anh nghe" hay bật **Đọc thành tiếng** cho nhắc hẹn, bot gửi tin nhắn thoại có sóng âm và nút tua 1,5x, 2x như người ghi âm, không còn là file nhạc mp3. Máy chủ thiếu ffmpeg hay bạn đã tắt nhận tin nhắn thoại thì vẫn nhận file mp3 như trước.
+- **Hướng dẫn nói đúng cách Javis nghe tin thoại** trên Telegram, Zalo và các kênh khác. Không còn bắt buộc key Groq: gói ChatGPT, key OpenAI hay Gemini, hoặc bộ nghe offline đều dùng được.
+
+## [0.706.3] - 2026-12-08
+### Sửa lỗi
+- **Chặn trợ lý tự dựng kho git để chạy lệnh.** Trong nhóm cần duyệt, trợ lý muốn ghi file tên HEAD thì phải xin duyệt, vì git coi thư mục có file này là một kho và có thể chạy lệnh từ cấu hình của nó. Lệnh có gán biến ở đầu hay gọi chương trình bằng đường dẫn cũng không còn được tính là chỉ đọc.
+
+## [0.706.2] - 2026-12-08
+### Sửa lỗi
+- **Cập nhật không còn vướng file trạng thái máy tự ghi.** Cập nhật Javis không còn báo lỗi khôi phục sửa đổi chỉ vì vài file trạng thái máy tự ghi, và các file đó được giữ nguyên sau khi cập nhật.
+- **Nhóm cần duyệt không dừng vì lệnh chỉ đọc.** Trợ lý chỉ đọc file bằng lệnh có sort, uniq hay dấu $ nằm trong ngoặc kép như "^$" thì không còn phải dừng lại xin duyệt. Cổng duyệt cũng chặn thêm vài cách viết lệnh lách luật trước đây lọt qua.
+
+## [0.706.1] - 2026-12-08
+### Sửa lỗi
+- **Messenger báo đúng lỗi khi Meta chặn app.** Khi Meta chặn cả app Messenger, hay tài khoản đã kết nối Page không còn quyền với app, Javis nói đúng chuyện đó và chỉ cách gỡ, không còn bảo nhầm là app đang ở chế độ phát triển.
+- **Giọng đọc Edge ít bị im hơn.** Giọng Edge bị rớt kết nối thì Javis tự thử lại đúng giọng đó thêm hai lần.
+- **Đọc chữ không tự tắt giữa chừng.** Trình duyệt lỡ mất kết nối nhận giọng thì bản ghi âm vẫn chạy tiếp tới khi bạn bấm dừng.
+- **Cuộc gọi giữ đúng cách xưng hô và ngôn ngữ.** Cuộc gọi giọng nói giữ cách xưng hô và ngôn ngữ bạn đã lưu, không tự đổi sang tiếng Anh chỉ vì bạn chào "Hello".
+- **Antigravity xoay vòng tài khoản cho việc nền.** Việc nền chạy qua các tài khoản Google bạn đã thêm, tài khoản hết lượt thì nghỉ tới đúng giờ reset.
+- **Ô chọn model Antigravity đúng tài khoản.** Có nhiều tài khoản thì ô chọn model hiện model của tài khoản đang trả lời, không chỉ tài khoản 1.
+- **Merge GitHub lại được sau lỗi bản nháp.** Bấm merge lại sau khi GitHub từ chối vì PR còn là bản nháp giờ đã merge được, và repo không có CI cũng merge được ngay lần đầu.
+
+## [0.706.0] - 2026-12-08
+### Thêm mới
+- **Đổi trợ lý phụ trách cho lịch có sẵn ngay trong chat.** Nói "chuyển các lịch này sang trợ lý X" là Javis đổi được, cả nhắc hẹn lẫn việc lặp, không phải xoá đi tạo lại. Từ lần chạy tới, việc chạy bằng vai trợ lý mới; nói "trả về Javis" để gỡ.
+- **Danh sách lịch trong chat ghi rõ ai đang chạy từng việc.** Hai trợ lý trùng tên thì Javis hỏi lại, không đoán.
+
 ## [0.705.3] - 2026-12-07
 ### Sửa lỗi
 - **Trả lời bình luận dưới bài đăng ảnh không còn thành bình luận mới.** Trên Messenger, bài đăng chỉ có một tấm ảnh làm câu trả lời của bot hoặc của bạn hiện thành một bình luận riêng dưới bài, thay vì nằm dưới bình luận của khách. Giờ câu trả lời nằm đúng chỗ.
