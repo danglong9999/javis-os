@@ -104,7 +104,7 @@ MACHINE_EXACT = frozenset({
     "/robots.txt", "/health", "/tls-check", "/hub/mcp",
     "/whatsapp/webhook", "/messenger/webhook", "/threads/webhook", "/zalo-oa/webhook", "/wechat/webhook",
     "/connect/oauth/callback", "/messenger/oauth/callback", "/threads/oauth/callback", "/zalo-oa/oauth/callback",
-    "/threads/uninstall", "/threads/delete", "/messenger/privacy",
+    "/threads/uninstall", "/threads/delete", "/messenger/privacy", "/messenger/data-deletion",
 })
 
 # A proxy or tunnel on this machine connects from 127.0.0.1 too and adds one of these; a local tool does not.

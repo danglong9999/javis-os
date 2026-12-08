@@ -372,7 +372,7 @@ _AUTH_PUBLIC_EXACT = ("/", "/favicon.ico", "/health", "/auth/status", "/auth/log
                       # /messenger/oauth/callback (0.434.0): Facebook sends the browser back here; the
                       # unguessable `state` from an authenticated /messenger/oauth/start is the check.
                       # /messenger/privacy: the policy page Meta must reach to switch the app to Live.
-                      "/messenger/oauth/callback", "/messenger/privacy",
+                      "/messenger/oauth/callback", "/messenger/privacy", "/messenger/data-deletion",
                       # Threads (0.448.0): the webhook (signature checked in the route), the login callback (the
                       # unguessable state is the check) and the two callbacks the Threads use case requires.
                       "/threads/webhook", "/threads/oauth/callback", "/threads/uninstall", "/threads/delete",
@@ -32783,6 +32783,21 @@ async def messenger_privacy():
     return HTMLResponse(messenger_oauth.privacy_html(brand, pages))
 
 
+@app.get("/messenger/data-deletion")
+async def messenger_data_deletion(code: str = ""):
+    """User data deletion instructions page for the owner's Meta app (Star OS fork). Public like /messenger/privacy."""
+    try:
+        brand = str(cfgmod.read_settings().get("workspace_name") or "") or "Javis OS"
+    except Exception:
+        brand = "Javis OS"
+    try:
+        pages = [(a.get("meta") or {}).get("bot_name") or a.get("label") or ""
+                 for a in channel_accounts.list_accounts(channel="messenger")]
+    except Exception:
+        pages = []
+    return HTMLResponse(messenger_oauth.data_deletion_html(brand, pages, code))
+
+
 @app.post("/messenger/check")
 async def messenger_check(request: Request):
     """Rerun the checklist on a saved Messenger account. `repair: true` first re-registers the
@@ -33069,7 +33084,8 @@ async def threads_uninstall(request: Request):
 async def threads_delete(request: Request):
     """The data deletion callback the Threads use case requires. Javis keeps no data about other Threads users
     beyond the replies in the owner's own inbox, which the owner deletes there."""
-    return {"url": _ms_base(request) + "/messenger/privacy", "confirmation_code": secrets.token_hex(8)}
+    code = secrets.token_hex(8)
+    return {"url": _ms_base(request) + "/messenger/data-deletion?code=" + code, "confirmation_code": code}
 
 
 # ============================================================

@@ -270,3 +270,57 @@ h2{{font-size:21px;margin-top:28px}}hr{{margin:36px 0;border:0;border-top:1px so
 <h2>Deleting your data</h2>
 <p>To have your data deleted, send the Page the message "delete my data". The Page's staff will remove your conversation within 30 days.</p>
 </body></html>"""
+
+
+DELETION_PATH = "/messenger/data-deletion"
+
+
+def data_deletion_html(brand: str = "Javis OS", pages=(), code: str = "") -> str:
+    """User data deletion instructions page for the owner's Meta app (App Dashboard field "Data deletion
+    instructions URL"). Public, both languages; `code` echoes the confirmation code the deletion callback returned."""
+    import html as h
+    import re as _re
+    b = h.escape(str(brand or "Javis OS"))
+    names = ", ".join(h.escape(str(n)) for n in pages if str(n or "").strip())
+    on = f" ({names})" if names else ""
+    c = h.escape(_re.sub(r"[^A-Za-z0-9]", "", str(code or ""))[:40])
+    code_vi = (f'<p class="code">Mã yêu cầu xoá của bạn: <b>{c}</b>. Yêu cầu đã được ghi nhận; dữ liệu sẽ được xoá '
+               f'trong vòng 30 ngày.</p>') if c else ""
+    code_en = (f'<p class="code">Your deletion request code: <b>{c}</b>. The request is recorded; the data will be '
+               f'deleted within 30 days.</p>') if c else ""
+    return f"""<!doctype html><html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>{b} - Xoá dữ liệu / Data deletion</title>
+<style>body{{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:18px;line-height:1.65;
+max-width:720px;margin:0 auto;padding:24px 16px;color:#1c1c1e;background:#fff}}h1{{font-size:26px}}
+h2{{font-size:21px;margin-top:28px}}hr{{margin:36px 0;border:0;border-top:1px solid #ddd}}ol li{{margin:6px 0}}
+.code{{padding:12px 14px;border-radius:10px;background:#eef7ef}}
+@media (prefers-color-scheme:dark){{body{{color:#eee;background:#151517}}hr{{border-top-color:#333}}.code{{background:#1f2d22}}}}</style>
+</head><body>
+<h1>Hướng dẫn xoá dữ liệu người dùng</h1>
+{code_vi}
+<p>Trang này áp dụng cho ứng dụng {b} dùng trên các Fanpage{on}. Bạn có thể yêu cầu xoá toàn bộ dữ liệu mà ứng dụng lưu về bạn bằng một trong hai cách sau.</p>
+<h2>Cách 1: Nhắn cho Fanpage</h2>
+<ol><li>Mở Messenger, vào cuộc trò chuyện với Fanpage.</li>
+<li>Gửi tin nhắn: <b>xoá dữ liệu của tôi</b>.</li>
+<li>Nhân viên của Trang xác nhận và xoá cuộc trò chuyện, tên hiển thị, ảnh hay tệp bạn đã gửi khỏi hệ thống trong vòng 30 ngày.</li></ol>
+<h2>Cách 2: Gỡ ứng dụng khỏi tài khoản Facebook</h2>
+<ol><li>Trên Facebook, vào <b>Cài đặt &amp; quyền riêng tư</b> &gt; <b>Cài đặt</b> &gt; <b>Ứng dụng và trang web</b>.</li>
+<li>Chọn ứng dụng {b} và bấm <b>Gỡ</b>.</li>
+<li>Facebook gửi yêu cầu xoá tới chúng tôi; dữ liệu liên quan được xoá trong vòng 30 ngày và bạn nhận được mã yêu cầu để theo dõi.</li></ol>
+<h2>Dữ liệu bị xoá</h2>
+<p>Tên hiển thị, nội dung tin nhắn và bình luận, ảnh và tệp bạn gửi, cùng mọi ghi chú gắn với cuộc trò chuyện của bạn. Chúng tôi không bán và không chia sẻ dữ liệu cho bên thứ ba. Xem thêm <a href="{PRIVACY_PATH}">Chính sách quyền riêng tư</a>.</p>
+<hr>
+<h1>User data deletion instructions</h1>
+{code_en}
+<p>This page covers the {b} app used on the Facebook Pages{on}. You can ask us to delete all data the app keeps about you in either of these two ways.</p>
+<h2>Option 1: Message the Page</h2>
+<ol><li>Open Messenger and go to your conversation with the Page.</li>
+<li>Send the message: <b>delete my data</b>.</li>
+<li>The Page's staff confirm and remove your conversation, display name and any image or file you sent within 30 days.</li></ol>
+<h2>Option 2: Remove the app from your Facebook account</h2>
+<ol><li>On Facebook, go to <b>Settings &amp; privacy</b> &gt; <b>Settings</b> &gt; <b>Apps and websites</b>.</li>
+<li>Select the {b} app and click <b>Remove</b>.</li>
+<li>Facebook sends us a deletion request; the related data is deleted within 30 days and you receive a request code to follow it.</li></ol>
+<h2>What is deleted</h2>
+<p>Your display name, message and comment content, images and files you sent, and any notes attached to your conversation. We do not sell or share data with third parties. See also the <a href="{PRIVACY_PATH}">Privacy policy</a>.</p>
+</body></html>"""
