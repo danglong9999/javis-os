@@ -6,6 +6,30 @@ Lịch sử phiên bản Javis OS. Bản mới nhất ở trên cùng. Xem ngay 
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [0.705.3] - 2026-12-07
+### Sửa lỗi
+- **Trả lời bình luận dưới bài đăng ảnh không còn thành bình luận mới.** Trên Messenger, bài đăng chỉ có một tấm ảnh làm câu trả lời của bot hoặc của bạn hiện thành một bình luận riêng dưới bài, thay vì nằm dưới bình luận của khách. Giờ câu trả lời nằm đúng chỗ.
+- **Dán hoặc kéo ảnh vào ô trả lời khách giờ gắn vào đúng câu trả lời đó.** Ở Chatbot > Hội thoại, ảnh dán (Ctrl+V) hay kéo thả vào ô trả lời từng chạy sang khung chat chính đang ẩn. Giờ ảnh và file vào thẳng câu trả lời cho khách, như nút +. Luồng bình luận Facebook vẫn chỉ nhận ảnh.
+
+## [0.705.2] - 2026-12-07
+### Sửa lỗi
+- **Icon Javis trên màn hình chính điện thoại Android không còn mất hai chân ngôi sao.** Android cắt icon theo khung của máy, thường là hình tròn, mà trước đây Javis chỉ có icon ngôi sao tràn sát mép nên khung tròn cắt mất hai chân dưới. Giờ Javis có thêm icon riêng cho khung đó: ngôi sao nằm trọn trong vòng tròn, trên nền màu kem. Máy đã thêm Javis vào màn hình chính nhận icon mới sau khi bạn mở Javis từ icon đó: Chrome tự cập nhật, thường trong vài ngày. Muốn thấy ngay thì xoá icon rồi thêm lại.
+
+## [0.705.1] - 2026-12-07
+### Sửa lỗi
+- **Brain đặt tên có dấu không còn mất hết công cụ.** Trên engine Claude Code, brain tên tiếng Việt có dấu (như "Công việc") làm Javis mất toàn bộ công cụ: Zalo, bán hàng, file, việc, nhắc lịch. Giờ tên brain được mã hoá đúng cho mọi engine, cả việc chạy nền.
+- **Bot không còn chen lời khi nhân viên vừa nhắn khách.** Ở Messenger và Zalo OA, bot có bật "Nhường khi bạn nhắn tay" mà khách trả lời nhân viên trong vòng 10 giây thì bot từng trả lời chen vào. Giờ bot nhường đủ thời gian đã đặt.
+
+## [0.705.0] - 2026-12-07
+### Thêm mới
+- **Bàn với Agent nhận tin nhắn thêm trong lúc Agent đang làm.** Gõ thêm rồi bấm Gửi là tin tới thẳng phần việc đang chạy, như khung chat chính. Dưới tin có dòng cho biết Agent đã đọc, sẽ làm ngay sau, hay bị bỏ khi bấm Dừng.
+- **Chọn model và mức suy nghĩ ngay trong khung Bàn với Agent.** Hai nút dưới ô nhập mở đúng danh sách model và thanh mức suy nghĩ của khung chat chính. Lựa chọn chỉ áp cho cuộc bàn về khách đó; cài đặt của Agent và bot trả lời khách giữ nguyên.
+- **Nút Gọi để nói chuyện trực tiếp với Agent.** Nói xong là tin tự gửi, Agent trả lời bằng giọng rồi nghe tiếp. Trong lúc Agent đang nghĩ cứ nói thêm, lời đó tới thẳng phần việc đang chạy. Có nút Ngắt lời, Tắt mic và Cúp máy; bắt đầu gọi ở đây thì cuộc gọi ở khung chat chính dừng trước.
+### Cải thiện
+- **Gõ chữ trong khung Bàn với Agent không còn trễ.** Ô nhập tự giãn bằng CSS thay vì đo lại cả trang Hộp thư sau mỗi phím.
+### Sửa lỗi
+- **Tin nhắn riêng của bot gửi trước câu trả lời công khai dưới bình luận.** Câu "kiểm tra tin nhắn" chỉ lên khi tin riêng đã đi. Gửi lỗi thì chủ được báo ngay để nhắn tay từ Hộp thư; Meta báo bình luận đã có tin riêng thì bỏ qua êm, kể cả mã -1 kiểu Instagram.
+
 ## [0.704.1] - 2026-12-06
 ### Sửa lỗi
 - **ChatGPT, Claude hay AI khác đổi effort qua Javis Gate là đổi thật và giữ nguyên.** Trước đây effort AI đó chọn chỉ tính cho đúng một tin, nên chip Effort trên khung chat vẫn hiện mức cũ, tin sau quay về mức cũ, và AI hỏi lại cũng thấy mức cũ. Giờ effort được ghim cho hội thoại đó giống như model: chip hiện đúng mức mới, các tin sau giữ nguyên, bạn đổi lại trên chip được. AI gửi `default` là hội thoại theo lại cài đặt. Các hội thoại khác và cài đặt chung không đổi.

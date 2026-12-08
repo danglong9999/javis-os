@@ -8,6 +8,30 @@ English entries start at 0.66.0. Every earlier release is described in the Vietn
 
 Format: each release is a `## [x.y.z] - date` block, with changes grouped under `### Added / Fixed / Improved / Security`.
 
+## [0.705.3] - 2026-12-07
+### Fixed
+- **Replies under photo posts no longer become new comments.** On Messenger, under a post that is a single photo, a reply from the bot or from you showed up as a separate comment on the post instead of under the customer's comment. It now lands in the right thread.
+- **A picture pasted or dropped into a customer reply now joins that reply.** In Chatbot > Conversations, a picture pasted (Ctrl+V) or dragged into the reply box went to the hidden main chat. Pictures and files now go straight into the reply, like the + button. A Facebook comment thread still takes pictures only.
+
+## [0.705.2] - 2026-12-07
+### Fixed
+- **The Javis icon on an Android home screen no longer loses two tips of the star.** Android cuts app icons to the phone's own shape, a circle on most phones, and Javis only had the edge-to-edge star, so the circle cut off its two bottom tips. Javis now also ships an icon made for that shape: the whole star inside the circle, on a cream background. A phone that already has Javis on its home screen gets the new icon after Javis is opened from there: Chrome updates it on its own, usually within a few days. To see it at once, remove the icon and add it again.
+
+## [0.705.1] - 2026-12-07
+### Fixed
+- **Brains with accented names keep all their tools.** On the Claude Code engine, a brain whose name has accented letters lost every Javis tool: Zalo, sales, files, tasks, reminders. The brain name is now encoded correctly for every engine, background work included.
+- **Bots no longer talk over staff.** On Messenger and Zalo OA, with "Step aside after you type" set, a bot answered when the customer replied to a staff member within 10 seconds. It now steps aside for the full time set.
+
+## [0.705.0] - 2026-12-07
+### Added
+- **The agent discussion takes more messages while the agent works.** Type more and press Send: it goes straight to the work in progress, as in the main chat. A line under it says whether the agent read it, runs it next, or dropped it on Stop.
+- **Pick the model and effort right in the agent discussion.** Two chips under the box open the main chat's own model list and effort slider. The pick applies to that customer's discussion only; the agent's settings and its bot's replies to customers stay as they are.
+- **A Call button to talk with the agent live.** What you say is sent when you pause, the agent answers aloud, then listens again. Keep talking while it thinks and your words reach the work in progress. Interrupt, Mute and Hang up are there; starting a call here ends one in the main chat first.
+### Improved
+- **Typing in the agent discussion no longer lags.** The box grows in CSS instead of measuring the whole inbox page after each key.
+### Fixed
+- **A bot's private message now goes before its public answer under a comment.** A public "check your messages" only appears once the private message is out. A failure rings the owner, who can message the person from the inbox; Meta saying the comment already has its private message is skipped quietly, Instagram's -1 form included.
+
 ## [0.704.1] - 2026-12-06
 ### Fixed
 - **An effort ChatGPT, Claude or another AI sets through Javis Gate now really changes and stays.** The effort used to count for one message only, so the chat's Effort chip kept showing the old level, the next message went back to it, and the AI asking again saw the old level too. It is now pinned on that conversation, like the model: the chip shows the new level, later messages keep it, and you can change it back on the chip. The AI can send `default` to make the chat follow its settings again. Other chats and the shared settings do not change.

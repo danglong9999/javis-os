@@ -399,13 +399,30 @@ def ig_comment_event(value: dict, ig_id: str):
             "photo": "", "video": "", "permalink": "", "instagram": True}
 
 
+def is_top_level_comment(parent_id: str, post_id: str) -> bool:
+    """True when a Page comment sits directly under the post, False when it answers another comment.
+
+    Meta does not always send the post's own id as `parent_id`. On a photo post (issue #2104) a top-level comment
+    `<object>_<n>` came with `parent_id` `<photo>_<object>` and `post_id` `<page>_<object>`: same object after the
+    `_`, different prefix. The plain `parent == post_id` test took it for a reply to a comment with that id, so the
+    bot's answer became a new comment on the photo instead of a reply under the customer's, and every commenter on
+    the photo shared one inbox thread. A reply has the parent comment's id there, whose part after the `_` is that
+    comment's number, never the post's object id."""
+    if not parent_id or parent_id == post_id:
+        return True
+    tail = parent_id.rsplit("_", 1)[-1]
+    post_object = post_id.rsplit("_", 1)[-1]
+    return bool(tail) and tail == post_object
+
+
 def comment_event(value: dict, page_id: str):
     """One `feed` change -> the new comment it carries, or None.
 
     Only new comments count (`item` comment, `verb` add); edits, removals, reactions and posts are
     skipped, and so are the Page's own comments, which include every reply Javis sends. A reply
-    under a reply still belongs to the top-level comment: `parent_id` is the post id for a
-    top-level comment and the parent comment id otherwise."""
+    under a reply still belongs to the top-level comment: `parent_id` is the post (on a photo post the
+    photo, same object id, `is_top_level_comment`) for a top-level comment and the parent comment id
+    otherwise."""
     v = value or {}
     if v.get("item") != "comment" or v.get("verb") != "add":
         return None
@@ -418,7 +435,7 @@ def comment_event(value: dict, page_id: str):
         return None
     post_id = str(v.get("post_id") or "")
     parent = str(v.get("parent_id") or "")
-    root = cid if (not parent or parent == post_id) else parent
+    root = cid if is_top_level_comment(parent, post_id) else parent
     return {"comment_id": cid, "root_id": root, "post_id": post_id, "from_id": from_id,
             "from_name": str(who.get("name") or ""), "message": str(v.get("message") or "").strip(),
             "photo": str(v.get("photo") or ""), "video": str(v.get("video") or ""),
@@ -495,6 +512,33 @@ def comment_mode(account_id: str) -> str:
     except Exception:
         m = ""
     return m if m in COMMENT_MODES else COMMENT_MODE_DEFAULT
+
+
+# Set by `main` at start: how a channel tells the owner something (the bell, the inbox and the owner's Telegram).
+# None in tests and stand-alone runs: nothing is told, the failure is still logged.
+NOTIFY_OWNER = None
+_OWNER_NOTES: set = set()     # notices in flight, held so the loop does not drop them
+
+
+def private_reply_already_sent(r: dict) -> bool:
+    """Meta refused a private reply because the comment already has its one: 10900, or (seen on Instagram) code -1
+    with an "already replied" message in the account's language."""
+    r = r if isinstance(r, dict) else {}
+    err = str(r.get("error") or "").casefold()
+    return (str(r.get("code") or "").strip() == "10900" or "already replied" in err or "already been replied" in err
+            or "đã phản hồi" in err)
+
+
+def private_reply_failed_notice(name: str, instagram: bool, page: str, error: str) -> str:
+    """What the owner is told when a bot's private message to a commenter did not go out."""
+    who = " ".join(str(name or "").split())[:60]
+    where = ("Instagram" if instagram else "Facebook") + (f", {page}" if page else "")
+    err = " ".join(str(error or "").split())[:200]
+    return localefmt.chu(
+        f"Bot chưa gửi được tin nhắn riêng cho {who or 'người bình luận'} dưới bình luận ({where}). Lỗi Meta: "
+        f"{err or 'không rõ'}. Mở Hộp thư để nhắn riêng bằng tay nếu cần.",
+        f"The bot could not send its private message to {who or 'the commenter'} under a comment ({where}). Meta "
+        f"said: {err or 'unknown'}. Open the inbox to message them yourself if needed.")
 
 
 def private_reply_on(account_id: str) -> bool:
@@ -1506,9 +1550,11 @@ class MessengerBot(HangLuot):
                 reply = reply.get("text") or ""
             if private_text and not (meta or {}).get("private_reply_allowed"):
                 private_text = ""
+            if private_text:
+                # Sent BEFORE the public answer (2026-12-06): that answer may tell the person to check their messages,
+                # so the private message has to be out first, and a failure reaches the owner at once.
+                await self._send_private_reply(chat, meta, private_text)
             if silent and not str(reply or "").strip() and not files:
-                if private_text:
-                    await self._send_private_reply(chat, meta, private_text)
                 return
             if not self.giau_trang_thai:
                 reply = with_trace(reply, tools, time.monotonic() - t0)
@@ -1519,8 +1565,6 @@ class MessengerBot(HangLuot):
                 ok, err = await self.send_file(fpath, fcap, chat=chat)
                 if not ok and not self.giau_trang_thai:
                     await self._send(client, chat, f"⚠ {Path(str(fpath)).name}: {err}")
-            if private_text:
-                await self._send_private_reply(chat, meta, private_text)
         finally:
             keep.cancel()
             try:
@@ -1538,12 +1582,13 @@ class MessengerBot(HangLuot):
         return who if who.isdigit() else ""
 
     async def _send_private_reply(self, chat, meta, text) -> dict:
-        """The bot's one private message to a commenter (`bot_private_reply`), sent after its public answer.
+        """The bot's one private message to a commenter (`bot_private_reply`), sent before its public answer.
 
         Recorded like the owner's "Message privately" (routes/conversations.py): in the private chat it opens, which
         the person's answer then joins, and as a mark on the comment so its "Message privately" button opens that
-        chat. Unlike the owner's, that chat stays with the bot. Meta's 10900 means this comment already got its
-        private message: skipped quietly. Never raises."""
+        chat. Unlike the owner's, that chat stays with the bot. Meta saying this comment already got its private
+        message (`private_reply_already_sent`) is skipped quietly; any other failure is told to the owner, who can
+        still message the person from the inbox. Never raises."""
         meta = meta or {}
         cid = str(meta.get("comment_id") or "")
         if not cid or not is_comment_chat(chat):
@@ -1553,9 +1598,35 @@ class MessengerBot(HangLuot):
         except Exception as e:      # noqa: BLE001
             r = {"ok": False, "error": f"{type(e).__name__}: {e}"}
         if not r.get("ok"):
-            if str(r.get("code") or "") != "10900":
+            if not private_reply_already_sent(r):
                 print(f"[messenger private reply] {cid}: {r.get('error') or r.get('code')}", file=sys.stderr)
+                self._tell_owner_private_failed(chat, meta, r)
             return r
+        return await self._record_private_reply(chat, meta, cid, text, r)
+
+    def _tell_owner_private_failed(self, chat, meta, r) -> None:
+        """Ring the owner's bell: a private message to a commenter did not go out. Not wired (tests): logged only."""
+        if NOTIFY_OWNER is None:
+            return
+        try:
+            page = ""
+            try:
+                import channel_accounts
+                page = str((channel_accounts.get_account(str(self.account_id or "")) or {}).get("label") or "")
+            except Exception:   # noqa: BLE001
+                page = ""
+            ig = bool(meta.get("instagram")) or str(chat).startswith(IG_COMMENT_PREFIX)
+            notice = private_reply_failed_notice(str(meta.get("user_name") or ""), ig, page,
+                                                 str(r.get("error") or r.get("code") or ""))
+            t = asyncio.get_running_loop().create_task(
+                NOTIFY_OWNER("", notice, kind="system", label="Messenger", source="messenger-private-reply"))
+            _OWNER_NOTES.add(t)
+            t.add_done_callback(_OWNER_NOTES.discard)
+        except Exception as e:      # noqa: BLE001 - a notice must never cost the turn
+            print(f"[messenger private reply notice] {type(e).__name__}: {e}", file=sys.stderr)
+
+    async def _record_private_reply(self, chat, meta, cid, text, r) -> dict:
+        """Put a sent private reply in the inbox (`record_private_reply`). Never raises."""
         if self.account_id:
             try:
                 await asyncio.to_thread(record_private_reply, self.account_id, chat, cid, text, r,
