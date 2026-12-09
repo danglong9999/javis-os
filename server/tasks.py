@@ -257,6 +257,20 @@ def acceptance_points(why: str, limit: int = ACCEPTANCE_POINTS_SHOWN) -> list:
     return [x if len(x) <= 240 else x[:239].rstrip() + "…" for x in lines[:limit]]
 
 
+def _report_buttons(fn, raw: str) -> dict:
+    """`buttons` for the report hook (#2184): the tap buttons of the job's raw result, drawn on the owner's Telegram.
+    Empty when there are none or the hook (a test fake) does not take them."""
+    import inspect
+    btns = channel_context.reply_buttons(raw)
+    try:
+        ps = inspect.signature(fn).parameters.values()
+    except (TypeError, ValueError):
+        return {}
+    if not btns or not any(p.name == "buttons" or p.kind is p.VAR_KEYWORD for p in ps):
+        return {}
+    return {"buttons": btns}
+
+
 def _report_extra(fn, brain, dedup, level: str = "") -> dict:
     """`brain` and `dedup` for the report hook when it takes them (0.186.0); test fakes that only take the old
     arguments keep working. `level` "urgent" (2026-11-19) marks a report that waits on the owner (approval, review,
@@ -2155,6 +2169,7 @@ Return ONLY one line of JSON, no markdown:
                 ngan=channel_context.strip_control_blocks("\n\n".join(parts_ngan)),
                 viec=card_meta,
                 web=channel_context.strip_control_blocks(web),
+                **_report_buttons(self.deps.report, "\n\n".join(parts)),
                 **_report_extra(self.deps.report, task.get("brain_root"),
                                 f"task:{task.get('id', '')}:{status}:{task.get('current_run_id') or task.get('updated_at') or ''}",
                                 "urgent" if status in ("review", "blocked") else ""),
@@ -2443,8 +2458,10 @@ Return ONLY one line of JSON, no markdown:
             return await self.followup(id, text, brain=brain)
 
         @router.post("/kanban/task/acceptance")
-        async def kanban_acceptance(id: str = Form(...), decision: str = Form(""), brain: str = Form("brain")):
-            return await self.resolve_acceptance(id, decision, brain=brain)
+        async def kanban_acceptance(id: str = Form(...), decision: str = Form(""), brain: str = Form("brain"),
+                                    note: str = Form("")):
+            # `note` (fix only): one line on what to change, from the Needs you card of an assistant's Jobs tab.
+            return await self.resolve_acceptance(id, decision, brain=brain, note=note[:2000])
 
         @router.post("/kanban/task/verify")
         async def kanban_verify(id: str = Form(...), brain: str = Form("brain")):
@@ -2568,7 +2585,8 @@ Return ONLY one line of JSON, no markdown:
                 return {"ok": False, "error": localefmt.chu("không cấp quyền được cho task đang chạy", "cannot grant permission to a running task")}
             await self._asnapshot(root)
             self.wake()
-            return {"ok": True, "execution_mode": "full"}
+            return {"ok": True, "execution_mode": "full",
+                    "orchestration": await asyncio.to_thread(self.store.board_mode, root)}
 
         @router.post("/kanban/panel/clear")
         async def kanban_panel_clear(panel: str = Form(...), brain: str = Form("brain")):
@@ -2675,7 +2693,8 @@ Return ONLY one line of JSON, no markdown:
                 return {"ok": False, "error": localefmt.chu("task đang chạy", "task is running")}
             await self._asnapshot(root)
             self.wake()
-            return {"ok": True, "status": "ready"}
+            return {"ok": True, "status": "ready",
+                    "orchestration": await asyncio.to_thread(self.store.board_mode, root)}
 
         @router.post("/kanban/task/cancel")
         async def kanban_cancel(
