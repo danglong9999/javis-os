@@ -157,7 +157,7 @@ def brief(c: dict, labels: dict | None = None) -> str:
     accs = [(labels.get(a) or {}).get("label") or a for a in c.get("accounts") or []]
     L = [f"KHÁCH HÀNG: {c.get('name')} (mã {c.get('id')}, thư mục khach-hang/{c.get('slug')}/)"]
     for k, lab, _h, _r, _n in TEXT_FIELDS:
-        v = (c.get(k) or "").strip()
+        v = re.sub(r"\s*\n\s*", "; ", (c.get(k) or "").strip())
         if v and k != "ghi_chu":
             L.append(f"- {lab}: {v}")
     if accs:
