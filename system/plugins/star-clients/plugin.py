@@ -384,6 +384,110 @@ def stats(ctx) -> list:
     return out
 
 
+# ---------------------------------------------------------------- bộ phận (Team của Star)
+# Năm bộ phận của Phòng Truyền thông & Tuyển sinh, dùng CHUNG cho mọi khách hàng: thêm khách mới chỉ cần thêm hồ sơ,
+# không phải tạo lại bộ phận. Mỗi bộ phận là một Team gốc của Star (chat nhóm, trưởng nhóm, hàng việc), tạo qua
+# team_api.current().create với client_req_id cố định nên tạo lại nhiều lần không sinh nhóm trùng.
+DEPT_PREFIX = "TT&TS · "
+DEPARTMENTS = [
+    {"key": "ke-hoach", "name": "Kế hoạch & Thương hiệu", "leader": "fp-truong-phong", "members": ["fp-truong-phong", "mk-y-tuong"],
+     "what": "Kế hoạch tháng / tuần cho từng khách, thông điệp chủ đạo, ý tưởng chiến dịch, soát và duyệt nội dung trước khi đăng.",
+     "person": "Trưởng phòng"},
+    {"key": "noi-dung", "name": "Sản xuất nội dung", "leader": "fp-bien-tap", "members": ["fp-bien-tap", "fp-thiet-ke", "fp-dung-video", "fp-lich-dang"],
+     "what": "Viết bài, ảnh, video ngắn có nhãn AI, lịch đăng trên Fanpage của đúng khách.", "person": "Biên tập viên"},
+    {"key": "quang-cao", "name": "Quảng cáo & Số liệu", "leader": "fp-quang-cao", "members": ["fp-quang-cao", "fp-phan-tich"],
+     "what": "Chiến dịch quảng cáo (luôn nháp tạm dừng, chủ duyệt mới chạy), đọc số, báo cáo chi phí mỗi khách tiềm năng, đề xuất tối ưu.",
+     "person": "Người chạy quảng cáo"},
+    {"key": "tu-van", "name": "Tư vấn trực tuyến", "leader": "fp-cham-soc-khach", "members": ["fp-cham-soc-khach", "zl-cham-soc-khach", "fp-chuyen-lead"],
+     "what": "Bot trực Messenger / Zalo theo tài liệu của từng khách, chuyển câu khó cho người, ghi khách tiềm năng vào đúng sổ khách.",
+     "person": "Tư vấn viên trực ca"},
+    {"key": "cham-soc", "name": "Chăm sóc & Chốt hồ sơ", "leader": "cs-cham-soc-ho-so", "members": ["cs-cham-soc-ho-so", "fp-phan-tich"],
+     "what": "Danh sách gọi mỗi ngày, kịch bản gọi theo hồ sơ khách, cập nhật trạng thái đến khi nộp hồ sơ / nhập học, báo cáo chuyển đổi.",
+     "person": "Tư vấn viên tuyển sinh"},
+]
+
+
+def _dept_desc(d: dict) -> str:
+    return (f"Bộ phận {d['name']} của Phòng Truyền thông & Tuyển sinh, làm cho MỌI khách hàng trong trang Khách hàng "
+            f"(/ext/star-clients/). Việc: {d['what']} Người phụ trách: {d['person']}. Mỗi việc giao cho nhóm phải ghi tên khách hàng; "
+            "thành viên xác định khách và đọc hồ sơ bằng star_client_get theo skill Làm việc đa khách hàng, không lẫn thông tin giữa các khách.")
+
+
+def _dept_state(ctx) -> dict:
+    return _read(_dir(ctx) / "departments.json", {})
+
+
+def setup_departments(ctx) -> dict:
+    """Tạo các bộ phận còn thiếu (Team gốc của Star). Trả {key: {ok, team_id | error}}."""
+    import team_api
+    ops = team_api.current()
+    if ops is None:
+        return {"_": {"ok": False, "error": "Chức năng Team của Star chưa sẵn sàng, thử lại sau ít phút."}}
+    root = ops.root("brain")
+    have = set(ops.slugs(root))
+    st = _dept_state(ctx)
+    for d in DEPARTMENTS:
+        members = [m for m in d["members"] if m in have]
+        if d["leader"] not in have:
+            st[d["key"]] = {"ok": False, "error": "Thiếu trợ lý trưởng nhóm " + d["leader"], "t": _now()}
+            continue
+        try:
+            got = ops.create("brain", root, DEPT_PREFIX + d["name"], members, d["leader"], _dept_desc(d), "star-dept-" + d["key"])
+            st[d["key"]] = {"ok": True, "team_id": got["team"].get("team_id"), "duplicate": bool(got.get("duplicate")),
+                            "members": members, "t": _now()}
+        except Exception as e:  # noqa: BLE001
+            st[d["key"]] = {"ok": False, "error": f"{type(e).__name__}: {getattr(e, 'vi', '') or e}"[:300], "t": _now()}
+    _write(_dir(ctx) / "departments.json", st)
+    return st
+
+
+def _dept_request_watch(ctx):
+    """Yêu cầu tạo bộ phận để lại bằng tệp (khi chưa ai đăng nhập): xử lý khi Team của Star đã sẵn sàng."""
+    req = _dir(ctx) / "setup-departments.request"
+    for _ in range(120):
+        if not req.exists():
+            return
+        try:
+            import team_api
+            if team_api.current() is not None:
+                time.sleep(5)
+                setup_departments(ctx)
+                req.unlink(missing_ok=True)
+                return
+        except Exception as e:  # noqa: BLE001
+            print(f"[star-clients] departments: {e}")
+        time.sleep(5)
+
+
+def _dept_html(ctx) -> str:
+    e = html.escape
+    st = _dept_state(ctx)
+    rows = []
+    for i, d in enumerate(DEPARTMENTS, 1):
+        x = st.get(d["key"]) or {}
+        if x.get("ok"):
+            stt = f'<span class="st" style="background:#2e9d5b">Đã tạo</span> <a href="/#p=teams" target="_top">Mở mục Team</a>'
+        elif x:
+            stt = f'<span class="st" style="background:#c0392b">Lỗi</span> <small>{e(x.get("error") or "")}</small>'
+        else:
+            stt = '<span class="st" style="background:#6b7280">Chưa tạo</span>'
+        rows.append(f'<tr><td><b>{i}. {e(d["name"])}</b><br><small>Người phụ trách: {e(d["person"])}</small></td><td>{e(d["what"])}</td>'
+                    f'<td><small>Trưởng nhóm: <b>{e(d["leader"])}</b><br>{e(", ".join(d["members"]))}</small></td><td>{stt}</td></tr>')
+    return f"""<section><h2>5 bộ phận của Phòng Truyền thông &amp; Tuyển sinh</h2>
+<p class="mut">Các bộ phận dùng CHUNG cho mọi khách hàng. Thêm khách mới chỉ cần thêm hồ sơ ở mục Khách hàng, không phải tạo lại bộ phận.
+Mỗi bộ phận là một nhóm (Team) của Star: vào mục <b>Team</b> trên Star, mở nhóm "{e(DEPT_PREFIX)}…" và giao việc, nhớ ghi tên khách hàng trong việc.</p>
+<table><tr><th>Bộ phận</th><th>Việc</th><th>Trợ lý</th><th>Trạng thái</th></tr>{"".join(rows)}</table>
+<form method="post" action="departments/setup" style="margin-top:12px"><button>Tạo các bộ phận còn thiếu</button>
+<small class="mut"> Bấm lại nhiều lần cũng không tạo nhóm trùng.</small></form></section>
+<section><h2>Quy trình</h2><ol>
+<li><b>Thứ Hai</b> - Kế hoạch &amp; Thương hiệu: kế hoạch tuần cho từng khách (việc định kỳ tự làm bản nháp), trưởng phòng chốt.</li>
+<li><b>Sản xuất nội dung</b>: mỗi bài là một yêu cầu trong Phòng Marketing, chọn khách hàng, đi qua Tiếp nhận → Ý tưởng → Viết bài → Ảnh/Video. Trưởng phòng bấm <b>Đăng thật</b>.</li>
+<li><b>Quảng cáo &amp; Số liệu</b>: tạo quảng cáo dạng nháp tạm dừng trên tài khoản của đúng khách; chủ bấm <b>Duyệt</b> mới chạy.</li>
+<li><b>Tư vấn trực tuyến</b>: bot trả lời 24/7 theo tài liệu từng khách; câu khó người trả lời trong 15 phút giờ hành chính; khách tiềm năng tự vào sổ của khách (30 phút/lần).</li>
+<li><b>Chăm sóc &amp; Chốt hồ sơ</b>: mỗi sáng có danh sách gọi; gọi lần đầu trong 24 giờ; cập nhật trạng thái ở mục Khách tiềm năng.</li>
+<li><b>Thứ Sáu</b> - báo cáo tuần theo từng khách (việc định kỳ), quyết định bài / quảng cáo tuần sau.</li></ol></section>"""
+
+
 # ---------------------------------------------------------------- công cụ cho cộng sự
 
 def _ok(d):
@@ -548,6 +652,16 @@ def register(ctx):
     ctx.register_http("leads.csv", h_csv, methods=("GET",))
     ctx.register_http("stats", h_stats, methods=("GET",))
 
+    async def h_dept_setup(request, c=None):
+        import asyncio
+        st = await asyncio.to_thread(setup_departments, ctx)
+        bad = [k for k, v in st.items() if not v.get("ok")]
+        return _redirect("../?tab=dept&msg=", "Có bộ phận chưa tạo được, xem cột Trạng thái." if bad else "Đã có đủ 5 bộ phận.")
+
+    ctx.register_http("departments/setup", h_dept_setup, methods=("POST",))
+    if (_dir(ctx) / "setup-departments.request").exists():
+        threading.Thread(target=_dept_request_watch, args=(ctx,), daemon=True).start()
+
 
 async def _form(request) -> dict:
     try:
@@ -600,7 +714,8 @@ td select{width:auto;padding:4px 6px}
 
 
 def _shell(title: str, body: str, tab: str) -> str:
-    tabs = [("clients", "Khách hàng", "./"), ("leads", "Khách tiềm năng", "./?tab=leads"), ("report", "Báo cáo", "./?tab=report")]
+    tabs = [("clients", "Khách hàng", "./"), ("leads", "Khách tiềm năng", "./?tab=leads"), ("report", "Báo cáo", "./?tab=report"),
+            ("dept", "Bộ phận & quy trình", "./?tab=dept")]
     nav = "".join(f'<a class="{"on" if k == tab else ""}" href="{u}">{n}</a>' for k, n, u in tabs)
     return (f'<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>{html.escape(title)} · Star OS</title><style>{_CSS}</style></head><body><main><h1>Khách hàng</h1>'
@@ -616,6 +731,8 @@ def _page(ctx, request):
     m = f'<p class="msg">{html.escape(msg)}</p>' if msg else ""
     if tab == "leads":
         return HTMLResponse(_shell("Khách tiềm năng", m + _leads_html(ctx, q), "leads"))
+    if tab == "dept":
+        return HTMLResponse(_shell("Bộ phận", m + _dept_html(ctx), "dept"))
     if tab == "report":
         return HTMLResponse(_shell("Báo cáo", m + _report_html(ctx), "report"))
     if q.get("id") or q.get("new"):
