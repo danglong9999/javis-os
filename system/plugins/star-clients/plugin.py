@@ -118,6 +118,16 @@ def channel_labels() -> dict:
     for a in items or []:
         if isinstance(a, dict) and a.get("id"):
             out[str(a["id"])] = {"label": str(a.get("label") or a.get("name") or a["id"]), "channel": str(a.get("channel") or "")}
+    # Zalo cá nhân và các kênh khác nằm trong hộp thư (customer_conversations.sqlite3): lấy tên hiển thị.
+    try:
+        import sqlite3
+        con = sqlite3.connect("file:/data/state/customer_conversations.sqlite3?mode=ro", uri=True, timeout=3)
+        for ch, ext, name in con.execute("select channel, external_account_id, display_name from channel_accounts"):
+            if ext and str(ext) not in out:
+                out[str(ext)] = {"label": str(name or ext), "channel": str(ch or "")}
+        con.close()
+    except Exception:  # noqa: BLE001
+        pass
     return out
 
 
@@ -481,7 +491,7 @@ Mỗi bộ phận là một nhóm (Team) của Star: vào mục <b>Team</b> trê
 <small class="mut"> Bấm lại nhiều lần cũng không tạo nhóm trùng.</small></form></section>
 <section><h2>Quy trình</h2><ol>
 <li><b>Thứ Hai</b> - Kế hoạch &amp; Thương hiệu: kế hoạch tuần cho từng khách (việc định kỳ tự làm bản nháp), trưởng phòng chốt.</li>
-<li><b>Sản xuất nội dung</b>: mỗi bài là một yêu cầu trong Phòng Marketing, chọn khách hàng, đi qua Tiếp nhận → Ý tưởng → Viết bài → Ảnh/Video. Trưởng phòng bấm <b>Đăng thật</b>.</li>
+<li><b>Sản xuất nội dung</b>: mỗi bài là một yêu cầu trong Phòng Truyền thông & Tuyển sinh, chọn khách hàng, đi qua Tiếp nhận → Ý tưởng → Viết bài → Ảnh/Video. Trưởng phòng bấm <b>Đăng thật</b>.</li>
 <li><b>Quảng cáo &amp; Số liệu</b>: tạo quảng cáo dạng nháp tạm dừng trên tài khoản của đúng khách; chủ bấm <b>Duyệt</b> mới chạy.</li>
 <li><b>Tư vấn trực tuyến</b>: bot trả lời 24/7 theo tài liệu từng khách; câu khó người trả lời trong 15 phút giờ hành chính; khách tiềm năng tự vào sổ của khách (30 phút/lần).</li>
 <li><b>Chăm sóc &amp; Chốt hồ sơ</b>: mỗi sáng có danh sách gọi; gọi lần đầu trong 24 giờ; cập nhật trạng thái ở mục Khách tiềm năng.</li>
@@ -719,7 +729,7 @@ def _shell(title: str, body: str, tab: str) -> str:
     nav = "".join(f'<a class="{"on" if k == tab else ""}" href="{u}">{n}</a>' for k, n, u in tabs)
     return (f'<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>{html.escape(title)} · Star OS</title><style>{_CSS}</style></head><body><main><h1>Khách hàng</h1>'
-            f'<p class="lead">Một đội cộng sự làm cho nhiều khách. Mỗi khách một hồ sơ: Phòng Marketing, bot trực tin nhắn và việc định kỳ đọc hồ sơ này để làm đúng khách.</p>'
+            f'<p class="lead">Một đội cộng sự làm cho nhiều khách. Mỗi khách một hồ sơ: Phòng Truyền thông & Tuyển sinh, bot trực tin nhắn và việc định kỳ đọc hồ sơ này để làm đúng khách.</p>'
             f'<nav>{nav}</nav>{body}</main></body></html>')
 
 
@@ -867,6 +877,6 @@ def _report_html(ctx) -> str:
                     f'<td>{"<span class=warn>" + str(s["stale_24h"]) + "</span>" if s["stale_24h"] else "0"}</td>'
                     f'<td><small>{src or "-"}</small></td><td><small>{bys or "-"}</small></td></tr>')
     return (f'<section><h2>Tổng hợp theo khách hàng</h2><p class="mut">Tháng này tính từ ngày 1 (giờ Việt Nam). "Quá 24 giờ" = khách mới chưa ai liên hệ sau 24 giờ. '
-            f'Chi phí quảng cáo xem ở Phòng Marketing / trang Quảng cáo.</p>'
+            f'Chi phí quảng cáo xem ở Phòng Truyền thông & Tuyển sinh / trang Quảng cáo.</p>'
             f'<table><tr><th>Khách hàng</th><th>7 ngày</th><th>Tháng này / chỉ tiêu</th><th>Hồ sơ, chốt / chỉ tiêu</th><th>Quá 24 giờ</th><th>Nguồn (tháng)</th><th>Theo trạng thái (tất cả)</th></tr>'
             f'{"".join(rows) or "<tr><td colspan=7 class=mut>Chưa có khách hàng.</td></tr>"}</table></section>')

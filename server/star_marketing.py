@@ -1,4 +1,4 @@
-"""Star OS - Phòng Marketing (bản fork danglong9999/javis-os).
+"""Star OS - Phòng Truyền thông & Tuyển sinh, trước là Phòng Marketing (bản fork danglong9999/javis-os).
 
 Module riêng (không có ở repo gốc), main.py chỉ thêm hai dòng để việc đồng bộ bản gốc ít xung đột.
 
@@ -323,3 +323,123 @@ async def mk_edit(rid: str, request: Request):
         req["updated"] = int(time.time())
         _save(items)
     return {"ok": True, "request": req}
+
+
+# ---------------------------------------------------------------- Phòng Truyền thông & Tuyển sinh: tab mới (2026-12-12)
+_IDEAS = _DIR / "ideas.json"
+_IDEA_KINDS = {"y_tuong", "ke_hoach", "thuong_hieu"}
+_IDEA_STATUS = {"running", "done", "error"}
+_MAX_IDEAS = 400
+
+
+def _ideas_load() -> list:
+    try:
+        return json.loads(_IDEAS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+
+
+def _ideas_save(items: list) -> None:
+    _DIR.mkdir(parents=True, exist_ok=True)
+    tmp = _IDEAS.with_suffix(".tmp")
+    tmp.write_text(json.dumps(items[-_MAX_IDEAS:], ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, _IDEAS)
+
+
+@router.get("/star/marketing/ideas")
+async def mk_ideas():
+    with _LOCK:
+        items = [x for x in _ideas_load() if not x.get("archived")]
+    items.sort(key=lambda x: x.get("created") or 0, reverse=True)
+    return {"ok": True, "ideas": items}
+
+
+@router.post("/star/marketing/ideas")
+async def mk_idea_create(request: Request):
+    b = await _body(request)
+    text = _clip(b.get("text"), 6000)
+    if not text:
+        return _err("Chưa nhập ý tưởng")
+    kind = str(b.get("kind") or "y_tuong")
+    now = int(time.time())
+    it = {"id": "id_" + secrets.token_hex(5), "kind": kind if kind in _IDEA_KINDS else "y_tuong", "client": _clip(b.get("client"), 40),
+          "text": text, "status": "running", "task_id": "", "result": "", "error": "", "created": now, "updated": now}
+    with _LOCK:
+        items = _ideas_load()
+        items.append(it)
+        _ideas_save(items)
+    return {"ok": True, "idea": it}
+
+
+@router.post("/star/marketing/ideas/{iid}")
+async def mk_idea_update(iid: str, request: Request):
+    b = await _body(request)
+    with _LOCK:
+        items = _ideas_load()
+        it = next((x for x in items if x.get("id") == iid), None)
+        if not it:
+            return _err("Không tìm thấy ý tưởng", 404)
+        if b.get("status") in _IDEA_STATUS:
+            it["status"] = b["status"]
+        for k, n in (("task_id", 80), ("result", _MAX_TEXT), ("error", 1000)):
+            if k in b:
+                it[k] = _clip(b.get(k), n)
+        if "archived" in b:
+            it["archived"] = bool(b.get("archived"))
+        it["updated"] = int(time.time())
+        _ideas_save(items)
+    return {"ok": True, "idea": it}
+
+
+def _read_json(p: str, default):
+    try:
+        return json.loads(Path(p).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+@router.get("/star/marketing/inbox-accounts")
+async def mk_inbox_accounts():
+    """Fanpage / Zalo có thể xem tin trong tab Tư vấn trực tuyến: key = mã tài khoản kênh của Hộp thư
+    (<kênh>:<mã>), nhãn, bot đang trực, khách hàng sở hữu (plugin star-clients)."""
+    import sqlite3
+    labels = {}
+    d = _read_json("/data/state/channel_accounts.json", {})
+    for a in (d.get("accounts") if isinstance(d, dict) else d) or []:
+        if isinstance(a, dict) and a.get("id"):
+            labels[str(a["id"])] = (str(a.get("channel") or ""), str(a.get("label") or a["id"]))
+    bots = _read_json("/data/state/chatbots.json", {})
+    bots = bots if isinstance(bots, list) else (bots.get("bots") if isinstance(bots, dict) else []) or []
+    bot_of = {}
+    for bt in bots if isinstance(bots, list) else []:
+        if isinstance(bt, dict) and bt.get("enabled"):
+            for a in bt.get("accounts") or []:
+                bot_of.setdefault(str(a), str(bt.get("id") or ""))
+    out = {}
+    for raw, (ch, lab) in labels.items():
+        if ch in ("messenger", "zalo_personal", "zalo", "instagram", "telegram"):
+            out[f"{ch}:{raw}"] = {"key": f"{ch}:{raw}", "raw": raw, "channel": ch, "label": lab, "bot_id": bot_of.get(raw, "")}
+    try:
+        con = sqlite3.connect("file:/data/state/customer_conversations.sqlite3?mode=ro", uri=True, timeout=3)
+        for key, ch, ext, name, bot in con.execute("select id, channel, external_account_id, display_name, bot_id from channel_accounts"):
+            o = out.setdefault(key, {"key": key, "raw": ext, "channel": ch, "label": name or ext, "bot_id": ""})
+            o["bot_id"] = o["bot_id"] or (bot or "") or bot_of.get(str(ext), "")
+            if ch != "messenger" and name:
+                o["label"] = name
+        con.close()
+    except Exception:  # noqa: BLE001 - chưa có hộp thư thì chỉ còn danh sách từ channel_accounts.json
+        pass
+    clients = _read_json("/data/state/star-clients/clients.json", [])
+    owner = {}
+    for c in clients:
+        if c.get("active", True):
+            for a in c.get("accounts") or []:
+                owner[str(a)] = (c.get("id"), c.get("name"))
+    items = []
+    for o in out.values():
+        cid, cname = owner.get(o["raw"], ("", ""))
+        o["client"], o["client_name"] = cid or "", cname or ""
+        items.append(o)
+    order = {"messenger": 0, "instagram": 1, "zalo_personal": 2, "zalo": 3}
+    items.sort(key=lambda x: (order.get(x["channel"], 9), x["client_name"] or "~", x["label"]))
+    return {"ok": True, "accounts": items}
