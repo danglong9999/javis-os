@@ -1,0 +1,17 @@
+name: Khách hàng (đa khách)
+name_en: "Clients (multi-client)"
+slug: star-clients
+version: 1.0.0
+description: Star OS - hồ sơ từng khách hàng (thương hiệu, giọng văn, sản phẩm, điều cấm, Fanpage / Zalo, tài khoản quảng cáo, nơi nhận khách tiềm năng, chỉ tiêu) để một đội cộng sự làm cho nhiều khách; sổ khách tiềm năng chung, tách theo khách, có trạng thái chăm sóc và xuất CSV.
+description_en: "Star OS - per-client profiles (brand, voice, offer, forbidden claims, Pages / Zalo, ad account, lead destination, targets) so one agent team serves many clients; a shared lead book split by client with follow-up status and CSV export."
+author: Star OS
+enabled: true
+min_mode: safe
+page: ""
+tools:
+  - star_client_list
+  - star_client_get
+  - star_lead_add
+  - star_lead_list
+  - star_lead_update
+hooks: []

@@ -229,6 +229,7 @@ async def mk_create(request: Request):
     now = int(time.time())
     req = {
         "flow": flow,
+        "client": _clip(b.get("client"), 40),
         "channels": chans,
         "period": _clip(b.get("period"), 80),
         "schedule": _clean_schedule(b.get("schedule")) if flow in _POST_KEY else None,
@@ -311,6 +312,8 @@ async def mk_edit(rid: str, request: Request):
                 req[k] = _clip(b.get(k), n)
         if "auto" in b:
             req["auto"] = bool(b.get("auto"))
+        if "client" in b:
+            req["client"] = _clip(b.get("client"), 40)
         if "schedule" in b and (req.get("flow") or "noi_dung") in _POST_KEY:
             req["schedule"] = _clean_schedule(b.get("schedule"))
         if "ads" in b and req.get("flow") == "quang_cao":
