@@ -366,15 +366,15 @@
           }
         }
       });
-      if (blocked) return saveStage(r, key, { status: "needs_you", expect: "running", note: blocked }).then(draw);
+      if (blocked) return saveStage(r, key, { status: "needs_you", expect: "running", note: blocked }).then(bgDraw);
       if (!done) return;
       var text = parts.length > 1 ? parts.map(function (p) { return "### " + agentName(p.slug) + "\n\n" + p.text; }).join("\n\n") : (parts[0] || {}).text || "";
       if (kind === "render") text = String(st.result || "") + "\n\n---\n### Video đã ghép (mp4)\n\n" + text;
       var cur = state.requests.find(function (x) { return x.id === r.id; }) || r;
       var auto = cur.auto && AUTO_KEYS.indexOf(key) >= 0 && kind === "run";
       return saveStage(cur, key, { status: auto ? "done" : (kind === "publish" ? "done" : "review"), expect: "running", result: text }).then(function (d) {
-        if (!d || !d.ok) { draw(); return; }
-        draw();
+        if (!d || !d.ok) { bgDraw(); return; }
+        bgDraw();
         if (auto && d && d.ok) {
           var ss = stagesOf(d.request), i = ss.findIndex(function (s) { return s.key === key; });
           var nx = ss[i + 1];
@@ -386,6 +386,7 @@
   }
 
   /* ---------- Vẽ ---------- */
+  function bgDraw() { if (tabFlow()) draw(); }
   function draw() {
     var el = state.root; if (!el || !document.body.contains(el)) return;
     var keepScroll = (el.querySelector(".mkt-main") || {}).scrollTop || 0;
@@ -1306,7 +1307,7 @@
       state.ib.items = (d && d.items) || [];
       state.ib.unread = 0; state.ib.items.forEach(function (c) { state.ib.unread += c.unread_count ? 1 : 0; });
       if (state.ib.conv && !state.ib.items.some(function (c) { return c.id === state.ib.conv; })) { state.ib.conv = null; state.ib.msgs = []; }
-      if (state.tab === "tuvan") { ibKeepDraft(); draw(); }
+      if (state.tab === "tuvan") ibPatch();
       return state.ib.conv ? ibMsgs() : null;
     }).finally(ibTick);
   }
@@ -1319,8 +1320,30 @@
     return api("/conversations/" + id + "/messages?limit=60" + (first ? "&read=1" : "")).then(function (d) {
       if (state.ib.conv !== id) return;
       state.ib.msgs = (d && d.messages) || []; state.ib.cur = (d && d.conversation) || null;
-      if (state.tab === "tuvan") { ibKeepDraft(); draw(); var th = state.root.querySelector(".ib-thread"); if (th) th.scrollTop = th.scrollHeight; }
+      if (state.tab === "tuvan") ibPatch(!!first);
     });
+  }
+  function ibPatch(toBottom) {
+    var root = state.root, box = root && root.querySelector(".ib");
+    if (!box) { ibKeepDraft(); draw(); return; }
+    var l = box.querySelector(".ib-list"), h = ibListHtml();
+    if (l && l.getAttribute("data-h") !== h) { var st = l.scrollTop; l.innerHTML = h; l.setAttribute("data-h", h); l.scrollTop = st; ibBindList(box); }
+    var r = box.querySelector(".ib-r");
+    var want = !!(state.ib.conv && state.ib.cur), has = !!(r && r.querySelector(".ib-thread"));
+    var same = has && r.getAttribute("data-conv") === String(state.ib.conv);
+    if (!same || want !== has) {
+      ibKeepDraft(); r.innerHTML = ibRightHtml(); r.setAttribute("data-conv", String(state.ib.conv || ""));
+      ibBindRight(box); var th0 = r.querySelector(".ib-thread"); if (th0) th0.scrollTop = th0.scrollHeight; return;
+    }
+    if (!want) return;
+    var top = r.querySelector(".ib-top"), th = ibTopHtml();
+    if (top && top.getAttribute("data-h") !== th) { top.innerHTML = th; top.setAttribute("data-h", th); ibBindRight(box); }
+    var t = r.querySelector(".ib-thread"), mh = ibThreadHtml();
+    if (t && t.getAttribute("data-h") !== mh) {
+      var atEnd = t.scrollHeight - t.scrollTop - t.clientHeight < 60, prev = t.scrollTop;
+      t.innerHTML = mh; t.setAttribute("data-h", mh);
+      t.scrollTop = (toBottom || atEnd) ? t.scrollHeight : prev;
+    } else if (toBottom && t) t.scrollTop = t.scrollHeight;
   }
   function ibKeepDraft() { var t = state.root && state.root.querySelector("#ibText"); if (t) state.ib.draft = t.value; }
   var WHO = { customer: "Khách", ai: "AI", bot: "AI", human: "Bạn", owner: "Bạn", system: "Hệ thống" };
@@ -1331,38 +1354,59 @@
       return '<option value="' + esc(a.key) + '"' + (a.key === state.ib.acc ? " selected" : "") + ">" + esc((a.channel === "messenger" ? "Fanpage · " : a.channel === "zalo_personal" ? "Zalo · " : a.channel + " · ") + a.label) + (a.client_name && !state.clientFilter ? " (" + a.client_name + ")" : "") + "</option>";
     }).join("") + "</select>";
     var only = '<select id="ibOnly"><option value="">Mọi hội thoại</option><option value="unread"' + (state.ib.only === "unread" ? " selected" : "") + '>Chưa đọc</option><option value="need_reply"' + (state.ib.only === "need_reply" ? " selected" : "") + ">Chưa trả lời</option></select>";
-    var list = state.ib.items.map(function (c) {
+    return '<div class="ib"><aside class="ib-l"><div class="ib-f">' + sel + only + "</div>" + '<div class="ib-list">' + ibListHtml() + "</div></aside><section class=\"ib-r\">" + ibRightHtml() + "</section></div>";
+  }
+  function ibListHtml() {
+    return state.ib.items.map(function (c) {
       var mode = c.mode === "human" ? '<i class="ib-m m-h">Bạn</i>' : c.mode === "ai" ? '<i class="ib-m m-a">AI</i>' : "";
       return '<button class="ib-c' + (c.id === state.ib.conv ? " on" : "") + (c.unread_count ? " unread" : "") + '" data-conv="' + c.id + '"><b>' + esc(c.customer_name || c.title || "Khách") + "</b>" + mode +
         "<small>" + esc(String(c.last_message || "").slice(0, 70)) + "</small><small>" + esc(fmtTs(c.last_message_at)) + (c.unread_count ? ' · <span class="need">' + c.unread_count + " mới</span>" : "") + "</small></button>";
     }).join("") || '<div class="mkt-empty-list">Chưa có tin nhắn nào ở kênh này.</div>';
+  }
+  function ibThreadHtml() {
+    return state.ib.msgs.map(function (m) {
+      var who = m.sender_type || "customer", mine = who !== "customer";
+      var txt = m.text || (m.message_type && m.message_type !== "text" ? "[" + m.message_type + "]" : "");
+      return '<div class="ib-msg ' + (mine ? "me" : "them") + " w-" + esc(who) + '"><div class="ib-b">' + esc(txt).replace(/\n/g, "<br>") + '</div><small>' + esc(WHO[who] || m.sender_name || who) + " · " + esc(fmtTs(m.created_at)) + "</small></div>";
+    }).join("") || '<div class="ib-empty">Chưa có tin.</div>';
+  }
+  function ibTopHtml() {
+    var c = state.ib.cur, acc = ibAccounts();
+    var a = acc.find(function (x) { return x.key === state.ib.acc; }) || {};
+    var hasBot = !!(c.bot_id || a.bot_id);
+    var isAi = c.mode === "ai";
+    var toggle = '<div class="ib-mode"><span>Ai trả lời cuộc này:</span><button class="mkt-btn' + (isAi ? " pri" : "") + '" data-ib-mode="ai"' + (hasBot ? "" : " disabled title=\"Kênh này chưa có bot trực\"") + ">" + ic("sparkles") + " AI trả lời</button>" +
+      '<button class="mkt-btn' + (!isAi ? " pri" : "") + '" data-ib-mode="human">' + ic("message-circle") + " Tôi trả lời</button></div>";
+    var note = !hasBot ? '<div class="mkt-hint">Kênh này chưa có bot trực nên chỉ bạn trả lời được. Bật bot ở mục Bot.</div>'
+      : isAi ? '<div class="mkt-hint">AI (' + esc(c.bot_name || "bot") + ") đang trả lời cuộc này theo hồ sơ và tài liệu của khách hàng. Bạn gửi tin thì AI tự nhường cho bạn.</div>"
+      : '<div class="mkt-hint">Bạn đang trả lời cuộc này, AI im lặng. Bấm "AI trả lời" để giao lại cho AI.</div>';
+    return '<div class="ib-head"><div><b>' + esc(c.customer_name || c.title || "Khách") + "</b>" + (c.customer_phone ? " · " + esc(c.customer_phone) : "") + "<br><small>" + esc(a.label || "") + (a.client_name ? " · " + esc(a.client_name) : "") + "</small></div>" + toggle + "</div>" + note;
+  }
+  function ibRightHtml() {
     var right = '<div class="ib-empty">Chọn một hội thoại bên trái để xem tin nhắn.</div>';
-    var c = state.ib.cur;
-    if (state.ib.conv && c) {
-      var a = acc.find(function (x) { return x.key === state.ib.acc; }) || {};
-      var hasBot = !!(c.bot_id || a.bot_id);
-      var isAi = c.mode === "ai";
-      var toggle = '<div class="ib-mode"><span>Ai trả lời cuộc này:</span><button class="mkt-btn' + (isAi ? " pri" : "") + '" data-ib-mode="ai"' + (hasBot ? "" : " disabled title=\"Kênh này chưa có bot trực\"") + ">" + ic("sparkles") + " AI trả lời</button>" +
-        '<button class="mkt-btn' + (!isAi ? " pri" : "") + '" data-ib-mode="human">' + ic("message-circle") + " Tôi trả lời</button></div>";
-      var note = !hasBot ? '<div class="mkt-hint">Kênh này chưa có bot trực nên chỉ bạn trả lời được. Bật bot ở mục Bot.</div>'
-        : isAi ? '<div class="mkt-hint">AI (' + esc(c.bot_name || "bot") + ") đang trả lời cuộc này theo hồ sơ và tài liệu của khách hàng. Bạn gửi tin thì AI tự nhường cho bạn.</div>"
-        : '<div class="mkt-hint">Bạn đang trả lời cuộc này, AI im lặng. Bấm "AI trả lời" để giao lại cho AI.</div>';
-      var thread = state.ib.msgs.map(function (m) {
-        var who = m.sender_type || "customer", mine = who !== "customer";
-        var txt = m.text || (m.message_type && m.message_type !== "text" ? "[" + m.message_type + "]" : "");
-        return '<div class="ib-msg ' + (mine ? "me" : "them") + " w-" + esc(who) + '"><div class="ib-b">' + esc(txt).replace(/\n/g, "<br>") + '</div><small>' + esc(WHO[who] || m.sender_name || who) + " · " + esc(fmtTs(m.created_at)) + "</small></div>";
-      }).join("");
-      right = '<div class="ib-head"><div><b>' + esc(c.customer_name || c.title || "Khách") + "</b>" + (c.customer_phone ? " · " + esc(c.customer_phone) : "") + "<br><small>" + esc(a.label || "") + (a.client_name ? " · " + esc(a.client_name) : "") + "</small></div>" + toggle + "</div>" + note +
-        '<div class="ib-thread">' + (thread || '<div class="ib-empty">Chưa có tin.</div>') + "</div>" +
+    if (state.ib.conv && state.ib.cur) {
+      right = '<div class="ib-top">' + ibTopHtml() + '</div><div class="ib-thread">' + ibThreadHtml() + "</div>" +
         '<div class="ib-send"><textarea id="ibText" rows="2" placeholder="Nhập tin trả lời khách...">' + esc(state.ib.draft || "") + '</textarea><button class="mkt-btn pri" data-act="ib-send">' + ic("send") + " Gửi</button></div>";
     }
-    return '<div class="ib"><aside class="ib-l"><div class="ib-f">' + sel + only + "</div>" + '<div class="ib-list">' + list + "</div></aside><section class=\"ib-r\">" + right + "</section></div>";
+    return right;
   }
   function fmtTs(v) { if (!v) return ""; var n = +v; if (!isNaN(n)) return fmt(n > 1e12 ? n / 1000 : n); try { return new Date(v).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }); } catch (e) { return ""; } }
   function ibBind(el) {
     var s = el.querySelector("#ibAcc"); if (s) s.onchange = function () { state.ib.acc = s.value; state.ib.conv = null; state.ib.cur = null; state.ib.msgs = []; try { localStorage.setItem("mktIbAcc", s.value); } catch (e) {} ibList(); };
     var o = el.querySelector("#ibOnly"); if (o) o.onchange = function () { state.ib.only = o.value; ibList(); };
-    el.querySelectorAll("[data-conv]").forEach(function (b) { b.onclick = function () { state.ib.conv = +b.getAttribute("data-conv"); state.ib.draft = ""; state.ib.cur = null; state.ib.msgs = []; draw(); ibMsgs(true); }; });
+    ibBindList(el); ibBindRight(el);
+    var th = el.querySelector(".ib-thread"); if (th) th.scrollTop = th.scrollHeight;
+  }
+  function ibBindList(el) {
+    el.querySelectorAll("[data-conv]").forEach(function (b) { b.onclick = function () {
+      var id = +b.getAttribute("data-conv"); if (id === state.ib.conv) return;
+      state.ib.conv = id; state.ib.draft = ""; state.ib.cur = null; state.ib.msgs = [];
+      el.querySelectorAll(".ib-c.on").forEach(function (x) { x.classList.remove("on"); }); b.classList.add("on");
+      var r = el.querySelector(".ib-r"); if (r) { r.innerHTML = '<div class="ib-empty">Đang mở hội thoại…</div>'; r.removeAttribute("data-conv"); }
+      ibMsgs(true);
+    }; });
+  }
+  function ibBindRight(el) {
     el.querySelectorAll("[data-ib-mode]").forEach(function (b) { b.onclick = function () {
       var m = b.getAttribute("data-ib-mode"), id = state.ib.conv; b.disabled = true;
       var pre = m === "ai" && state.ib.cur && state.ib.cur.ai_allowed === false ? api("/conversations/" + id + "/ai", { form: { on: "1" } }) : Promise.resolve({ ok: true });
@@ -1373,10 +1417,11 @@
         if (!d || !d.ok) throw new Error((d && d.error) || "Không đổi được");
         toast(m === "ai" ? "AI sẽ trả lời cuộc này." : "Bạn đang trả lời cuộc này, AI im lặng.");
         return ibMsgs();
-      }).catch(function (e) { toast(String(e.message || e), true); draw(); });
+      }).catch(function (e) { toast(String(e.message || e), true); b.disabled = false; });
     }; });
     var t = el.querySelector("#ibText");
     if (t) t.onkeydown = function (e) { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); var b = el.querySelector("[data-act=ib-send]"); if (b) b.click(); } };
+    var sb = el.querySelector("[data-act=ib-send]"); if (sb) sb.onclick = function (e) { e.preventDefault(); e.stopPropagation(); ibSend(sb); };
   }
   function ibSend(btn) {
     var t = document.getElementById("ibText"), text = (t.value || "").trim(), id = state.ib.conv;
@@ -1384,10 +1429,10 @@
     btn.disabled = true;
     api("/conversations/" + id + "/reply", { form: { text: text } }).then(function (d) {
       if (!d || d.ok === false) { toast((d && (d.error || d.detail)) || "Không gửi được tin", true); btn.disabled = false; return; }
-      state.ib.draft = ""; t.value = "";
+      state.ib.draft = ""; t.value = ""; btn.disabled = false;
       if (d.tiep_quan) toast("Đã gửi. Bạn tiếp quản cuộc này, AI im lặng.");
-      ibMsgs();
-    });
+      ibMsgs(true);
+    }).catch(function (e) { toast(String(e.message || e), true); btn.disabled = false; });
   }
 
   /* ---------- Chăm sóc & Chốt hồ sơ ---------- */
@@ -1554,7 +1599,7 @@
     ".ib-list{display:flex;flex-direction:column;gap:6px;overflow:auto;max-height:calc(100vh - 320px)}.ib-c{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:9px 11px;border-radius:11px;border:1px solid var(--border,#e2e5ea);background:var(--surface,var(--bg));color:var(--text);font:inherit;cursor:pointer;position:relative}.ib-c.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}.ib-c.unread b{color:var(--accent)}.ib-c small{color:var(--text2);font-size:12px}",
     ".ib-m{position:absolute;right:9px;top:9px;font-style:normal;font-size:10.5px;padding:1px 7px;border-radius:999px}.m-a{background:var(--accent-wash,#fff1e6);color:var(--accent-ink,var(--accent))}.m-h{background:var(--surface-2,#eef0f3);color:var(--text)}",
     ".ib-r{display:flex;flex-direction:column;gap:8px;min-width:0;border:1px solid var(--border,#e2e5ea);border-radius:14px;padding:12px;background:var(--surface,var(--bg))}.ib-empty{color:var(--text2);padding:30px;text-align:center}.ib-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}.ib-head small{color:var(--text2)}.ib-mode{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--text2)}",
-    ".ib-thread{flex:1;overflow:auto;max-height:calc(100vh - 420px);min-height:220px;display:flex;flex-direction:column;gap:8px;padding:6px}.ib-msg{display:flex;flex-direction:column;max-width:75%}.ib-msg.them{align-self:flex-start}.ib-msg.me{align-self:flex-end;align-items:flex-end}.ib-b{padding:8px 12px;border-radius:14px;background:var(--surface-2,#eef0f3);white-space:normal;word-break:break-word}.ib-msg.w-human .ib-b,.ib-msg.w-owner .ib-b{background:var(--accent);color:#fff}.ib-msg.w-ai .ib-b,.ib-msg.w-bot .ib-b{background:var(--accent-wash,#fff1e6)}.ib-msg small{font-size:11px;color:var(--text2);margin-top:2px}",
+    ".ib-top{display:flex;flex-direction:column;gap:8px}.ib-thread{flex:1;overflow:auto;overflow-anchor:none;max-height:calc(100vh - 420px);min-height:220px;display:flex;flex-direction:column;gap:8px;padding:6px}.ib-msg{display:flex;flex-direction:column;max-width:75%}.ib-msg.them{align-self:flex-start}.ib-msg.me{align-self:flex-end;align-items:flex-end}.ib-b{padding:8px 12px;border-radius:14px;background:var(--surface-2,#eef0f3);white-space:normal;word-break:break-word}.ib-msg.w-human .ib-b,.ib-msg.w-owner .ib-b{background:var(--accent);color:#fff}.ib-msg.w-ai .ib-b,.ib-msg.w-bot .ib-b{background:var(--accent-wash,#fff1e6)}.ib-msg small{font-size:11px;color:var(--text2);margin-top:2px}",
     ".ib-send{display:flex;gap:8px;align-items:flex-end}.ib-send textarea{flex:1;padding:9px 11px;border-radius:11px;border:1px solid var(--border,#ddd);background:var(--surface,var(--bg));color:var(--text);font:inherit;resize:vertical}",
     ".cs-ks{display:flex;gap:10px;flex-wrap:wrap}.cs-k{display:flex;flex-direction:column;gap:2px;padding:10px 14px;border-radius:12px;border:1px solid var(--border,#e2e5ea);min-width:200px;font-size:13px;color:var(--text2)}.cs-k>b{color:var(--text);font-size:14px}.cs-k span b{color:var(--text)}.cs-k .need b{color:var(--warn-ink,#c77700)}",
     ".cs-t select,#csSt{width:auto!important;max-width:220px}.cs-t{overflow:auto}.cs-t table{width:100%;border-collapse:collapse;font-size:13px}.cs-t th{text-align:left;color:var(--text2);font-weight:600;padding:6px}.cs-t td{border-top:1px solid var(--border,#e2e5ea);padding:8px 6px;vertical-align:top}.cs-t small{color:var(--text2)}",
