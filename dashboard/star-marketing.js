@@ -1360,14 +1360,50 @@
     return state.ib.items.map(function (c) {
       var mode = c.mode === "human" ? '<i class="ib-m m-h">Bạn</i>' : c.mode === "ai" ? '<i class="ib-m m-a">AI</i>' : "";
       return '<button class="ib-c' + (c.id === state.ib.conv ? " on" : "") + (c.unread_count ? " unread" : "") + '" data-conv="' + c.id + '"><b>' + esc(c.customer_name || c.title || "Khách") + "</b>" + mode +
-        "<small>" + esc(String(c.last_message || "").slice(0, 70)) + "</small><small>" + esc(fmtTs(c.last_message_at)) + (c.unread_count ? ' · <span class="need">' + c.unread_count + " mới</span>" : "") + "</small></button>";
+        "<small>" + esc(ibPreview(c).slice(0, 70)) + "</small><small>" + esc(fmtTs(c.last_message_at)) + (c.unread_count ? ' · <span class="need">' + c.unread_count + " mới</span>" : "") + "</small></button>";
     }).join("") || '<div class="mkt-empty-list">Chưa có tin nhắn nào ở kênh này.</div>';
+  }
+  var IB_TW = { "ht.anh_hong": "Ảnh không còn xem được ở đây, bấm để mở link gốc", "ht.tai_ve": "Tải về", "ht.anh": "[Ảnh]" };
+  function ibTw(k) { return IB_TW[k] || k; }
+  var IB_VID = /\.(mp4|webm|mov|m4v)(\?|$)/i, IB_AUD = /\.(mp3|m4a|ogg|opus|wav|aac)(\?|$)/i, IB_IMG = /\.(png|jpe?g|gif|webp|bmp|heic)(\?|$)/i;
+  function ibHttps(u) { return /^https:\/\/\S+$/i.test(String(u || "").trim()); }
+  function ibVideo(src) {
+    return '<div class="ib-vid"><video controls preload="metadata" playsinline src="' + esc(src) + '"></video>' +
+      '<a href="' + esc(src) + '" target="_blank" rel="noopener noreferrer">' + ic("external-link") + " Mở video</a></div>";
+  }
+  function ibAudio(src) { return '<audio class="ib-aud" controls preload="none" src="' + esc(src) + '"></audio>'; }
+  // Một tin -> { html: phần ảnh / video / âm thanh / file, chu: chữ còn lại }. Ảnh và file dùng bộ đọc của Hộp thư
+  // (ht-media.js); video và âm thanh thêm ở đây (Zalo lưu metadata.video_url / audio_url, kênh khác tải về máy).
+  function ibMedia(m) {
+    var meta = m.metadata || {}, kind = String(m.message_type || ""), text = String(m.text || ""), cid = state.ib.conv;
+    var H = window.JavisHtMedia, pt = H ? H.phanTich(m, cid) : null;
+    var chu = pt ? pt.chu : (ibHttps(text.trim()) && (kind === "image" || kind === "video" || IB_IMG.test(text)) ? "" : text);
+    var vurl = ibHttps(meta.video_url) && (kind === "video" || !meta.video_truoc) ? String(meta.video_url).trim() : "";
+    if (!vurl && kind === "video" && ibHttps(text.trim())) vurl = text.trim();
+    if (!vurl && pt && pt.file && (IB_VID.test(pt.file.ten) || IB_VID.test(pt.file.href))) vurl = pt.file.href.replace(/&dl=1$/, "");
+    if (vurl) return { html: ibVideo(vurl), chu: ibHttps(chu.trim()) ? "" : chu };
+    var auds = [].concat(meta.audio_urls || [], meta.audio_url ? [meta.audio_url] : []).filter(ibHttps);
+    if (!auds.length && kind === "audio" && ibHttps(text.trim())) auds = [text.trim()];
+    if (!auds.length && pt && pt.file && (IB_AUD.test(pt.file.ten) || IB_AUD.test(pt.file.href))) auds = [pt.file.href.replace(/&dl=1$/, "")];
+    if (auds.length) return { html: auds.map(ibAudio).join(""), chu: ibHttps(chu.trim()) ? "" : chu };
+    if (pt && (pt.anh || pt.file)) return { html: H.html(pt, esc, ic, ibTw), chu: chu };
+    if (!H && kind === "image" && ibHttps(text.trim())) return { html: '<a class="ht-anh" href="' + esc(text.trim()) + '" target="_blank" rel="noopener noreferrer"><img src="' + esc(text.trim()) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></a>', chu: "" };
+    if (!chu && kind && kind !== "text") chu = "[" + kind + "]";
+    return { html: "", chu: chu };
+  }
+  function ibPreview(c) {
+    var s = String(c.last_message || "");
+    if (/zdn\.vn\/.*\.(mp4|mov)|\.(mp4|webm|mov|m4v)(\?|$)/i.test(s.trim()) && ibHttps(s.trim())) return "[Video]";
+    try { if (window.JavisHtMedia) s = window.JavisHtMedia.tomTat(s, ibTw); } catch (e) {}
+    if (ibHttps(s.trim())) s = "[Link]";
+    return s;
   }
   function ibThreadHtml() {
     return state.ib.msgs.map(function (m) {
       var who = m.sender_type || "customer", mine = who !== "customer";
-      var txt = m.text || (m.message_type && m.message_type !== "text" ? "[" + m.message_type + "]" : "");
-      return '<div class="ib-msg ' + (mine ? "me" : "them") + " w-" + esc(who) + '"><div class="ib-b">' + esc(txt).replace(/\n/g, "<br>") + '</div><small>' + esc(WHO[who] || m.sender_name || who) + " · " + esc(fmtTs(m.created_at)) + "</small></div>";
+      var mm = ibMedia(m), txt = mm.chu;
+      var body = mm.html + (txt ? '<div class="ib-t">' + esc(txt).replace(/\n/g, "<br>") + "</div>" : "");
+      return '<div class="ib-msg ' + (mine ? "me" : "them") + " w-" + esc(who) + (mm.html ? " has-media" : "") + '"><div class="ib-b">' + (body || "&nbsp;") + '</div><small>' + esc(WHO[who] || m.sender_name || who) + " · " + esc(fmtTs(m.created_at)) + "</small></div>";
     }).join("") || '<div class="ib-empty">Chưa có tin.</div>';
   }
   function ibTopHtml() {
@@ -1600,6 +1636,8 @@
     ".ib-m{position:absolute;right:9px;top:9px;font-style:normal;font-size:10.5px;padding:1px 7px;border-radius:999px}.m-a{background:var(--accent-wash,#fff1e6);color:var(--accent-ink,var(--accent))}.m-h{background:var(--surface-2,#eef0f3);color:var(--text)}",
     ".ib-r{display:flex;flex-direction:column;gap:8px;min-width:0;border:1px solid var(--border,#e2e5ea);border-radius:14px;padding:12px;background:var(--surface,var(--bg))}.ib-empty{color:var(--text2);padding:30px;text-align:center}.ib-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}.ib-head small{color:var(--text2)}.ib-mode{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--text2)}",
     ".ib-top{display:flex;flex-direction:column;gap:8px}.ib-thread{flex:1;overflow:auto;overflow-anchor:none;max-height:calc(100vh - 420px);min-height:220px;display:flex;flex-direction:column;gap:8px;padding:6px}.ib-msg{display:flex;flex-direction:column;max-width:75%}.ib-msg.them{align-self:flex-start}.ib-msg.me{align-self:flex-end;align-items:flex-end}.ib-b{padding:8px 12px;border-radius:14px;background:var(--surface-2,#eef0f3);white-space:normal;word-break:break-word}.ib-msg.w-human .ib-b,.ib-msg.w-owner .ib-b{background:var(--accent);color:#fff}.ib-msg.w-ai .ib-b,.ib-msg.w-bot .ib-b{background:var(--accent-wash,#fff1e6)}.ib-msg small{font-size:11px;color:var(--text2);margin-top:2px}",
+    ".ib-list{overflow-x:hidden}.ib-c{min-width:0;width:100%;overflow:hidden}.ib-c small{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ib-c b{max-width:calc(100% - 50px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+    ".ib-msg.has-media .ib-b{padding:6px;background:var(--surface-2,#eef0f3)!important;color:var(--text)!important}.ib-msg.has-media .ib-t{padding:6px 6px 2px}.ib-b .ht-anh{display:block;max-width:min(320px,100%)}.ib-b .ht-anh img{display:block;max-width:100%;max-height:360px;border-radius:10px;object-fit:contain}.ib-vid{display:flex;flex-direction:column;gap:4px;max-width:min(360px,100%)}.ib-vid video{width:100%;max-height:420px;border-radius:10px;background:#000}.ib-vid a{font-size:12px;color:var(--text2);display:inline-flex;gap:4px;align-items:center}.ib-aud{max-width:280px}.ib-b .ht-file{display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:10px;background:var(--surface,#fff);color:var(--text);text-decoration:none}.ib-b .ht-file-info{display:flex;flex-direction:column}.ib-b .ht-file-meta{font-size:11.5px;color:var(--text2)}",
     ".ib-send{display:flex;gap:8px;align-items:flex-end}.ib-send textarea{flex:1;padding:9px 11px;border-radius:11px;border:1px solid var(--border,#ddd);background:var(--surface,var(--bg));color:var(--text);font:inherit;resize:vertical}",
     ".cs-ks{display:flex;gap:10px;flex-wrap:wrap}.cs-k{display:flex;flex-direction:column;gap:2px;padding:10px 14px;border-radius:12px;border:1px solid var(--border,#e2e5ea);min-width:200px;font-size:13px;color:var(--text2)}.cs-k>b{color:var(--text);font-size:14px}.cs-k span b{color:var(--text)}.cs-k .need b{color:var(--warn-ink,#c77700)}",
     ".cs-t select,#csSt{width:auto!important;max-width:220px}.cs-t{overflow:auto}.cs-t table{width:100%;border-collapse:collapse;font-size:13px}.cs-t th{text-align:left;color:var(--text2);font-weight:600;padding:6px}.cs-t td{border-top:1px solid var(--border,#e2e5ea);padding:8px 6px;vertical-align:top}.cs-t small{color:var(--text2)}",
