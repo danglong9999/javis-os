@@ -8,6 +8,24 @@ English entries start at 0.66.0. Every earlier release is described in the Vietn
 
 Format: each release is a `## [x.y.z] - date` block, with changes grouped under `### Added / Fixed / Improved / Security`.
 
+## [0.713.1] - 2026-12-12
+### Fixed
+- **Customer bots keep their role from the first message.** A full-access bot no longer greets a customer as Javis when the customer only sends "Hello" or a sticker.
+- **Messenger Pages no longer go deaf after a Meta error.** The bot keeps trying until it listens, and customer messages sent meanwhile still reach the inbox.
+- **A full Claude session recovers.** "Autocompact is thrashing" no longer reaches customers, and Javis opens a new session from the saved history.
+- **A few smaller fixes.** Zalo and npm connectors clear ETARGET by themselves, the file link warning fires only for files that really are missing and speaks the interface language, and Antigravity knows which turns are the owner's.
+
+## [0.713.0] - 2026-12-12
+### Improved
+- **Assistants only remember lessons backed by evidence.** Each lesson now states three things: the situation, what to do, and what the run just showed that supports it. A guess with no evidence is dropped and never reaches memory.
+- **A lesson that keeps proving true is not stored twice.** The same situation and action count as one lesson, whatever the evidence each time. In an assistant's memory file (workflows, background work), a lesson seen again also moves to the top with its new evidence, so newer ones do not push it out.
+### Security
+- **The admin password and Javis's tokens no longer reach outside tools.** Local MCP servers, Claude Code, Codex, Grok and Antigravity no longer see Javis's secret variables, so they cannot print them by accident while debugging. Third-party MCP servers also get no API key from the server's environment, except the keys you set for that connection.
+
+## [0.712.7] - 2026-12-12
+### Improved
+- Astra 6.3 respects the selected reasoning effort on the OpenAI API. API-equivalent estimates for Astra 6.3 and 6.2 use published prices; ChatGPT models continue to come directly from Codex for the signed-in account.
+
 ## [0.712.6] - 2026-12-10
 ### Fixed
 - **A customer's reaction on a message that names the bot no longer makes the bot reply without asking the judge.** The bot's name inside the reacted message's quote is no longer read as a call; the judge still decides every reaction, as before (#2249).
