@@ -8,6 +8,17 @@ English entries start at 0.66.0. Every earlier release is described in the Vietn
 
 Format: each release is a `## [x.y.z] - date` block, with changes grouped under `### Added / Fixed / Improved / Security`.
 
+## [0.714.0] - 2026-12-13
+### Improved
+- **Checks now look at the numbers too.** The three places that check finished work (the acceptance check of a background job, the verify agent of a workflow step, the verify run of a loop) share one set of six criteria: delivered, as asked, true to the source, consistent, ready to use, finished. A report whose numbers differ from the source data, whose total is not the sum of its parts, or whose percentages are wrong is sent back to be fixed before it reaches you.
+- **Work fails only on a problem the check can show.** The check must quote the wrong figure and the source it contradicts, the sum it recomputed, or the unfinished part; what it cannot check, a difference rounding explains, or a live figure (today's sales) that moved after the work read it is not a failure, so good work is not redone on a guess. The reason is written in the language of the job. No extra model call.
+
+## [0.713.2] - 2026-12-13
+### Fixed
+- **A signed-out Zalo account signs in again right from its card.** The card used to say "Check the key/URL", Reconnect opened a form with no field, and scanning the same account again was turned away as "already connected". The card now says Zalo signed the session out, Reconnect opens the QR code, and the scan renews the session of that same connection: its brains, bots and message history stay. A message the bot is sending at that moment finishes before the connection restarts, also when another connection is edited on the Connections page.
+- **The Webcake Landing web sign-in works on a VPS (#2289).** Its sign-in server does not accept Javis's https address, so Javis registers the address on the machine itself (127.0.0.1) instead. After signing in, the tab shows a page that does not load: paste that page's address into the box Javis opens and the connection is done.
+- **Sign-in errors no longer blame Meta Ads by mistake.** When a server refuses, Javis gives the real reason and names the other card of the same service (for example the Webcake Landing card that runs on the machine with a JWT).
+
 ## [0.713.1] - 2026-12-12
 ### Fixed
 - **Customer bots keep their role from the first message.** A full-access bot no longer greets a customer as Javis when the customer only sends "Hello" or a sticker.
