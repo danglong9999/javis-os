@@ -1,0 +1,78 @@
+/* Star OS: bảng màu chủ đạo (Cài đặt > Giao diện). data-palette đặt trên <html>, độc lập với
+   data-theme (sáng/tối). Không có data-palette = cam mặc định của style.css. */
+:root[data-palette="xanh"] { --ph: 217; --ps: 91%; --psl: 42%; --pbs: 40%; }
+:root[data-palette="bien"] { --ph: 199; --ps: 89%; --psl: 36%; --pbs: 40%; }
+:root[data-palette="ngoc"] { --ph: 173; --ps: 80%; --psl: 27%; --pbs: 35%; }
+:root[data-palette="la"] { --ph: 142; --ps: 70%; --psl: 31%; --pbs: 30%; }
+:root[data-palette="vang"] { --ph: 38; --ps: 92%; --psl: 31%; --pbs: 35%; }
+:root[data-palette="do"] { --ph: 0; --ps: 78%; --psl: 45%; --pbs: 30%; }
+:root[data-palette="hong"] { --ph: 330; --ps: 80%; --psl: 45%; --pbs: 30%; }
+:root[data-palette="tim"] { --ph: 265; --ps: 80%; --psl: 52%; --pbs: 40%; }
+:root[data-palette="cham"] { --ph: 239; --ps: 80%; --psl: 55%; --pbs: 40%; }
+:root[data-palette="xam"] { --ph: 215; --ps: 16%; --psl: 40%; --pbs: 12%; }
+
+:root[data-palette] {
+  --bg: hsl(var(--ph) calc(var(--pbs) * .7) 6%);
+  --bg2: hsl(var(--ph) calc(var(--pbs) * .5) 10.5%);
+  --bg3: hsl(var(--ph) calc(var(--pbs) * .45) 14.5%);
+  --border: hsl(var(--ph) calc(var(--pbs) * .4) 25%);
+  --panel-solid: hsl(var(--ph) calc(var(--pbs) * .8) 7%);
+  --panel-bg: hsl(var(--ph) calc(var(--pbs) * .6) 8% / .8);
+  --field-bg: hsl(var(--ph) calc(var(--pbs) * .5) 10% / .8);
+  --code-bg: hsl(var(--ph) calc(var(--pbs) * .6) 6.5%);
+  --accent: hsl(var(--ph) var(--ps) 60%);
+  --accent-ink: hsl(var(--ph) var(--ps) 77%);
+  --accent-solid: hsl(var(--ph) var(--ps) var(--psl));
+  --on-accent: #ffffff;
+  --accent-wash: hsl(var(--ph) var(--ps) 55% / .08);
+  --accent-wash-2: hsl(var(--ph) var(--ps) 55% / .14);
+  --accent-line: hsl(var(--ph) var(--ps) 60% / .34);
+  --accent-ring: 0 0 18px hsl(var(--ph) var(--ps) 55% / .22);
+  --brain-ink-hot: hsl(var(--ph) var(--ps) 72%);
+}
+:root[data-theme="light"][data-palette] {
+  --bg: hsl(var(--ph) calc(var(--pbs) * .9) 97.5%);
+  --bg2: #ffffff;
+  --bg3: hsl(var(--ph) calc(var(--pbs) * .8) 95%);
+  --border: hsl(var(--ph) calc(var(--pbs) * .5) 87%);
+  --panel-solid: #ffffff;
+  --panel-bg: rgba(255, 255, 255, .9);
+  --field-bg: #ffffff;
+  --code-bg: hsl(var(--ph) calc(var(--pbs) * .7) 96%);
+  --accent: hsl(var(--ph) var(--ps) 45%);
+  --accent-ink: hsl(var(--ph) var(--ps) 26%);
+  --accent-solid: hsl(var(--ph) var(--ps) calc(var(--psl) - 4%));
+  --on-accent: #ffffff;
+  --surface-1: hsl(var(--ph) 40% 20% / .035);
+  --surface-2: hsl(var(--ph) 40% 20% / .062);
+  --surface-3: hsl(var(--ph) 40% 20% / .095);
+  --hairline: hsl(var(--ph) 40% 20% / .11);
+  --sunken: hsl(var(--ph) 40% 20% / .045);
+  --btn-line: hsl(var(--ph) 35% 20% / .42);
+  --btn-fill: hsl(var(--ph) 35% 20% / .045);
+  --btn-fill-hover: hsl(var(--ph) 35% 20% / .09);
+  --shadow-veil: hsl(var(--ph) 30% 20% / .16);
+  --scrim: hsl(var(--ph) 30% 12% / .34);
+  --accent-wash: hsl(var(--ph) var(--ps) 45% / .075);
+  --accent-wash-2: hsl(var(--ph) var(--ps) 45% / .14);
+  --accent-line: hsl(var(--ph) var(--ps) 45% / .34);
+  --accent-ring: 0 0 0 3px hsl(var(--ph) var(--ps) 45% / .13);
+  --brain-ink-hot: hsl(var(--ph) var(--ps) 38%);
+  --brain-bg: radial-gradient(ellipse 58% 54% at 50% 43%,
+      hsl(var(--ph) var(--ps) 55% / .12) 0%, hsl(var(--ph) var(--ps) 55% / .05) 34%,
+      rgba(255, 255, 255, 0) 70%),
+    linear-gradient(176deg, #ffffff 0%, hsl(var(--ph) calc(var(--pbs) * .9) 97%) 46%, hsl(var(--ph) calc(var(--pbs) * .8) 93%) 100%);
+  --brain-vignette: radial-gradient(ellipse 74% 74% at 50% 43%,
+    transparent 40%, hsl(var(--ph) calc(var(--pbs) * .6) 86% / .5) 100%);
+}
+
+/* Thẻ chọn màu trong Cài đặt */
+.pal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin-top: 12px; }
+.pal-btn { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; cursor: pointer;
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; color: var(--text2);
+  font: inherit; font-size: 12.5px; text-align: left; }
+.pal-btn:hover { background: var(--surface-2); color: var(--text); }
+.pal-btn.sel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-line); color: var(--text); font-weight: 600; }
+.pal-sw { display: flex; height: 26px; border-radius: 6px; overflow: hidden; border: 1px solid var(--hairline); }
+.pal-sw i { flex: 1; }
+.pal-sw i:first-child { flex: 2; }
