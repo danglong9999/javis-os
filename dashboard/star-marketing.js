@@ -527,7 +527,7 @@
         '<div class="mkt-hint">Star tạo quảng cáo ở trạng thái <b>tạm dừng</b>. Quảng cáo chỉ chạy khi bạn bấm <b>Duyệt</b> trong mục Duyệt quảng cáo; trần ngân sách đặt ở <a href="/ext/star-ads/" target="_blank">trang Tạo &amp; tối ưu quảng cáo</a>.</div>'
       : '<div class="mkt-fields two"><label>Tên ngắn (tuỳ chọn)<input id="mktTitle" maxlength="120" placeholder="VD: Kỹ sư cơ khí Nhật - T12"></label>' +
         '<label>Hạn hoàn thành<input id="mktDeadline" type="date"></label></div>' +
-        '<div class="mkt-lbl">Kênh đăng bài</div>' + chipsHtml(ch, "Chưa kết nối kênh nào. Vào <b>Kết nối</b> để nối Fanpage hoặc TikTok.") +
+        '<div class="mkt-lbl">Đăng lên Fanpage / TikTok nào</div><div class="mkt-hint" style="margin:-2px 0 6px">Bấm ô Facebook hoặc TikTok để chọn trang / tài khoản sẽ đăng bài. Làm xong các khâu, bài chỉ lên kênh khi bạn bấm <b>Đăng thật</b>.</div>' + chipsHtml(ch, "Chưa kết nối kênh nào. Vào <b>Kết nối</b> để nối Fanpage hoặc TikTok.") +
         '<div class="mkt-lbl">Tạo ảnh hay video</div>' + mediaFormHtml(state.media) +
         '<div class="mkt-lbl">Lịch đăng</div>' + schedFormHtml(state.sched);
     var autoTxt = ads ? "Theo dõi, Phân tích, Đề xuất tối ưu xong là tự sang khâu sau khi trang đang mở. Tạo quảng cáo luôn chờ bạn duyệt; bật chạy, đổi ngân sách chỉ khi bạn bấm Duyệt."
@@ -787,21 +787,29 @@
 
   function flowHtml(f) {
     var ss = flowDef(f).stages.map(function (s) { return f === "noi_dung" ? adjStage(s, state.media || { kind: "image" }) : s; });
-    return '<div class="mkt-flow"><div class="mkt-lbl">Quy trình ' + ss.length + ' khâu · ' + esc(flowDef(f).name) + '</div><ol style="grid-template-columns:repeat(' + Math.min(ss.length, 5) + ',1fr)">' + ss.map(function (s, i) {
+    var post = f === "noi_dung";
+    var n = ss.length + (post ? 1 : 0);
+    return '<div class="mkt-flow"><div class="mkt-lbl">Quy trình ' + n + ' khâu · ' + esc(flowDef(f).name) + '</div><ol style="grid-template-columns:repeat(' + Math.min(n, 5) + ',1fr)">' + ss.map(function (s, i) {
       return "<li><span class=\"n\">" + (i + 1) + "</span>" + ic(s.icon) + "<b>" + esc(s.name) + "</b><small>" + esc(s.agents.map(agentName).join(" + ")) + "</small></li>";
-    }).join("") + "</ol></div>";
+    }).join("") + (post ? '<li class="mkt-flow-post"><span class="n">' + n + "</span>" + ic(POST.icon) + "<b>Đăng lên Fanpage / TikTok</b><small>" + esc(agentName("fp-lich-dang")) + " · chờ bạn bấm Đăng thật</small></li>" : "") + "</ol></div>";
   }
 
   function pipeHtml(r) {
-    var ss = stagesOf(r);
-    return '<div class="mkt-pipe" style="--n:' + ss.length + '">' + ss.map(function (s, i) {
+    var ss = stagesOf(r), post = hasPost(r);
+    var pst = post ? ((r.stages[POST.key] || {}).status || "idle") : "";
+    var postNode = post ? '<button class="mkt-node mkt-node-post s-' + pst + '" data-gopost="1" title="Xem mục Đăng bài bên dưới">' +
+      '<span class="mkt-node-c">' + (pst === "running" ? '<span class="mkt-spin"></span>' : pst === "done" ? ic("check") : ic(POST.icon)) + "</span>" +
+      '<span class="mkt-node-n">' + (ss.length + 1) + ". Đăng bài</span>" +
+      '<span class="mkt-node-a">' + esc(chanText(r) || "Chưa chọn kênh") + "</span>" +
+      '<span class="mkt-node-s">' + (pst === "idle" ? "Chờ bạn bấm" : pst === "done" ? "Đã đăng" : ST_LABEL[pst]) + "</span></button>" : "";
+    return '<div class="mkt-pipe" style="--n:' + (ss.length + (post ? 1 : 0)) + '">' + ss.map(function (s, i) {
       var st = (r.stages[s.key] || {}).status || "idle";
       return '<button class="mkt-node s-' + st + (state.stage === s.key ? " on" : "") + '" data-stage="' + s.key + '">' +
         '<span class="mkt-node-c">' + (st === "running" ? '<span class="mkt-spin"></span>' : st === "done" ? ic("check") : ic(s.icon)) + "</span>" +
         '<span class="mkt-node-n">' + (i + 1) + ". " + esc(s.name) + "</span>" +
         '<span class="mkt-node-a">' + esc(s.agents.map(agentName).join(" + ")) + "</span>" +
         '<span class="mkt-node-s">' + ST_LABEL[st] + "</span></button>";
-    }).join("") + "</div>";
+    }).join("") + postNode + "</div>";
   }
 
   // Mục Duyệt quảng cáo (nhánh quảng cáo): đề xuất từ plugin star-ads (bật chạy, tạm dừng, đổi ngân sách) chờ chủ bấm.
@@ -918,6 +926,7 @@
     if (cf) cf.onchange = function () { state.clientFilter = cf.value; try { localStorage.setItem("mktClientFilter", cf.value); } catch (e) {}
       if (tabFlow()) { var f0 = shown()[0]; state.sel = f0 ? f0.id : null; state.view = f0 ? "list" : "new"; }
       state.idClient = cf.value; draw(); if (state.tab === "tuvan") ibLoad(); if (state.tab === "chamsoc") csLoad(); };
+    el.querySelectorAll("[data-gopost]").forEach(function (b) { b.onclick = function () { var p = el.querySelector(".mkt-post"); if (p) { p.scrollIntoView({ behavior: "smooth", block: "center" }); p.classList.add("flash"); setTimeout(function () { p.classList.remove("flash"); }, 1200); } }; });
     el.querySelectorAll("[data-tab]").forEach(function (b) { b.onclick = function () { setTab(b.getAttribute("data-tab")); }; });
     if (state.tab === "kehoach") ideaAct(el);
     if (state.tab === "tuvan") ibBind(el);
@@ -1648,6 +1657,7 @@
     ".mkt-post-h p{margin:4px 0 0;color:var(--text2);display:flex;gap:5px;align-items:center;flex-wrap:wrap}.mkt-post-h p svg{width:14px;height:14px}",
     ".mkt-post .mkt-actions{margin-top:10px}.mkt-post-r{margin-top:10px}.mkt-post-r summary{cursor:pointer;font-size:13px;color:var(--text2)}.mkt-sched-ed{margin-top:12px;padding-top:12px;border-top:1px dashed var(--border)}",
     ".mkt-tabs{display:flex;gap:8px;flex-wrap:wrap;padding:6px;background:var(--bg3);border:1px solid var(--border,#e2e5ea);border-radius:14px}.mkt-tab{display:inline-flex;align-items:center;gap:7px;padding:9px 16px;border-radius:10px;border:1px solid var(--btn-line,var(--border));background:var(--bg2);color:var(--text);font:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s,color .15s}.mkt-tab svg{width:17px;height:17px;color:var(--accent-ink)}.mkt-tab:hover{border-color:var(--accent);background:var(--accent-wash);color:var(--text-hi,var(--text))}.mkt-tab.on{background:var(--accent-solid,var(--accent));border-color:var(--accent-solid,var(--accent));color:var(--on-accent,#fff);box-shadow:0 2px 10px var(--accent-line)}.mkt-tab.on svg{color:var(--on-accent,#fff)}.mkt-tab .mkt-badge{margin-left:2px}.mkt-tab.on .mkt-badge{background:var(--on-accent,#fff);color:var(--accent-solid,var(--accent))}.ib-src{display:inline-block;max-width:100%;margin:2px 0;padding:1px 7px;border-radius:99px;background:var(--accent-wash-2);color:var(--accent-ink);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+    ".mkt-node-post .mkt-node-a{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.mkt-node-post.s-idle{border-style:dashed}.mkt-flow-post{border-style:dashed!important}.mkt-post.flash{box-shadow:0 0 0 3px var(--accent-line);transition:box-shadow .3s}",
     ".mkt-badge{font-style:normal;font-size:11px;min-width:18px;padding:1px 6px;border-radius:999px;background:var(--warn-ink,#c77700);color:#fff;margin-left:2px}",
     ".mkt-pane{display:flex;flex-direction:column;gap:12px;max-width:1100px}.mkt-idea{border:1px solid var(--border,#e2e5ea);border-radius:14px;padding:12px 14px;background:var(--surface,var(--bg))}.mkt-idea header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--text2)}.mkt-idea header b{color:var(--text)}.mkt-idea-a{margin-left:auto;display:flex;gap:6px}.mkt-idea-q{margin:8px 0;padding:8px 10px;border-radius:10px;background:var(--surface-2,var(--bg2));white-space:pre-wrap;font-size:13px}",
     ".mkt-st{font-size:11px;padding:2px 8px;border-radius:999px;color:#fff}.mkt-st.s-done{background:#2e9d5b}.mkt-st.s-running{background:var(--accent)}.mkt-st.s-needs_you{background:var(--warn-ink,#c77700)}",
