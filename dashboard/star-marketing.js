@@ -1290,20 +1290,36 @@
     var acc = state.ib.accounts || [];
     return state.clientFilter ? acc.filter(function (a) { return a.client === state.clientFilter; }) : acc;
   }
+  function ibGroup(a) { return a.channel === "messenger" ? "messenger" : /^zalo/.test(a.channel || "") ? "zalo" : ""; }
+  function ibKeys() {
+    var v = state.ib.acc || "";
+    if (v.indexOf("all:") === 0) { var g = v.slice(4); return ibAccounts().filter(function (a) { return ibGroup(a) === g; }).map(function (a) { return a.key; }); }
+    return v ? [v] : [];
+  }
+  function ibAccOf(c) {
+    var acc = state.ib.accounts || [], k = (c && c.channel_account_id) || state.ib.acc;
+    return acc.find(function (x) { return x.key === k; }) || acc.find(function (x) { return x.key === state.ib.acc; }) || {};
+  }
+  function ibValid(v) {
+    if (!v) return false;
+    if (v.indexOf("all:") === 0) { var g = v.slice(4); return ibAccounts().some(function (a) { return ibGroup(a) === g; }); }
+    return ibAccounts().some(function (a) { return a.key === v; });
+  }
   function ibLoad() {
     return api("/star/marketing/inbox-accounts").then(function (d) {
       state.ib.accounts = (d && d.accounts) || [];
       var acc = ibAccounts();
-      if (!state.ib.acc || !acc.some(function (a) { return a.key === state.ib.acc; })) {
+      if (!ibValid(state.ib.acc)) {
         var saved = ""; try { saved = localStorage.getItem("mktIbAcc") || ""; } catch (e) {}
-        state.ib.acc = acc.some(function (a) { return a.key === saved; }) ? saved : (acc[0] ? acc[0].key : "");
+        state.ib.acc = ibValid(saved) ? saved : (acc[0] ? acc[0].key : "");
       }
       return ibList();
     });
   }
   function ibList() {
-    if (!state.ib.acc) { state.ib.items = []; if (state.tab === "tuvan") draw(); return Promise.resolve(); }
-    return api("/conversations?account_ids=" + encodeURIComponent(state.ib.acc) + "&limit=60&channels=0" + (state.ib.only ? "&status=" + state.ib.only : "")).then(function (d) {
+    var keys = ibKeys();
+    if (!keys.length) { state.ib.items = []; if (state.tab === "tuvan") draw(); return Promise.resolve(); }
+    return api("/conversations?account_ids=" + encodeURIComponent(keys.join(",")) + "&limit=" + (keys.length > 1 ? 100 : 60) + "&channels=0" + (state.ib.only ? "&status=" + state.ib.only : "")).then(function (d) {
       state.ib.items = (d && d.items) || [];
       state.ib.unread = 0; state.ib.items.forEach(function (c) { state.ib.unread += c.unread_count ? 1 : 0; });
       if (state.ib.conv && !state.ib.items.some(function (c) { return c.id === state.ib.conv; })) { state.ib.conv = null; state.ib.msgs = []; }
@@ -1350,16 +1366,21 @@
   function ibHtml() {
     var acc = ibAccounts();
     if (!acc.length) return '<div class="mkt-pane"><div class="mkt-warn">Chưa có Fanpage / Zalo nào' + (state.clientFilter ? " gắn với khách hàng này" : "") + '. Kết nối kênh ở mục <b>Kênh</b>, rồi gắn kênh cho khách ở <a href="/ext/star-clients/" target="_blank">trang Khách hàng</a>.</div></div>';
-    var sel = '<select id="ibAcc">' + acc.map(function (a) {
+    var nFb = acc.filter(function (a) { return ibGroup(a) === "messenger"; }).length, nZl = acc.filter(function (a) { return ibGroup(a) === "zalo"; }).length;
+    var allOpt = (nFb ? '<option value="all:messenger"' + (state.ib.acc === "all:messenger" ? " selected" : "") + ">★ Tất cả tin Fanpage (" + nFb + " trang)</option>" : "") +
+      (nZl ? '<option value="all:zalo"' + (state.ib.acc === "all:zalo" ? " selected" : "") + ">★ Tất cả tin Zalo (" + nZl + " tài khoản)</option>" : "");
+    var sel = '<select id="ibAcc">' + (allOpt ? '<optgroup label="Xem gộp">' + allOpt + '</optgroup><optgroup label="Từng kênh">' : "") + acc.map(function (a) {
       return '<option value="' + esc(a.key) + '"' + (a.key === state.ib.acc ? " selected" : "") + ">" + esc((a.channel === "messenger" ? "Fanpage · " : a.channel === "zalo_personal" ? "Zalo · " : a.channel + " · ") + a.label) + (a.client_name && !state.clientFilter ? " (" + a.client_name + ")" : "") + "</option>";
-    }).join("") + "</select>";
+    }).join("") + (allOpt ? "</optgroup>" : "") + "</select>";
     var only = '<select id="ibOnly"><option value="">Mọi hội thoại</option><option value="unread"' + (state.ib.only === "unread" ? " selected" : "") + '>Chưa đọc</option><option value="need_reply"' + (state.ib.only === "need_reply" ? " selected" : "") + ">Chưa trả lời</option></select>";
     return '<div class="ib"><aside class="ib-l"><div class="ib-f">' + sel + only + "</div>" + '<div class="ib-list">' + ibListHtml() + "</div></aside><section class=\"ib-r\">" + ibRightHtml() + "</section></div>";
   }
   function ibListHtml() {
     return state.ib.items.map(function (c) {
       var mode = c.mode === "human" ? '<i class="ib-m m-h">Bạn</i>' : c.mode === "ai" ? '<i class="ib-m m-a">AI</i>' : "";
-      return '<button class="ib-c' + (c.id === state.ib.conv ? " on" : "") + (c.unread_count ? " unread" : "") + '" data-conv="' + c.id + '"><b>' + esc(c.customer_name || c.title || "Khách") + "</b>" + mode +
+      var src = "";
+      if ((state.ib.acc || "").indexOf("all:") === 0) { var sa = ibAccOf(c); src = '<small class="ib-src">' + esc(sa.label || c.channel_title || c.account_name || "") + "</small>"; }
+      return '<button class="ib-c' + (c.id === state.ib.conv ? " on" : "") + (c.unread_count ? " unread" : "") + '" data-conv="' + c.id + '"><b>' + esc(c.customer_name || c.title || "Khách") + "</b>" + mode + src +
         "<small>" + esc(ibPreview(c).slice(0, 70)) + "</small><small>" + esc(fmtTs(c.last_message_at)) + (c.unread_count ? ' · <span class="need">' + c.unread_count + " mới</span>" : "") + "</small></button>";
     }).join("") || '<div class="mkt-empty-list">Chưa có tin nhắn nào ở kênh này.</div>';
   }
@@ -1407,8 +1428,7 @@
     }).join("") || '<div class="ib-empty">Chưa có tin.</div>';
   }
   function ibTopHtml() {
-    var c = state.ib.cur, acc = ibAccounts();
-    var a = acc.find(function (x) { return x.key === state.ib.acc; }) || {};
+    var c = state.ib.cur, a = ibAccOf(c);
     var hasBot = !!(c.bot_id || a.bot_id);
     var isAi = c.mode === "ai";
     var toggle = '<div class="ib-mode"><span>Ai trả lời cuộc này:</span><button class="mkt-btn' + (isAi ? " pri" : "") + '" data-ib-mode="ai"' + (hasBot ? "" : " disabled title=\"Kênh này chưa có bot trực\"") + ">" + ic("sparkles") + " AI trả lời</button>" +
@@ -1627,7 +1647,7 @@
     ".mkt-post.s-done{border-color:var(--green,#2e9d5b);background:transparent}.mkt-post-h{display:flex;gap:12px}.mkt-post h4{margin:0;font-size:15px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}",
     ".mkt-post-h p{margin:4px 0 0;color:var(--text2);display:flex;gap:5px;align-items:center;flex-wrap:wrap}.mkt-post-h p svg{width:14px;height:14px}",
     ".mkt-post .mkt-actions{margin-top:10px}.mkt-post-r{margin-top:10px}.mkt-post-r summary{cursor:pointer;font-size:13px;color:var(--text2)}.mkt-sched-ed{margin-top:12px;padding-top:12px;border-top:1px dashed var(--border)}",
-    ".mkt-tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--border,#e2e5ea);padding-bottom:8px}.mkt-tab{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:10px;border:1px solid transparent;background:transparent;color:var(--text2);font:inherit;font-weight:600;cursor:pointer}.mkt-tab:hover{background:var(--surface-2,var(--bg2))}.mkt-tab.on{background:var(--accent);color:#fff}.mkt-tab svg{width:16px;height:16px}",
+    ".mkt-tabs{display:flex;gap:8px;flex-wrap:wrap;padding:6px;background:var(--bg3);border:1px solid var(--border,#e2e5ea);border-radius:14px}.mkt-tab{display:inline-flex;align-items:center;gap:7px;padding:9px 16px;border-radius:10px;border:1px solid var(--btn-line,var(--border));background:var(--bg2);color:var(--text);font:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s,color .15s}.mkt-tab svg{width:17px;height:17px;color:var(--accent-ink)}.mkt-tab:hover{border-color:var(--accent);background:var(--accent-wash);color:var(--text-hi,var(--text))}.mkt-tab.on{background:var(--accent-solid,var(--accent));border-color:var(--accent-solid,var(--accent));color:var(--on-accent,#fff);box-shadow:0 2px 10px var(--accent-line)}.mkt-tab.on svg{color:var(--on-accent,#fff)}.mkt-tab .mkt-badge{margin-left:2px}.mkt-tab.on .mkt-badge{background:var(--on-accent,#fff);color:var(--accent-solid,var(--accent))}.ib-src{display:inline-block;max-width:100%;margin:2px 0;padding:1px 7px;border-radius:99px;background:var(--accent-wash-2);color:var(--accent-ink);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
     ".mkt-badge{font-style:normal;font-size:11px;min-width:18px;padding:1px 6px;border-radius:999px;background:var(--warn-ink,#c77700);color:#fff;margin-left:2px}",
     ".mkt-pane{display:flex;flex-direction:column;gap:12px;max-width:1100px}.mkt-idea{border:1px solid var(--border,#e2e5ea);border-radius:14px;padding:12px 14px;background:var(--surface,var(--bg))}.mkt-idea header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--text2)}.mkt-idea header b{color:var(--text)}.mkt-idea-a{margin-left:auto;display:flex;gap:6px}.mkt-idea-q{margin:8px 0;padding:8px 10px;border-radius:10px;background:var(--surface-2,var(--bg2));white-space:pre-wrap;font-size:13px}",
     ".mkt-st{font-size:11px;padding:2px 8px;border-radius:999px;color:#fff}.mkt-st.s-done{background:#2e9d5b}.mkt-st.s-running{background:var(--accent)}.mkt-st.s-needs_you{background:var(--warn-ink,#c77700)}",
