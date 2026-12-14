@@ -8,6 +8,65 @@ English entries start at 0.66.0. Every earlier release is described in the Vietn
 
 Format: each release is a `## [x.y.z] - date` block, with changes grouped under `### Added / Fixed / Improved / Security`.
 
+## [0.732.1] - 2026-12-14
+### Security
+- **The sign-in status and the health probe give the owner's own details only to the owner.** Another account no longer sees how many 2FA recovery codes are left, the setup step in progress, or the install paths on the machine.
+- **Signing out with a stale or made-up cookie no longer writes to disk.** The sign-out route is open to anyone, so anyone could make the machine rewrite its session file and push file over and over.
+### Fixed
+- **A brain kept on another drive and linked into the brains folder now counts as a brain of the list**, instead of being recorded as a folder outside it. A path that climbs out through that link with ".." still counts as outside.
+- **The record of folders outside the list is written by a thread of its own**, so a request never waits on the disk, and no line is lost or torn while the record is trimmed. It also records the user of the turn when the call comes through the connection hub.
+### Improved
+- Updating the stored plugin contract refuses to store a promise taken back under the same API number.
+- The security tab test compares against the cookies the browsers really hold, not against hashed keys.
+- The route access test names the right command to update its table.
+
+## [0.732.0] - 2026-12-14
+### Added
+- **Plan cards on the Models page show their usage limits.** Claude Code and ChatGPT (Codex) get two bars, the 5-hour session and the week, with the percent used and the reset time, turning amber then red near the limit.
+- Grok Build and Antigravity report no percent: their card says so and turns red once the plan refuses a turn for its limit.
+- **Tidier cards on a phone:** no drag handle (press and hold the card's head to drag), the logo sits beside the name, and the status line no longer repeats the e-mail or the plan.
+- **Grok Build and Antigravity get an Update button like Claude Code and Codex.** The card shows the running version, the last update, a daily auto-update switch and an update-now button; after an update Javis reads the model list again and names any new model.
+- **The four update boxes (Claude Code, Codex, Grok Build, Antigravity) share one design:** the name and version in bold, the last update, an "Update by itself every day" switch on by default, and the update button. No more command to type when an update fails.
+- Grok Build never updated itself before, so new Grok models never showed in Javis. Javis now runs `grok update` once a day (turn it off on the card or with `JAVIS_GROK_AUTO_UPDATE=0`).
+
+## [0.731.13] - 2026-12-14
+### Security
+- **Existing connections are the owner's by default.** Another account sees and calls only the connections it was granted, at the granted level: Read only, Draft writes, or Full access. A connection that was not granted does not exist for that account. An install with one owner is unchanged.
+- **A person's level never exceeds the connection's own.** A connection set to Read only stays read only whoever is granted Full access.
+- **Taking a grant back holds on the very next call**, even for a turn already running: a lower level, a removed grant, a locked account or user management turned off all stop it at once.
+- **A tool that does not say whether it reads or writes counts as a write** for an account that is not the owner, so Read only never runs it. Nothing changes for the owner.
+- **The hub takes the caller from the turn the server bound, not from a header the caller wrote.** A turn's own key opens the hub only for a turn of an account that is not the owner, and stops working when the turn ends.
+- **An account that is not the owner cannot use plugin tools yet** (reminders, loops, teams...) nor the owner-only tools, because background work made through them does not record who made it and would run with the owner's reach. A turn stamped with nobody holds no connection.
+
+## [0.731.12] - 2026-12-14
+### Fixed
+- **Connections from Claude Code plugins show on the Apps page.** Sources that run as a local command (usually installed by a plugin) were missing from "Built-in connections of Claude Code", and Javis did not know it could use them. They now show with their command and status, and Javis names the tools of plugins with a hyphen in their name correctly.
+### Improved
+- **Javis Gate writes to your starred brain.** The "Default brain for Javis Gate" select is gone: when ChatGPT or Claude names no brain, the Gate uses your default brain. The Javis Gate card just says "Writes to ★ brain", and starring another brain changes it.
+- **Outside AIs no longer ask which brain before every write.** They write to the default brain and say where; name another brain to use it.
+
+## [0.731.11] - 2026-12-14
+### Fixed
+- Right after a restart or an update, a secondary account signing in with the right password is no longer told it is "paused": Javis loads the user management plugin before deciding there is none.
+- Turning off, removing or updating the user management pack to a refused version makes it stop answering permission questions at the next question, without waiting for a restart.
+- A plugin stating `requires_api: .inf` no longer breaks the Plugins page and plugin loading.
+- A plugin that needs a newer Javis no longer shows as loaded on its card.
+- "Run now" on a job of an account on hold gives the real reason instead of "the queue is full", and the queue nudge skips that job to start the next one.
+- A new job of the owner is no longer merged into a job with the same title of an account on hold.
+
+## [0.731.10] - 2026-12-14
+### Fixed
+- **Customer bots answer on Antigravity CLI again, in a session of their own with only the bot's rights.** The previous release kept Antigravity away from Read-only, Read-documents and Can-write bots and moved them to another model. A bot now keeps the model the owner picked and is held to its own rights on it: it sees only its own hub tools (its brain, its level), the machine's shared MCP servers are replaced by empty ones, and the CLI's own file and terminal tools are refused. If the model still reaches for one, the turn is cut before the customer gets anything and asked again once on the same model. Bots need an `agy` with the `acp` command; without it the bot card says to update. Full-access bots run on the owner's path as before.
+
+## [0.731.9] - 2026-12-14
+### Security
+- Failed sign-ins are counted per typed name: an account that signs in correctly only clears its own mistakes, not someone else's password guesses from the same address.
+- A session of another account stores its account with it, so a changed or lost side file cannot turn it into an owner session.
+- An invalid account id is refused when creating a session or API token, and a session or token stored with a broken id no longer works.
+- The account store is renamed to `.accounts.json`, is on the list of files the engines may not touch, and stays out of git and the Docker image.
+- The account store is written in one step; when the file cannot be read, nobody can sign in with a secondary account and every change is refused, instead of failing open.
+- A wrong name and a wrong password take the same time to answer.
+
 ## [0.731.8] - 2026-12-14
 ### Fixed
 - **Chats sent through Javis Gate run as the owner's again.** Since 0.731.3, on an install with a password or reached through a domain, a chat turn that ChatGPT or Claude sent into Javis through Javis Gate was treated as a stranger's, so owner-only tools (your own tasks, handing a Team a job, self-improvement) were refused in that turn. These turns are the owner's again, as before.

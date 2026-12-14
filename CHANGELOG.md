@@ -6,6 +6,65 @@ Lịch sử phiên bản Javis OS. Bản mới nhất ở trên cùng. Xem ngay 
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [0.732.1] - 2026-12-14
+### Bảo mật
+- **Trang trạng thái đăng nhập và trang kiểm tra sức khoẻ chỉ đưa chi tiết riêng của chủ máy cho chính chủ.** Tài khoản khác không còn thấy số mã khôi phục 2FA còn lại, bước cài đặt đang dở, hay đường dẫn cài đặt trên máy.
+- **Đăng xuất bằng cookie cũ hoặc bịa ra không còn ghi gì xuống đĩa.** Đường đăng xuất mở cho mọi người, nên trước đây ai cũng có thể bắt máy ghi lại file phiên và file thông báo đẩy liên tục.
+### Sửa lỗi
+- **Brain nằm trên ổ khác, gắn vào thư mục brain bằng liên kết, giờ được tính là brain trong danh sách**, không bị ghi nhận nhầm là thư mục ở ngoài. Đường dẫn trèo ra ngoài qua liên kết đó bằng ".." vẫn bị coi là ở ngoài.
+- **Sổ ghi thư mục ngoài danh sách được ghi ở một luồng riêng**, nên yêu cầu không phải chờ ổ đĩa, và lúc sổ được cắt bớt thì không mất hay hỏng dòng nào. Sổ cũng ghi người dùng của lượt khi lời gọi đến từ trung tâm kết nối.
+### Cải thiện
+- Lệnh cập nhật bản hợp đồng plugin từ chối lưu khi cùng một số phiên bản mà lại rút bớt thứ plugin đang dựa vào.
+- Test trang bảo mật so với cookie thật mà trình duyệt giữ, thay vì so với khoá đã băm.
+- Thông báo của test bảng phân quyền đường dẫn chỉ đúng lệnh cập nhật.
+
+## [0.732.0] - 2026-12-14
+### Thêm mới
+- **Thẻ gói ở trang Models hiện luôn hạn mức.** Claude Code và ChatGPT (Codex) có hai thanh: phiên 5 giờ và tuần, kèm % đã dùng và giờ làm mới, chuyển vàng rồi đỏ khi gần hết.
+- Grok Build và Antigravity không báo số %, thẻ ghi rõ điều đó và chuyển đỏ khi gói từ chối một lượt vì hết hạn mức.
+- **Thẻ gọn hơn trên điện thoại:** bỏ nút kéo (nhấn giữ đầu thẻ để kéo), logo nằm cạnh tên, dòng trạng thái không lặp lại email hay tên gói.
+- **Grok Build và Antigravity có nút Cập nhật như Claude Code và Codex.** Thẻ hiện phiên bản đang chạy, lần cập nhật gần nhất, công tắc tự cập nhật mỗi ngày và nút cập nhật ngay; cập nhật xong Javis đọc lại danh sách model và báo model mới.
+- **Bốn ô cập nhật (Claude Code, Codex, Grok Build, Antigravity) chung một thiết kế:** tên và phiên bản in đậm, lần cập nhật gần nhất, công tắc "Tự cập nhật mỗi ngày" bật sẵn, nút cập nhật. Bỏ dòng hướng dẫn gõ lệnh khi cập nhật lỗi.
+- Trước đây Grok Build không bao giờ tự lên bản mới, nên model Grok mới không hiện trong Javis. Giờ Javis tự chạy `grok update` mỗi ngày (tắt được trên thẻ hoặc bằng `JAVIS_GROK_AUTO_UPDATE=0`).
+
+## [0.731.13] - 2026-12-14
+### Bảo mật
+- **Kết nối đang có mặc định chỉ chủ máy dùng.** Tài khoản khác chỉ thấy và gọi được kết nối đã được cấp, ở đúng mức được cấp: Chỉ đọc, Ghi nháp, hoặc Toàn quyền. Kết nối chưa cấp thì với người đó coi như không tồn tại. Máy chỉ có một chủ thì không đổi gì.
+- **Mức cấp cho người không bao giờ vượt mức của chính kết nối.** Kết nối đặt Chỉ đọc thì cấp Toàn quyền cho ai cũng vẫn chỉ đọc.
+- **Thu hồi là có hiệu lực ngay ở lần gọi kế tiếp**, kể cả với lượt đang chạy dở: hạ mức, bỏ cấp, khoá tài khoản hay tắt phần quản lý người dùng đều chặn ngay.
+- **Công cụ chưa khai rõ là đọc hay ghi thì coi là ghi** với tài khoản không phải chủ, nên mức Chỉ đọc không chạy được nó. Với chủ máy vẫn như cũ.
+- **Trung tâm kết nối lấy người gọi từ lượt do máy chủ gắn, không theo header bên gọi tự ghi.** Khoá riêng của lượt chỉ mở được trung tâm cho lượt của tài khoản không phải chủ, và hết hiệu lực khi lượt xong.
+- **Tài khoản không phải chủ chưa dùng được công cụ plugin** (nhắc lịch, vòng lặp, nhóm...) và các công cụ chỉ dành cho chủ, vì việc nền tạo từ đó chưa ghi ai tạo và sẽ chạy bằng quyền của chủ. Lượt mang dấu "không ai" không giữ kết nối nào.
+
+## [0.731.12] - 2026-12-14
+### Sửa lỗi
+- **Kết nối từ plugin của Claude Code hiện đủ trên trang Ứng dụng.** Nguồn chạy bằng lệnh trên máy (thường do plugin cài) trước bị bỏ sót ở mục "Kết nối sẵn của Claude Code", và Javis cũng không biết để dùng. Giờ chúng hiện kèm lệnh chạy và trạng thái, và Javis gọi đúng tên công cụ của plugin có dấu gạch nối trong tên.
+### Cải thiện
+- **Javis Gate ghi vào brain có ngôi sao.** Bỏ ô "Brain mặc định cho Javis Gate": khi ChatGPT hay Claude không nêu tên brain, Gate dùng brain mặc định của bạn. Thẻ Javis Gate chỉ ghi "Ghi vào ★ tên brain", muốn đổi thì đánh sao brain khác.
+- **AI bên ngoài không hỏi chọn brain mỗi lần ghi nữa.** Nó ghi vào brain mặc định và nói rõ đã ghi vào đâu; muốn brain khác thì cứ nói tên.
+
+## [0.731.11] - 2026-12-14
+### Sửa lỗi
+- Ngay sau khi khởi động lại hay cập nhật, tài khoản phụ đăng nhập đúng mật khẩu không còn bị báo "đang tạm dừng": Javis nạp plugin quản lý người dùng trước khi kết luận là chưa có.
+- Tắt, gỡ hay cập nhật gói quản lý người dùng sang bản bị từ chối thì gói đó thôi trả lời câu hỏi quyền ngay lần hỏi kế tiếp, không đợi khởi động lại.
+- Một plugin ghi `requires_api: .inf` không còn làm hỏng trang Plugin và việc nạp plugin.
+- Plugin cần Javis mới hơn không còn hiện là "đang nạp" trên thẻ.
+- Nút "Chạy ngay" trên việc của tài khoản đang tạm dừng nói đúng lý do thay vì "hàng việc đang đầy", và nút đẩy hàng việc bỏ qua việc đó để chạy việc kế tiếp.
+- Việc mới của chủ không còn bị gộp vào việc cùng tên của một tài khoản đang tạm dừng.
+
+## [0.731.10] - 2026-12-14
+### Sửa lỗi
+- **Bot trả lời khách lại chạy được trên Antigravity CLI, trong một phiên riêng chỉ có quyền của bot.** Bản trước chặn hẳn Antigravity cho bot ở mức Chỉ đọc, Đọc tài liệu và Được ghi rồi chuyển sang model khác. Nay bot giữ đúng model chủ đã chọn, chỉ bị siết quyền ngay trên model đó: chỉ thấy công cụ hub của chính nó (đúng brain, đúng mức), MCP dùng chung của máy được thay bằng máy chủ rỗng, công cụ đọc file và chạy lệnh riêng của CLI bị từ chối. Nếu model vẫn với tới công cụ riêng đó, lượt bị cắt trước khi khách nhận được gì, rồi hỏi lại một lần trên cùng model. Bot cần bản `agy` có lệnh `acp`, thiếu thì thẻ bot nói rõ cần cập nhật. Bot Toàn quyền vẫn chạy như kênh của chủ.
+
+## [0.731.9] - 2026-12-14
+### Bảo mật
+- Đếm lần đăng nhập sai theo từng tên gõ vào: một tài khoản đăng nhập đúng chỉ xoá phần sai của chính nó, không xoá lần đoán mật khẩu của người khác từ cùng địa chỉ.
+- Phiên của tài khoản khác lưu luôn tên tài khoản cùng phiên, nên đổi hay mất tệp phụ không biến phiên đó thành phiên của chủ.
+- Tên tài khoản không hợp lệ bị từ chối khi tạo phiên hay khoá API, và một phiên hay khoá đã lưu với tên hỏng không còn dùng được.
+- Kho tài khoản đổi tên thành `.accounts.json`, nằm trong danh sách tệp mà các bộ máy không được đụng tới và không đi vào git hay ảnh Docker.
+- Kho tài khoản ghi trọn một lần; khi tệp hỏng không đọc được thì không ai đăng nhập được bằng tài khoản phụ và mọi thay đổi bị chặn, thay vì mở cửa.
+- Đăng nhập sai tên hay sai mật khẩu mất cùng một khoảng thời gian.
+
 ## [0.731.8] - 2026-12-14
 ### Sửa lỗi
 - **Tin gửi qua Javis Gate lại chạy với quyền của chủ.** Từ bản 0.731.3, trên máy có đặt mật khẩu hoặc mở qua tên miền, lượt chat mà ChatGPT hay Claude gửi vào Javis qua Javis Gate bị coi là của người lạ, nên các công cụ chỉ dành cho chủ (thêm việc của mình, giao việc cho Team, tự nâng cấp) bị từ chối trong lượt đó. Nay các lượt này lại là của chủ như trước.

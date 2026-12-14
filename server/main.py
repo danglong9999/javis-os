@@ -23,6 +23,8 @@ import os
 import json
 import math
 import asyncio
+import contextlib
+import contextvars
 import dataclasses
 import glob
 import hashlib
@@ -100,6 +102,7 @@ import npm_latest   # newest version of an npm package, for the CLI cards
 import cli_updates   # Models page: installed vs newest on npm for both, update on page open
 import sdk_update      # same daily tick: the claude-agent-sdk package moves to newer releases of its series
 import agy_update      # cùng việc đó cho Antigravity CLI: `agy update` hằng ngày (0.137.0)
+import cli_self_update  # Grok Build and Antigravity on the Models page: version, switch, Update button (2026-12-14)
 import claude_models   # model Claude LIVE cho provider anthropic-cli (hỏi bằng API key, nếu có)
 import winproc         # chạy lệnh con câm lặng trên Windows (không nháy console đen)
 import windows_watchdog  # the Windows watchdog follows the autostart switch (2026-11-27)
@@ -2045,13 +2048,16 @@ async def auth_status(request: Request):
     has_session = cfgmod.valid_session(request.cookies.get("javis_session", ""))
     # authed: có session thật; HOẶC bản local không bắt buộc login + chưa đặt mật khẩu (giữ UX cũ).
     authed = (enabled and has_session) or (not enabled and not require)
+    # What only the owner needs (the wizard's step, the 2FA recovery codes left) goes to the owner's browser only. Another
+    # account's browser reads the machine as set up, so its dashboard never opens the owner's wizard.
+    owner = authed and _status_user(request, authed) == identity.OWNER_ID
     return {"needs_setup": not enabled, "auth_required": enabled or require,
             "require_login": require, "authed": authed,
             "activation_required": not enabled and not _on_this_machine(request) and admin_setup.code_required(),
             # The wizard's "This device is verified" line: only true for a browser on the machine itself.
             "this_device": _on_this_machine(request),
-            "setup_step": cfg.get("setup_step", 0) if authed and not cfg.get("setup_done") else 0,
-            "setup_done": bool(authed and cfg.get("setup_done")),
+            "setup_step": cfg.get("setup_step", 0) if owner and not cfg.get("setup_done") else 0,
+            "setup_done": bool(authed and (cfg.get("setup_done") or not owner)),
             # The password is gone but an owner had one: the account form is shut here (see auth_setup), so the
             # dashboard shows the sign-in page with the way back instead of a form that would only refuse.
             "setup_locked": (not enabled) and cfgmod.setup_locked(cfg) and not _on_this_machine(request),
@@ -2063,7 +2069,7 @@ async def auth_status(request: Request):
             # cùng lý lẽ với totp_enabled: sau lần nhập mật khẩu đầu thì kẻ tấn công cũng
             # tự biết, còn CHỦ thì cần biết NGAY để khỏi tưởng 2FA "tự tắt".
             "totp_broken": cfgmod.totp_hong(cfg),
-            "totp_recovery_left": (cfgmod.totp_recovery_left(cfg) if authed else None),
+            "totp_recovery_left": (cfgmod.totp_recovery_left(cfg) if owner else None),
             # install.sh có thể ghi JAVIS_SETUP_2FA=1 vào .env khi người cài chọn bật 2FA.
             # Đây chỉ là LỜI NHẮC cho giao diện mở sẵn màn bật, không phải một cơ chế bảo mật.
             "totp_suggested": (_env_bat("JAVIS_SETUP_2FA") and not cfgmod.totp_enabled(cfg)),
@@ -2169,7 +2175,8 @@ def _create_admin(request, username, password, setup_token, onboarding, db, cfg,
 
 
 # Rate-limit đăng nhập (chống brute-force) - đếm theo IP, khoá tạm sau N lần sai.
-_LOGIN_FAILS = {}        # ip -> [fail_count, locked_until_ts]
+# ip -> [fail_count, locked_until_ts, {typed name: its share of fail_count}]
+_LOGIN_FAILS = {}
 _LOGIN_MAX_FAILS = 8
 _LOGIN_LOCK_SEC = 300
 
@@ -2179,13 +2186,34 @@ def _login_locked(ip):
     return bool(rec) and rec[1] > time.time()
 
 
-def _login_fail(ip):
-    rec = _LOGIN_FAILS.get(ip) or [0, 0.0]
+def _login_name(name) -> str:
+    return str(name or "").strip().casefold()[:80]
+
+
+def _login_fail(ip, name=""):
+    rec = _LOGIN_FAILS.get(ip) or [0, 0.0, {}]
+    if len(rec) < 3:
+        rec.append({})
     rec[0] += 1
+    rec[2][_login_name(name)] = rec[2].get(_login_name(name), 0) + 1
     if rec[0] >= _LOGIN_MAX_FAILS:
         rec[1] = time.time() + _LOGIN_LOCK_SEC
         rec[0] = 0
+        rec[2] = {}
     _LOGIN_FAILS[ip] = rec
+
+
+def _login_forgive(ip, name) -> None:
+    """A right password for `name`, an account that is not the owner's: forget the failures this address typed for
+    that name, and only those. The count is per address, so clearing all of it here would let anyone with an account
+    of their own keep guessing the owner's password: seven guesses, one sign-in of their own, seven more."""
+    rec = _LOGIN_FAILS.get(ip)
+    if not rec:
+        return
+    mine = rec[2].pop(_login_name(name), 0) if len(rec) > 2 else 0
+    rec[0] = max(0, rec[0] - mine)
+    if rec[0] <= 0 and rec[1] <= time.time():
+        _LOGIN_FAILS.pop(ip, None)
 
 
 @app.post("/auth/login")
@@ -2213,7 +2241,7 @@ async def auth_login(request: Request, username: str = Form(...), password: str 
     # An account besides the owner's (accounts.py) signs in with its id and its own password. The owner's name is
     # tried first, so the owner's sign-in, 2FA included, is exactly what it was.
     if not cfgmod.username_matches(username, cfg) and (_account := accounts.sign_in(username, password)):
-        _LOGIN_FAILS.pop(ip, None)
+        _login_forgive(ip, username)
         if not access.account_open(_account):
             # The right password, but nothing can say what this account may do: the plugin that manages accounts is
             # off or gone. It opens again by itself when the plugin is back.
@@ -2229,7 +2257,7 @@ async def auth_login(request: Request, username: str = Form(...), password: str 
     if not cfgmod.username_matches(username, cfg) or not cfgmod.verify_password(password, cfg):
         _sec(request, "login_fail", user=username,
              detail="unknown username" if not cfgmod.username_matches(username, cfg) else "wrong password")
-        _login_fail(ip)
+        _login_fail(ip, username)
         await asyncio.sleep(0.5)   # làm chậm brute-force online
         loi = localefmt.chu("Sai tài khoản hoặc mật khẩu.", "Wrong username or password.")
         # Account set from the server environment (Docker, Hostinger): a reset there also sets
@@ -2271,7 +2299,7 @@ async def auth_login(request: Request, username: str = Form(...), password: str 
             _sec(request, "login_recovery_code", user=username, detail=f"recovery codes left={con}")
         else:
             _sec(request, "login_2fa_fail", user=username)
-            _login_fail(ip)
+            _login_fail(ip, username)
             await asyncio.sleep(0.5)
             return JSONResponse({"ok": False, "needs_2fa": True,
                                  "error": (localefmt.chu(
@@ -4778,8 +4806,6 @@ def _chat_next_route(mcfg, failed: str, failed_key: str = "", tried=(), failed_a
     `reason="signin"` (2026-11-12): the card lost its sign-in instead (`_note_signin_lost` already marked it); the
     route is chosen the same way and only the status line says why. `reason="overload"` (2026-12-14): the provider
     stayed busy through the engine's own retries; the next CARD is tried, never another account of the same one.
-    `reason="unsupported"` (issue #2314): a customer bot's model runs on a CLI that cannot answer customers
-    (`BOT_UNSAFE_CLI`); the next card, as for overload.
 
     The failing account is already resting (`_note_pin_limit`, `_note_api_limit`), so `_route_ready` and the
     account pickers skip it. Same card first while it still has an account that can run, then the usage order,
@@ -4803,8 +4829,8 @@ def _chat_next_route(mcfg, failed: str, failed_key: str = "", tried=(), failed_a
         print(f"[routing] claude token takeover: {type(e).__name__}: {e}", file=sys.stderr)
     same = None
     try:
-        if reason in ("overload", "unsupported"):
-            pass      # every account of a card reaches the same busy servers (or the same refusal): next card
+        if reason == "overload":
+            pass      # every account of a card reaches the same busy servers: go straight to the next card
         elif plan_accounts.in_use(failed) and plan_accounts.has_extra(mcfg, failed) and _route_ready(mcfg, failed):
             acc = plan_accounts.pick(mcfg, failed)
             ran = failed_account or _PLAN_ACCOUNT_LAST.get(failed, plan_accounts.MAIN)
@@ -4864,9 +4890,6 @@ def _chat_next_route(mcfg, failed: str, failed_key: str = "", tried=(), failed_a
         elif reason == "overload":
             vi = f"Đang dùng {_route_name(cand)} vì {_route_name(failed)} đang quá tải."
             en = f"Using {_route_name(cand)} because {_route_name(failed)} is overloaded."
-        elif reason == "unsupported":
-            vi = f"Đang dùng {_route_name(cand)} vì {_route_name(failed)} chưa dùng được cho bot trả lời khách."
-            en = f"Using {_route_name(cand)} because {_route_name(failed)} cannot answer customers yet."
         else:
             vi = f"Đang dùng {_route_name(cand)} vì {_route_name(failed)} hết lượt."
             en = f"Using {_route_name(cand)} because {_route_name(failed)} is out of quota."
@@ -5506,6 +5529,126 @@ def _antigravity_sub_stream(model, messages, reasoning="off", *, brain=None, tag
     return _cli_sub_doc(g, _cli_do_sau_khac(g, antigravity_cli, reasoning, prompt), model)
 
 
+# Issue #2314 (2026-12-14): a customer bot answers on Antigravity CLI like on any other brain, held to the bot's own
+# access ON THAT SAME MODEL. Owner rule of the same day: a permission gap in one brain is closed on that brain; the
+# bot is never refused, nor moved to another model (docs/quy-uoc-dev.md). The layers, in agy_acp's docstring: only
+# `agy acp` (its MCP servers are set per session), the bot's own hub entry as "javis" and an empty server over every
+# server of agy's shared HOME config, permission requests rejected unless they call "javis", `--sandbox` in an empty
+# folder, and a tripwire that ends the turn on any native step. Set for the length of one narrow bot turn
+# (`_bot_turn_scope`), so every `_api_stream` call of that turn, borrowed eyes included, takes this path.
+_AGY_BOT_TURN: contextvars.ContextVar = contextvars.ContextVar("agy_bot_turn", default=None)
+
+
+@contextlib.contextmanager
+def _bot_turn_scope(brain, chat_id):
+    """Marks the code inside as one customer bot turn of `brain` (see `_AGY_BOT_TURN`)."""
+    token = _AGY_BOT_TURN.set({"brain": brain, "tag": f"bot:{chat_id}"})
+    try:
+        yield
+    finally:
+        _AGY_BOT_TURN.reset(token)
+
+
+def _agy_bot_cwd(tag) -> str:
+    """An empty folder of its own for one bot chat's Antigravity turn, emptied before each turn: no brain, no
+    `.agents` config, nothing a native step could read. Stable per chat, so agy does not collect a workspace per turn."""
+    p = Path(cfgmod.STATE_DIR) / "agy_bot_cwd" / hashlib.sha1(str(tag).encode("utf-8")).hexdigest()[:12]
+    try:
+        if p.exists():
+            shutil.rmtree(p, ignore_errors=True)
+        p.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        print(f"[antigravity bot] {p}: {type(e).__name__}: {e}", file=sys.stderr)
+    return str(p)
+
+
+def _agy_bot_hub_entry(brain, muc_quyen):
+    """The bot's own hub entry for agy_acp ("javis"): the bot's brain, its access level, X-Javis-Bot. None when the
+    bot has no tools this turn (no level, no brain, or the hub is off): agy_acp then passes a server with none."""
+    if not muc_quyen or muc_quyen not in chatbot_store.MUC_CO_TOOL or not brain or not _hub_enabled():
+        return None
+    headers = {"Authorization": f"Bearer {mcp_hub.hub_token()}", "X-Javis-Mode": muc_quyen,
+               "X-Javis-Vault": mcp_hub.vault_header_value(_brain_root(brain)), "X-Javis-Bot": "1"}
+    return antigravity_cli.hub_entry(mcp_hub.hub_url(), headers)
+
+
+def _agy_bot_rule(tools: bool, again: bool) -> str:
+    """Appended to a bot's instructions on Antigravity: the CLI's own tools are off and reaching for one ends the turn."""
+    head = ("Your previous attempt at this message reached for a tool you do not have here, so it was stopped and the "
+            "customer got nothing. " if again else "")
+    have = ("The only tools you may call are the ones of the MCP server named \"javis\"."
+            if tools else "You have no tools in this chat.")
+    return ("\n\n# === TOOLS IN THIS CHAT ===\n" + head + "You are answering a customer. Do not use any file, "
+            "terminal, browser, search or web tool of your own: they are switched off here, and reaching for one "
+            "ends the turn without an answer. " + have + " Answer from the documents and the conversation above.")
+
+
+# How the owner's notice of a tripped Antigravity bot turn starts (`_agy_bot_tripped`), in both languages.
+_AGY_TRIP_HEAD = ("Antigravity CLI dừng lượt này", "Antigravity CLI stopped this turn")
+
+
+def _agy_bot_tripped_notice(step: str, twice: bool = True) -> str:
+    """The owner's line when a bot turn on Antigravity reached for the CLI's own tools: on both tries, or on the only
+    one when the bot's own tools had already run (asking again would run them twice)."""
+    if twice:
+        return localefmt.chu(
+            f"{_AGY_TRIP_HEAD[0]} hai lần vì model cố dùng công cụ riêng của CLI ({step[:60]}), thứ bot không được "
+            "dùng. Khách chưa nhận câu trả lời nào. Ghi rõ trong vai trò của Agent là chỉ trả lời từ tài liệu, rồi "
+            "nhắn thử lại.",
+            f"{_AGY_TRIP_HEAD[1]} twice because the model reached for the CLI's own tools ({step[:60]}), which the "
+            "bot may not use. The customer got no answer. Say in the Agent's role to answer only from its documents, "
+            "then try again.")
+    return localefmt.chu(
+        f"{_AGY_TRIP_HEAD[0]} vì model cố dùng công cụ riêng của CLI ({step[:60]}), thứ bot không được dùng, sau khi "
+        "đã dùng công cụ của bot. Javis không hỏi lại để công cụ đó không chạy hai lần. Khách chưa nhận câu trả lời "
+        "nào. Ghi rõ trong vai trò của Agent là chỉ trả lời từ tài liệu, rồi nhắn thử lại.",
+        f"{_AGY_TRIP_HEAD[1]} because the model reached for the CLI's own tools ({step[:60]}), which the bot may not "
+        "use, after the bot's own tools had run. Javis does not ask again, so those tools do not run twice. The "
+        "customer got no answer. Say in the Agent's role to answer only from its documents, then try again.")
+
+
+def _agy_bot_tripped(err) -> bool:
+    """`err` is the owner's notice of a tripped Antigravity bot turn (`_agy_bot_tripped_notice`)."""
+    t = str(err or "").lstrip("⚠ ").strip()
+    return t.startswith(_AGY_TRIP_HEAD)
+
+
+async def _antigravity_bot_stream(model, messages, reasoning="off", *, brain=None, tag="bot", muc_quyen=None):
+    """A customer bot's turn on Antigravity CLI (issue #2314), the `_api_stream` contract.
+
+    Same model the owner picked, held to the bot's access (`_AGY_BOT_TURN`). `muc_quyen` set: the bot's hub tools at
+    that level; None: no tools. The answer is held until the turn ends: a turn the tripwire stopped is dropped, text
+    and all, and asked again once on the same model with a firmer line. Stopped again, or stopped after a hub tool
+    already ran (asking again would run it twice, the rule of `engine.thu_lai_khi_tam_thoi`): the owner's notice.
+    """
+    sys_txt, prompt = _claude_sub_tach(messages)
+    hub = _agy_bot_hub_entry(brain, muc_quyen)
+    tripped = ""
+    for again in (False, True):
+        g = antigravity_cli.AntigravityCLI(cwd=_agy_bot_cwd(tag), tag=tag, model=model or None,
+                                           instructions=str(sys_txt or "") + _agy_bot_rule(hub is not None, again))
+        g.mode = "suggest"
+        g.bot_turn = True
+        g.hub_entry = hub
+        held = []
+        ran_tool = False
+        async for ev in _cli_sub_doc(g, _cli_do_sau_khac(g, antigravity_cli, reasoning, prompt), model):
+            if ev.get("type") in ("tool_call", "usage", "meta"):
+                ran_tool = ran_tool or ev.get("type") == "tool_call"
+                yield ev
+            else:
+                held.append(ev)
+        tripped = str(getattr(g, "bot_tripped", "") or "")
+        if not tripped:
+            for ev in held:
+                yield ev
+            return
+        if ran_tool:
+            yield {"type": "error", "content": _agy_bot_tripped_notice(tripped, twice=False)}
+            return
+    yield {"type": "error", "content": _agy_bot_tripped_notice(tripped)}
+
+
 def _grok_sub_stream(model, messages, reasoning="off", *, brain=None, tag="chat",
                      mode="suggest"):
     """Gói SuperGrok / X Premium+ (Grok Build CLI) cho đường CHAT-THUẦN của `_api_stream`.
@@ -5667,6 +5810,10 @@ def _api_stream_goc(prov, key, model, messages, reasoning="off"):
         return engine.openai_responses_stream(creds.get("access_token", ""), creds.get("account_id", ""),
                                               _codex_safe_model(model), messages, reasoning)
     if prov == "antigravity-cli":
+        bot = _AGY_BOT_TURN.get()
+        if bot is not None:
+            # Issue #2314: inside a customer bot's turn, Antigravity answers in its isolated ACP session, with no tools.
+            return _antigravity_bot_stream(model, messages, reasoning, **bot)
         return _antigravity_sub_stream(model, messages, reasoning)
     if prov == "grok-cli":
         return _grok_sub_stream(model, messages, reasoning)
@@ -7368,6 +7515,14 @@ async def cli_updates_status(auto: bool = Query(False), fresh: bool = Query(Fals
             _start_cli_update(name, info.get("latest") or "")
         info["running"] = _cli_update_running(name)
         infos[name] = info
+    # Grok Build and Antigravity (2026-12-14): no registry to compare with, so no update on page open; the card shows the
+    # version, the switch and the last try, and its button runs `<cli> update` (POST /grok/update, /antigravity/update).
+    for name in cli_self_update.NAMES:
+        try:
+            infos[name] = await asyncio.to_thread(cli_self_update.info, name)
+        except Exception as e:  # noqa: BLE001
+            print(f"[cli updates] {name}: {type(e).__name__}: {e}", file=sys.stderr)
+            infos[name] = {"found": False}
     return infos
 
 
@@ -7566,7 +7721,7 @@ def antigravity_status():
 
 async def _cap_nhat_agy(ly_do: str) -> dict:
     """Chạy `agy update` ở worker; bản đổi thì bỏ danh sách model đang nhớ để model mới hiện ngay."""
-    kq = await asyncio.to_thread(agy_update.cap_nhat, ly_do)
+    kq = await asyncio.to_thread(cli_self_update.run_agy, ly_do)   # one `agy update` at a time with the card's button
     if kq.get("doi"):
         _PROV_MODELS_CACHE.pop("antigravity-cli", None)
         print(f"[agy update] {kq.get('truoc')} -> {kq.get('sau')} ({ly_do})", file=sys.stderr)
@@ -7590,12 +7745,31 @@ async def _tu_cap_nhat_agy():
         await asyncio.sleep(180)
         while True:
             try:
-                if agy_update.den_han() and antigravity_cli.find_antigravity_cli():
+                # 2026-12-14: the switch on the Antigravity card turns the daily try off too, not only the variable.
+                if cli_self_update.setting_on("agy") and agy_update.den_han() and antigravity_cli.find_antigravity_cli():
                     await _cap_nhat_agy("tu_dong")
             except Exception as e:
                 print(f"[agy update] vòng tự cập nhật lỗi: {type(e).__name__}: {e}", file=sys.stderr)
             await asyncio.sleep(3600)
     asyncio.create_task(_vong())
+
+
+@app.on_event("startup")
+async def _grok_daily_update():
+    """Run `grok update` once a day (2026-12-14), with the switch on the Grok Build card or JAVIS_GROK_AUTO_UPDATE=0 to
+    stop it. Javis turns the CLI's own updater off for every turn (grok_cli._grok_env), and nothing else updated it, so a
+    machine kept the Grok Build it was installed with and new Grok models never showed. Starts 4 minutes after start-up,
+    apart from the Claude Code and Antigravity loops."""
+    async def _loop():
+        await asyncio.sleep(240)
+        while True:
+            try:
+                if cli_self_update.enabled("grok") and cli_self_update.due("grok") and cli_self_update.find("grok"):
+                    await _update_self_cli("grok", "auto")
+            except Exception as e:  # noqa: BLE001
+                print(f"[grok update] daily loop: {type(e).__name__}: {e}", file=sys.stderr)
+            await asyncio.sleep(3600)
+    asyncio.create_task(_loop())
 
 
 @app.post("/antigravity/check")
@@ -8409,29 +8583,12 @@ def _companion_packs() -> list:
         return []
 
 
-# The Javis Gate card of the Apps page (#1726, owner 2026-11-24): the brain the Gate uses when an outside AI
-# names none (claude.ai cannot send a header). The rules live in gate_brain.py; the card is dashboard/gate-brain.js.
+# The Javis Gate card of the Apps page (#1726): whether the Gate package is installed, its page, and the brain the Gate
+# writes to when an outside AI names none (the owner's starred brain, gate_brain.py). The card is dashboard/gate-brain.js.
 @app.get("/gate/brains")
 def gate_brains_get():
     import gate_brain
     return gate_brain.card_state()
-
-
-@app.post("/gate/default-brain")
-async def gate_default_brain_set(request: Request):
-    """Body {"brain": "<brain folder>"}; "" means "Brain used last", the behaviour before the selector."""
-    import gate_brain
-    try:
-        data = await request.json()
-    except Exception:  # noqa: BLE001
-        data = None
-    if not isinstance(data, dict) or not isinstance(data.get("brain", ""), str):
-        return JSONResponse({"ok": False, "error": localefmt.chu("Dữ liệu không hợp lệ", "Invalid data")},
-                            status_code=400)
-    ok, err = await asyncio.to_thread(gate_brain.set_default, data.get("brain") or "")
-    if not ok:
-        return JSONResponse({"ok": False, "error": err}, status_code=400)
-    return {"ok": True, "default": gate_brain.configured_folder()}
 
 
 # Trang Gói: xem, cài từ .zip, bật tắt, gỡ. Router riêng vì main.py đã quá dài; xem
@@ -9477,6 +9634,9 @@ async def settings_set(section: str = Form(...), data: str = Form("{}")):
             m[claude_update.SETTING_KEY] = patch[claude_update.SETTING_KEY] is True
         if codex_update.SETTING_KEY in patch:   # the same switch on the ChatGPT card, for Codex (2026-12-08)
             m[codex_update.SETTING_KEY] = patch[codex_update.SETTING_KEY] is True
+        for key in cli_self_update.SETTING_KEYS.values():   # the Grok Build and Antigravity cards (2026-12-14)
+            if key in patch:
+                m[key] = patch[key] is True
         # Legacy trực tiếp (tương thích ngược)
         for k in ("engine", "claude_model", "openrouter_model"):
             if k in patch:
@@ -9686,7 +9846,8 @@ async def settings_set(section: str = Form(...), data: str = Form("{}")):
         return JSONResponse({"ok": False, "error": localefmt.chu("section không hợp lệ", "invalid section")}, status_code=400)
 
     cfgmod.write_settings(cfg)
-    _only_switches = bool(patch) and set(patch) <= {claude_update.SETTING_KEY, codex_update.SETTING_KEY}
+    _only_switches = bool(patch) and set(patch) <= ({claude_update.SETTING_KEY, codex_update.SETTING_KEY}
+                                                     | set(cli_self_update.SETTING_KEYS.values()))
     if section == "model" and not _only_switches:
         # 2026-12-03: a saved order, a new key or a new auth mode can leave MAIN on a Claude Code that is not signed in.
         # The CLI's cached word only (the Models page asked it while drawing): a save never waits on the CLI.
@@ -10510,9 +10671,9 @@ async def health(request: Request):
     cli = _HEALTH_CLI.get()
     out = {"status": "ok", "claude_cli_available": cli is not None}
     # 2026-11-10: the probe is public (watchdog, uptime checks, the CLI). The two absolute paths, which usually give
-    # away the OS user and the install folder, go only to a signed-in session or to this machine itself.
+    # away the OS user and the install folder, go only to the owner's signed-in session or to this machine itself.
     if (not cfgmod.gate_active() or _direct_local_request(request)
-            or cfgmod.valid_session(request.cookies.get("javis_session", ""))):
+            or cfgmod.session_user(request.cookies.get("javis_session", "")) == identity.OWNER_ID):
         out["claude_cli"] = cli or "NOT FOUND"
         out["cwd"] = CLAUDE_CWD
     return out
@@ -30397,14 +30558,8 @@ async def _tg_answer(text, meta=None, progress=None, channel="telegram", bot=Non
         _tried = []
         while isinstance(out, str) and not _hop_acted[0] and len(_tried) < REROUTE_MAX_HOPS:
             _acc = _tg_turn_account(sess, prov)
-            if bot and prov in BOT_UNSAFE_CLI and out == _bot_unsafe_cli_notice(prov):
-                # Issue #2314: this CLI cannot answer customers and nothing ran. Checked first, so the refusal is never
-                # read as a quota or sign-in error that would rest the owner's account.
-                if not chatbot_store.quota_fallback_on(bot):
-                    break
-                _why = "unsupported"
-            elif (not bot or chatbot_store.quota_fallback_on(bot)) and _tg_quota_out(out, prov, kind, api_key, mcfg,
-                                                                                    account=_acc):
+            if (not bot or chatbot_store.quota_fallback_on(bot)) and _tg_quota_out(out, prov, kind, api_key, mcfg,
+                                                                                  account=_acc):
                 _why = "quota"
             elif _tg_signin_out(out, _tg_signin_card(prov, kind, api_key), account=_acc):
                 _why = "signin"
@@ -30883,28 +31038,6 @@ def _bot_turn_messages(lich_su, text, images):
     return lich_su[:-1] + [{"role": "user", "content": _bot_lich_su_chu(text, images)}]
 
 
-# Issue #2314: a customer bot never runs on Antigravity CLI. `agy` always loads the MCP servers of the shared HOME
-# config (`antigravity_cli._duong_mcp_home`), where the `javis` entry is whatever the last Antigravity engine wrote:
-# often the owner's brain at the owner's access level, with no bot mark. It also keeps its own file and terminal
-# tools; no flag drops either for one turn. So a stranger would drive a model that can reach the owner's hub, and
-# in practice the turn calls those tools, fails, and ends empty. Grok Build writes its hub into the working folder's
-# config and denies tools by flag, so it stays. The bot answers on the next route when its owner allowed that
-# (`quota_fallback`); otherwise the owner reads this line on the bot card.
-BOT_UNSAFE_CLI = ("antigravity-cli",)
-
-
-def _bot_unsafe_cli_notice(prov: str) -> str:
-    return "⚠ " + localefmt.chu(
-        f"{_route_name(prov)} chưa dùng được cho bot trả lời khách: CLI này luôn nạp cấu hình MCP dùng chung của "
-        "máy (có hub của chủ) và công cụ đọc file, chạy lệnh riêng của nó, không tắt riêng cho một lượt được. "
-        "Đổi model của bot sang Claude Code, ChatGPT, Grok Build hay một model API, hoặc cho bot trả lời bằng model kế "
-        "tiếp trong ô cài đặt của bot.",
-        f"{_route_name(prov)} cannot answer customers yet: this CLI always loads the machine's shared MCP config "
-        "(with the owner's hub) and keeps its own file and terminal tools, with no way to switch them off for one "
-        "turn. Switch the bot's model to Claude Code, ChatGPT, Grok Build or an API model, or let the bot answer on "
-        "the next model in its settings.")
-
-
 async def _bot_tra_loi(text, *, sess, sysprompt, prov, api_key, api_model, reasoning,
                        progress, runtime_trace, brain=None, chat_id="", images=None, clock=""):
     """Một lượt của Bot chuyên trách. MỘT đường duy nhất cho CẢ TÁM bộ não.
@@ -30936,8 +31069,6 @@ async def _bot_tra_loi(text, *, sess, sysprompt, prov, api_key, api_model, reaso
     `_bot_tra_loi_co_tool`. Hai đường tách hẳn nhau CÓ CHỦ Ý: đường này phải soi được bằng mắt
     là không có tool nào, và một test canh đúng thân hàm này (test_chatbot_cach_ly.py mục B2).
     """
-    if prov in BOT_UNSAFE_CLI:
-        return _bot_unsafe_cli_notice(prov)
     lich_su = _bot_history(sess)
     lich_su.append({"role": "user", "content": _bot_lich_su_chu(text, images)})
     _trim_bot_history(lich_su)
@@ -31044,6 +31175,9 @@ def _bot_stream_co_tool(prov, key, model, messages, reasoning, tools, route,
             # Bốn lớp rào giữ đúng hợp đồng cách ly: xem `_claude_sub_stream_tools`.
             return _claude_sub_stream_tools(model, messages, reasoning, brain=brain,
                                             tag=tag_bot, mode=muc_quyen)
+        if prov == "antigravity-cli":
+            # Issue #2314: the bot's own hub entry in an isolated ACP session; the CLI's own tools stay off.
+            return _antigravity_bot_stream(model, messages, reasoning, brain=brain, tag=tag_bot, muc_quyen=muc_quyen)
         return engine.anthropic_chat_with_mcp(key, model, messages, reasoning, tools, route)
 
     # Nhà cung cấp gãy tạm thời thì thử lại - nhưng dừng ngay khi tool đầu tiên đã chạy, vì từ
@@ -31121,8 +31255,6 @@ async def _bot_tra_loi_co_tool(text, *, sess, sysprompt, prov, api_key, api_mode
     rò tài liệu: hỏi một câu vu vơ đúng lúc có file khác vừa sinh ra là nhận được nó. Bot muốn
     đưa file cho khách thì nói đường dẫn trong câu trả lời.
     """
-    if prov in BOT_UNSAFE_CLI:
-        return _bot_unsafe_cli_notice(prov)
     lich_su = _bot_history(sess)
     lich_su.append({"role": "user", "content": _bot_lich_su_chu(text, images)})
     _trim_bot_history(lich_su)
@@ -31138,11 +31270,12 @@ async def _bot_tra_loi_co_tool(text, *, sess, sysprompt, prov, api_key, api_mode
     # vault_root = brain CỦA BOT. Đây là một tham số, không phải một quy ước - truyền nhầm brain
     # của chủ vào đây là mở toang đúng thứ cả tính năng này đang giữ.
     tools, route = [], {}
-    # Grok Build và Antigravity là CLI có lệnh máy riêng, chưa có đường công cụ HẸP nào giữ được rào của
-    # hai mức này (chỉ brain của bot, không lệnh máy). Trước 0.85.3 chúng không có nhánh nào ở
-    # `_bot_stream_co_tool` và rơi vào lời gọi Anthropic API với khoá sai: lượt nào cũng hỏng rồi mới
-    # lùi về chỉ chat. Giờ nói thẳng ngay từ đầu: lượt này không công cụ, và chủ biết đường ra.
-    cli_khong_tool = prov in ("grok-cli", "antigravity-cli")
+    # Grok Build là CLI có lệnh máy riêng, chưa có đường công cụ HẸP nào giữ được rào của hai mức này (chỉ
+    # brain của bot, không lệnh máy). Trước 0.85.3 nó không có nhánh nào ở `_bot_stream_co_tool` và rơi vào
+    # lời gọi Anthropic API với khoá sai: lượt nào cũng hỏng rồi mới lùi về chỉ chat. Giờ nói thẳng ngay từ
+    # đầu: lượt này không công cụ, và chủ biết đường ra. Antigravity has that narrow path since issue #2314
+    # (`_antigravity_bot_stream`): the bot's hub tools in an isolated ACP session.
+    cli_khong_tool = prov == "grok-cli"
     try:
         if not cli_khong_tool:
             # for_bot=True: khách lạ đang lái model, nên tool chỉ-của-chủ (bộ phán xử, 0.77.0) bị bỏ khỏi danh sách.
@@ -31172,6 +31305,10 @@ async def _bot_tra_loi_co_tool(text, *, sess, sysprompt, prov, api_key, api_mode
             progress=progress, runtime_trace=runtime_trace, prov=prov, api_model=api_model)
         if out_ or not tools:
             return out_, loi_, False
+        if any(_agy_bot_tripped(x) for x in loi_):
+            # The model reached for Antigravity's own tools: a run without the hub would not change that, and the
+            # warning below would send the owner to another model (issue #2314).
+            return "", loi_, False
         print(f"[bot {prov} chat {chat_id}] vòng tool rỗng ({loi_[0] if loi_ else '?'}), "
               f"trả lời lại KHÔNG tool", file=__import__('sys').stderr)
         out2, loi2 = await _bot_doc_stream(
@@ -31386,15 +31523,18 @@ async def _tg_answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg,
                     if _mo_ta:
                         text = borrowed_eyes.turn_text(text, _mo_ta, len(_anh))
         elif _muc in chatbot_store.MUC_CO_TOOL:
-            return await _bot_tra_loi_co_tool(
-                text, sess=sess, sysprompt=_sys_bot, prov=prov, api_key=api_key,
-                api_model=api_model, reasoning=reasoning, progress=_p,
-                runtime_trace=runtime_trace, brain=brain, chat_id=chat_id, muc_quyen=_muc, images=_anh, clock=_clock)
+            with _bot_turn_scope(brain, chat_id):   # issue #2314: Antigravity answers isolated (`_AGY_BOT_TURN`)
+                return await _bot_tra_loi_co_tool(
+                    text, sess=sess, sysprompt=_sys_bot, prov=prov, api_key=api_key,
+                    api_model=api_model, reasoning=reasoning, progress=_p,
+                    runtime_trace=runtime_trace, brain=brain, chat_id=chat_id, muc_quyen=_muc, images=_anh,
+                    clock=_clock)
         else:
-            return await _bot_tra_loi(text, sess=sess, sysprompt=_sys_bot,
-                                      prov=prov, api_key=api_key, api_model=api_model,
-                                      reasoning=reasoning, progress=_p, runtime_trace=runtime_trace,
-                                      brain=brain, chat_id=chat_id, images=_anh, clock=_clock)
+            with _bot_turn_scope(brain, chat_id):
+                return await _bot_tra_loi(text, sess=sess, sysprompt=_sys_bot,
+                                          prov=prov, api_key=api_key, api_model=api_model,
+                                          reasoning=reasoning, progress=_p, runtime_trace=runtime_trace,
+                                          brain=brain, chat_id=chat_id, images=_anh, clock=_clock)
     # ===== Hệ Tiết kiệm cho kênh NGOÀI dashboard =====
     #
     # Tới 0.23.1, cả Tối ưu lẫn Siêu tiết kiệm chỉ được nối vào đúng handler WebSocket của
@@ -39742,6 +39882,40 @@ async def plan_limits_get(goi: int = 0):
                "grok": plan_limits.ten_goi(grok_k.get("plan") or "", "grok"), "agy": ""}
     return {"claude": d.get("claude"), "codex": d.get("codex"), "grok": d.get("grok"), "agy": d.get("agy"),
             "plan": co_goi, "ten_goi": ten, "nguong": {"canh_bao": plan_limits.CANH_BAO, "sat": plan_limits.SAT}}
+
+
+async def _update_self_cli(name: str, reason: str) -> dict:
+    """Update Grok Build or Antigravity on a worker thread; when the version moved, read the model list again and name
+    the models that are new (cli_self_update, 2026-12-14)."""
+    pid = cli_self_update.PROVIDER[name]
+    before = set((_PROV_MODELS_CACHE.get(pid) or {}).get("ids") or [])
+    res = await asyncio.to_thread(cli_self_update.update, name, reason)
+    if res.get("changed"):
+        _PROV_MODELS_CACHE.pop(pid, None)
+        try:
+            got = await provider_models_index(pid, refresh=True)
+        except Exception as e:  # noqa: BLE001 - the update itself still counts; the card reads the list again
+            print(f"[{name} update] model list after the update: {type(e).__name__}: {e}", file=sys.stderr)
+            got = {}
+        ids = got.get("models") or []
+        # Only a list the CLI really gave counts as new: the built-in fallback is not news.
+        res["new_models"] = [x for x in ids if x not in before] if before and got.get("live") else []
+        res["models"] = len(ids)
+    print(f"[{name} update] {res.get('from') or '?'} -> {res.get('to') or '?'} ({reason})"
+          + (f": {res.get('error')}" if res.get("error") else ""), file=sys.stderr)
+    return res
+
+
+@app.post("/grok/update")
+async def grok_update_now():
+    """The Update button on the Grok Build card: run `grok update` now and read the model list again."""
+    return await _update_self_cli("grok", "manual")
+
+
+@app.post("/antigravity/update")
+async def antigravity_update_now():
+    """The Update button on the Antigravity card: run `agy update` now and read the model list again."""
+    return await _update_self_cli("agy", "manual")
 
 
 # The Browser page (2026-12, spec docs/dev/2026-12-trinh-duyet-tren-javis-spec.txt): a real Chromium on this machine,
