@@ -1506,7 +1506,10 @@
     var g = ch === "messenger" ? ["fb", "f"] : /^zalo/.test(ch || "") ? ["zl", "Z"] : ch === "instagram" ? ["ig", "ig"] : ch === "telegram" ? ["tg", "tg"] : ["ot", "•"];
     return '<i class="ib-ch ch-' + g[0] + '">' + g[1] + "</i>";
   }
-  function custName(c) { return (c && (c.customer_name || c.title)) || "Khách"; }
+  function isGrp(c) { return !!c && c.chat_type === "group"; }
+  function custName(c) { if (isGrp(c)) return c.title || "Nhóm chưa rõ tên"; return (c && (c.customer_name || c.title)) || "Khách"; }
+  function grpAv(c, cls) { return isGrp(c) ? '<span class="ib-av mk-grpav' + (cls ? " " + cls : "") + '" style="--h:' + hue(c.external_chat_id || c.id) + '">' + (ic("users") || "👥") + "</span>" : ""; }
+  function cAvatar(c, cls) { return grpAv(c, cls) || avatar(custName(c), c.customer_external_id || c.id, cls); }
   function phoneOf(c) { return (c && (c.contact || c.customer_phone || c.phone)) || ""; }
   function tagChips(tags, max) {
     tags = tags || []; var more = tags.length > max ? '<i class="mk-tg more">+' + (tags.length - max) + "</i>" : "";
@@ -1540,8 +1543,8 @@
       var a = ibAccOf(c), name = custName(c);
       var who = c.last_sender_type && c.last_sender_type !== "customer" ? (c.last_sender_type === "ai" || c.last_sender_type === "bot" ? "AI: " : "Bạn: ") : "";
       var mode = c.mode === "ai" ? '<i class="ib-md md-ai">AI trực</i>' : c.mode === "human" ? '<i class="ib-md">Bạn trả lời</i>' : "";
-      return '<button class="ib-c' + (c.id === state.ib.conv ? " on" : "") + (c.unread_count ? " unread" : "") + '" data-conv="' + c.id + '">' + avatar(name, c.customer_external_id || c.id) +
-        '<span class="ib-cm"><span class="ib-c1"><b>' + esc(name) + "</b><time>" + esc(ibTime(c.last_message_at)) + "</time></span>" +
+      return '<button class="ib-c' + (c.id === state.ib.conv ? " on" : "") + (c.unread_count ? " unread" : "") + '" data-conv="' + c.id + '">' + cAvatar(c) +
+        '<span class="ib-cm"><span class="ib-c1"><b>' + (isGrp(c) ? '<i class="mk-grp">Nhóm</i>' : "") + esc(name) + "</b><time>" + esc(ibTime(c.last_message_at)) + "</time></span>" +
         '<span class="ib-c2"><span class="ib-pv">' + esc(who + ibPreview(c).slice(0, 90)) + "</span>" + (c.unread_count ? '<i class="ib-un">' + (c.unread_count > 99 ? "99+" : c.unread_count) + "</i>" : "") + "</span>" +
         '<span class="ib-c3">' + chanChip(c.channel || a.channel) + (multi ? '<span class="mk-acc">' + esc(a.label || c.channel_title || "") + "</span>" : "") + mode + (asgOf(c) ? '<i class="ib-asg">' + esc(STAFF && asgOf(c) === STAFF.id ? "Tôi" : (c.assignee_name || asgName(asgOf(c)))) + "</i>" : "") + tagChips(c.tags, 2) + (c.pinned ? '<i class="ib-pin">★</i>' : "") + "</span></span></button>";
     }).join("");
@@ -1593,7 +1596,8 @@
       var mm = ibMedia(m), txt = mm.chu;
       var body = mm.html + (txt ? '<div class="ib-t">' + esc(txt).replace(/\n/g, "<br>") + "</div>" : "");
       var meta = mine ? (who === "ai" || who === "bot" ? '<span class="ib-who">AI</span> ' : who === "human" && m.sender_name && m.sender_name !== "Bạn" ? '<span class="ib-who">' + esc(m.sender_name) + "</span> " : who === "system" ? "Hệ thống · " : "") + esc(hhmm(m.created_at)) + (who === "human" || who === "owner" || who === "ai" || who === "bot" ? " ✓ Đã gửi" : "") : esc(hhmm(m.created_at));
-      return sep + '<div class="ib-row ' + (mine ? "me" : "them") + '">' + (mine ? "" : avatar(name, seed, "sm")) + '<div class="ib-msg w-' + esc(who) + (mm.html ? " has-media" : "") + '"><div class="ib-b">' + (body || "&nbsp;") + '<small class="ib-meta">' + meta + "</small></div></div></div>";
+      var gs = !mine && isGrp(c) ? (m.sender_name || "Thành viên") : "";
+      return sep + '<div class="ib-row ' + (mine ? "me" : "them") + '">' + (mine ? "" : gs ? avatar(gs, m.sender_id || gs, "sm") : avatar(name, seed, "sm")) + '<div class="ib-msg w-' + esc(who) + (mm.html ? " has-media" : "") + '">' + (gs ? '<small class="mk-gsn" style="--h:' + hue(m.sender_id || gs) + '">' + esc(gs) + "</small>" : "") + '<div class="ib-b">' + (body || "&nbsp;") + '<small class="ib-meta">' + meta + "</small></div></div></div>";
     }).join("") || '<div class="ib-empty">Chưa có tin.</div>';
   }
   function ibTopHtml() {
@@ -1601,7 +1605,7 @@
     var kind = /comment/.test(String(c.kind || c.chat_type || "")) ? "Bình luận" : c.chat_type === "group" ? "Nhóm" : "Tin nhắn";
     var st = '<label class="ib-sel st' + (c.hidden ? " done" : "") + '"><i></i><select data-ibset="status"><option value="open">Đang mở</option><option value="done"' + (c.hidden ? " selected" : "") + ">Đã xong</option></select></label>";
     var rp = '<label class="ib-sel">' + ic("bot") + '<select data-ibset="mode"><option value="human">Tôi trả lời</option><option value="ai"' + (isAi ? " selected" : "") + (hasBot ? "" : " disabled") + ">AI trả lời" + (hasBot ? "" : " (chưa có bot)") + "</option></select></label>";
-    return '<div class="ib-head"><button class="ib-ibtn ib-back" data-ib="back" title="Về danh sách">' + ic("arrow-left") + "</button>" + avatar(custName(c), c.customer_external_id || c.id) + '<div class="ib-who-b"><b>' + esc(custName(c)) + "</b><small>" + chanChip(c.channel || a.channel) + " " + esc(a.label || c.channel_title || "") + " · " + kind + (phoneOf(c) ? " · " + esc(phoneOf(c)) : "") + "</small></div>" +
+    return '<div class="ib-head"><button class="ib-ibtn ib-back" data-ib="back" title="Về danh sách">' + ic("arrow-left") + "</button>" + cAvatar(c) + '<div class="ib-who-b"><b' + (isGrp(c) ? ' class="mk-gname" title="' + esc(custName(c)) + '"' : "") + '>' + esc(custName(c)) + "</b><small>" + chanChip(c.channel || a.channel) + " " + esc(a.label || c.channel_title || "") + " · " + kind + (phoneOf(c) ? " · " + esc(phoneOf(c)) : "") + "</small></div>" +
       '<div class="ib-tools">' + st + asgSel(c) + rp +
       '<button class="ib-ibtn" data-ib="tag" title="Gắn thẻ">' + ic("tag") + "</button>" +
       '<button class="ib-ibtn" data-ib="menu" title="Thêm">' + ic("ellipsis") + "</button>" +
@@ -1629,7 +1633,7 @@
     var c = state.ib.cur; if (!c || !state.ib.conv) return '<div class="ib-empty">Chọn hội thoại để xem thông tin khách.</div>';
     var a = ibAccOf(c), ad = (c.metadata || {}).ad;
     var tags = (c.tags || []).map(function (t) { return '<i class="mk-tg" style="--tc:' + esc(t.color || "#888") + '">' + esc(t.name) + '<b data-untag="' + t.id + '" title="Gỡ thẻ">×</b></i>'; }).join("");
-    return '<div class="ii-hd">' + avatar(custName(c), c.customer_external_id || c.id, "lg") + "<b>" + esc(custName(c)) + "</b><small>" + chanChip(c.channel || a.channel) + " " + esc(a.label || "") + "</small></div>" +
+    return '<div class="ii-hd">' + cAvatar(c, "lg") + "<b>" + esc(custName(c)) + "</b><small>" + chanChip(c.channel || a.channel) + " " + esc(a.label || "") + "</small></div>" +
       '<section><h4>Liên hệ</h4><label>Số điện thoại<input data-ct="phone" value="' + esc(phoneOf(c)) + '" placeholder="Chưa có" inputmode="tel"></label><label>Email<input data-ct="email" value="' + esc(c.email || "") + '" placeholder="Chưa có" inputmode="email"></label></section>' +
       (a.client_name ? "<section><h4>Thuộc khách hàng</h4><p>" + esc(a.client_name) + "</p></section>" : "") +
       (state.as.on ? "<section><h4>Phụ trách</h4><p>" + esc(asgOf(c) ? (STAFF && asgOf(c) === STAFF.id ? "Bạn" : (c.assignee_name || asgName(asgOf(c)))) : "Chưa phân công") + "</p></section>" : "") +
@@ -1706,7 +1710,7 @@
     var a = ibAccOf(c);
     return (state.tpl || []).filter(function (t) { return !t.client || !a.client || t.client === a.client; });
   }
-  function fillTpl(text, c) { var n = custName(c); return String(text || "").replace(/\{ten\}/gi, n === "Khách" ? "anh/chị" : n); }
+  function fillTpl(text, c) { var n = isGrp(c) ? "Khách" : custName(c); return String(text || "").replace(/\{ten\}/gi, n === "Khách" ? "anh/chị" : n); }
   function popTpl(btn, query) {
     var c = state.ib.cur, q = normTxt(query || "");
     var list = tplFor(c).filter(function (t) { return !q || normTxt(t.short + " " + t.title + " " + t.text).indexOf(q) >= 0; });
@@ -1937,7 +1941,7 @@
     if (c && state.ib.cur && c.id === state.ib.cur.id) need = state.ib.msgs.filter(function (m) { return m.sender_type === "customer" && m.text; }).slice(-3).map(function (m) { return String(m.text).slice(0, 200); }).join(" | ");
     var cl = (c ? a.client : "") || state.clientFilter || "";
     var body = '<div class="crm-form"><label>Khách hàng (đơn vị)' + clientSel("lmClient", cl, "- Chọn khách hàng -").replace("<select ", '<select name="client" ') + "</label>" +
-      '<label>Họ tên<input name="full_name" value="' + esc(c ? (custName(c) === "Khách" ? "" : custName(c)) : "") + '"></label>' +
+      '<label>Họ tên<input name="full_name" value="' + esc(c && !isGrp(c) ? (custName(c) === "Khách" ? "" : custName(c)) : "") + '"></label>' +
       '<label>Số điện thoại *<input name="phone" inputmode="tel" value="' + esc(c ? phoneOf(c) : "") + '" placeholder="0912345678"></label>' +
       '<label>Chương trình / sản phẩm quan tâm<input name="program"></label>' +
       '<label class="full">Nhu cầu<textarea name="need" rows="3">' + esc(need) + "</textarea></label></div>";
@@ -2579,6 +2583,10 @@
     ".ib-more{display:block;width:calc(100% - 12px);margin:8px 6px;padding:9px;border-radius:10px;border:1px dashed var(--border,#ddd);background:transparent;color:var(--text2);font:inherit;cursor:pointer}",
     ".ib-av{--h:200;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;background:hsl(var(--h) 52% 44%);color:#fff;font-weight:700;font-size:14.5px;letter-spacing:.02em}",
     ".ib-av.sm{width:32px;height:32px;font-size:12px}.ib-av.lg{width:64px;height:64px;font-size:21px}",
+    ".mk-grpav{border-radius:30%}.mk-grpav svg,.mk-grpav i{width:55%;height:55%}",
+    ".mk-grp{display:inline-block;margin-right:5px;padding:0 6px;border-radius:6px;background:color-mix(in srgb,var(--accent,#2563eb) 14%,transparent);color:var(--accent,#2563eb);font-style:normal;font-size:10.5px;font-weight:700;line-height:17px;vertical-align:1px}",
+    ".ib-who-b b.mk-gname{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.25}",
+    ".mk-gsn{display:block;margin:0 0 2px 4px;font-size:11.5px;font-weight:600;color:hsl(var(--h) 55% 42%)}",
     ".ib-r{display:flex;flex-direction:column;overflow:hidden}",
     ".ib-top{padding:12px 16px;border-bottom:1px solid var(--border,#e2e5ea);display:flex;flex-direction:column;gap:6px}",
     ".ib-head{display:flex;align-items:center;gap:12px;min-width:0}",
