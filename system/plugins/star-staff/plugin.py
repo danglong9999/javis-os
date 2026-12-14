@@ -84,8 +84,33 @@ def _hash(pw: str, salt: str = "") -> tuple:
         return hashlib.pbkdf2_hmac("sha256", pw.encode("utf-8"), salt.encode("utf-8"), 120_000).hex(), salt
 
 
+# Quyền thêm, chủ tích cho từng người. Vai trò "Quản lý" = gợi ý tích sẵn tất cả; quyền thật là danh sách đã tích.
+PERMS = [
+    ("lead", "Xem, tạo, cập nhật Lead"),
+    ("assign", "Giao hội thoại cho người khác"),
+    ("tpl", "Thêm, sửa mẫu tin nhắn"),
+    ("bulk", "Gửi hàng loạt"),
+    ("bot", "Bật / tắt bot AI của kênh được giao"),
+    ("team", "Quản lý nhân viên trong kênh của mình (thêm, sửa, khoá, xem năng suất)"),
+]
+_PKEYS = [k for k, _ in PERMS]
+ROLES = {"nhanvien": "Nhân viên", "quanly": "Quản lý"}
+
+
+def _perms(s: dict) -> list:
+    if isinstance(s.get("perms"), list):
+        return [k for k in s["perms"] if k in _PKEYS]
+    return ["lead"] if s.get("lead", True) else []     # tài khoản tạo trước khi có ô quyền
+
+
+def _can(s: dict, p: str) -> bool:
+    return p in _perms(s)
+
+
 def _pub(s: dict) -> dict:
-    return {k: s.get(k) for k in ("id", "name", "username", "accounts", "lead", "active", "created", "last_seen")}
+    d = {k: s.get(k) for k in ("id", "name", "username", "accounts", "active", "created", "last_seen", "created_by")}
+    d.update(role=s.get("role") or "nhanvien", perms=_perms(s), lead="lead" in _perms(s))
+    return d
 
 
 # ---------------------------------------------------------------- phiên nhân viên
@@ -315,8 +340,9 @@ def _page(st: dict | None, msg: str = "") -> str:
                        '<label>Tên đăng nhập<input name="username" autocomplete="username" required autofocus></label>'
                        '<label>Mật khẩu<input name="password" type="password" autocomplete="current-password" required></label>'
                        '<button type="submit">Đăng nhập</button></form></body></html>')
-    me = {"id": st["id"], "name": st.get("name") or st.get("username"), "lead": bool(st.get("lead", True)),
-          "base": NV_PATH + "/api/", "staff": [{"id": s["id"], "name": s.get("name") or s.get("username")} for s in _staff() if s.get("active", True)]}
+    me = {"id": st["id"], "name": st.get("name") or st.get("username"), "lead": _can(st, "lead"), "perms": _perms(st),
+          "role": st.get("role") or "nhanvien",
+          "base": NV_PATH + "/api/"}
     return head + ('<header class="nv-top"><div><b>Star · Nhân viên</b> <span>' + H.escape(me["name"]) + '</span></div>'
                    '<form method="post" action="' + NV_PATH + '/logout"><button type="submit">Đăng xuất</button></form></header>'
                    '<main class="nv-main"><div id="root"></div></main>'
@@ -360,6 +386,70 @@ async def _form(request) -> dict:
 
 def _secure(request) -> bool:
     return request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "") == "https"
+
+
+def _lst(v) -> list:
+    return [str(x) for x in (v if isinstance(v, list) else ([v] if v not in (None, "") else [])) if str(x)]
+
+
+def _save(b: dict, actor: dict | None) -> dict:
+    """Thêm / sửa một tài khoản. actor=None là chủ (được hết). actor là quản lý: chỉ sửa nhân viên thường trong
+    kênh của mình, chỉ giao kênh của mình, chỉ cho quyền mình đang có (trừ quyền quản lý nhân viên)."""
+    sid = _clip(b.get("id"), 20)
+    name = _clip(b.get("name"), 60)
+    user = _clip(b.get("username"), 40).lower()
+    pw = str(b.get("password") or "").strip()
+    accs = _lst(b.get("accounts"))[:100]
+    if "perms" in b:
+        perms = [k for k in _lst(b.get("perms")) if k in _PKEYS]
+    else:
+        perms = ["lead"] if str(b.get("lead") or "1") in ("1", "true", "True") else []
+    role = str(b.get("role") or "nhanvien")
+    role = role if role in ROLES else "nhanvien"
+    if actor is not None:
+        role = "nhanvien"
+        own = set(actor.get("accounts") or [])
+        if not set(accs) <= own:
+            return {"ok": False, "error": "Chỉ giao được các kênh bạn đang phụ trách."}
+        allowed = set(_perms(actor)) - {"team"}
+        if not set(perms) <= allowed:
+            return {"ok": False, "error": "Chỉ cho được những quyền bạn đang có (trừ quyền quản lý nhân viên)."}
+    if not re.fullmatch(r"[a-z0-9._-]{3,40}", user or ""):
+        return {"ok": False, "error": "Tên đăng nhập 3-40 ký tự: chữ thường không dấu, số, dấu chấm, gạch."}
+    if not name:
+        return {"ok": False, "error": "Chưa nhập tên."}
+    if pw and len(pw) < 8:
+        return {"ok": False, "error": "Mật khẩu cần ít nhất 8 ký tự."}
+    with _LOCK:
+        items = _staff()
+        if any(x.get("username") == user and x.get("id") != sid for x in items):
+            return {"ok": False, "error": "Tên đăng nhập này đã có người dùng."}
+        st = next((x for x in items if x.get("id") == sid), None) if sid else None
+        if sid and st is None:
+            return {"ok": False, "error": "Không còn tài khoản này."}
+        if st is not None and actor is not None:
+            mgr = {"id": actor["id"], "accounts": actor.get("accounts") or []}
+            if st["id"] == actor["id"] or (st.get("role") or "nhanvien") != "nhanvien" or not (
+                    set(st.get("accounts") or []) <= set(mgr["accounts"]) and (st.get("accounts") or st.get("created_by") == actor["id"])):
+                return {"ok": False, "error": "Bạn không quản lý tài khoản này."}
+        if st is None:
+            if len(pw) < 8:
+                return {"ok": False, "error": "Mật khẩu cần ít nhất 8 ký tự."}
+            st = {"id": "nv_" + secrets.token_hex(4), "created": int(time.time()), "active": True,
+                  "created_by": actor["id"] if actor else "owner"}
+            items.append(st)
+        if pw:
+            st["pw_hash"], st["salt"] = _hash(pw)
+        was_active = st.get("active", True)
+        old = (sorted(_perms(st)), sorted(st.get("accounts") or []), st.get("role"))
+        st.update(name=name, username=user, accounts=accs, perms=perms, role=role)
+        st.pop("lead", None)
+        if "active" in b:
+            st["active"] = str(b.get("active")) in ("1", "true", "True")
+        _write("staff.json", items)
+    if pw or (was_active and not st.get("active", True)):
+        _drop_sessions(sid=st["id"])     # đổi mật khẩu / khoá thì đăng xuất mọi thiết bị của người đó
+    return {"ok": True, "staff": _pub(st), "changed": old != (sorted(perms), sorted(accs), role)}
 
 
 # ---------------------------------------------------------------- đăng ký
@@ -456,13 +546,120 @@ def register(ctx):
         if not st:
             return _deny()
         import star_marketing  # noqa: PLC0415
-        return _json(await star_marketing.mk_templates())
+        if request.method != "POST":
+            return _json(await star_marketing.mk_templates())
+        if not _can(st, "tpl"):
+            return _json({"ok": False, "error": "Tài khoản này không được sửa mẫu tin."}, 403)
+        b = await _form(request)
+        ok_cl = await _my_clients(st) | {""}
+        if str(b.get("client") or "") not in ok_cl:
+            return _json({"ok": False, "error": "Chỉ lưu mẫu cho khách hàng của kênh bạn được giao (hoặc dùng chung)."}, 403)
+        tid = str(b.get("id") or "")
+        if tid:
+            cur = next((x for x in ((await star_marketing.mk_templates()).get("templates") or []) if x.get("id") == tid), None)
+            if not cur or str(cur.get("client") or "") not in ok_cl:
+                return _json({"ok": False, "error": "Không có quyền với mẫu này."}, 403)
+
+        class _Req:   # mk_template_save chỉ đọc await request.json()
+            async def json(self):
+                return b
+        r = await star_marketing.mk_template_save(_Req())
+        if isinstance(r, dict) and r.get("ok"):
+            _log(st, "tpl_delete" if b.get("delete") else "tpl_save", tpl=tid or (r.get("template") or {}).get("id"))
+        return _json(r) if isinstance(r, dict) else r
+
+    def _peers(st: dict) -> list:
+        """Người có chung ít nhất một kênh với `st` (để giao việc / xem tên người phụ trách)."""
+        mine = set(st.get("accounts") or [])
+        return [s for s in _staff() if s["id"] == st["id"] or mine & set(s.get("accounts") or [])]
 
     async def nv_assignments(request, c=None):
         st = _me(request)
         if not st:
             return _deny()
-        return _json({"ok": True, "staff": [{"id": s["id"], "name": s.get("name") or s.get("username"), "active": s.get("active", True)} for s in _staff()]})
+        return _json({"ok": True, "staff": [{"id": s["id"], "name": s.get("name") or s.get("username"), "active": s.get("active", True)} for s in _peers(st)]})
+
+    # ---- bot AI của kênh được giao (quyền "bot") ----
+    def _bot_keys(b: dict) -> list:
+        out = []
+        for a in b.get("accounts") or []:
+            if isinstance(a, dict):
+                out.append(f"{a.get('channel')}:{a.get('id')}")
+            else:
+                out.append(str(a))
+        return out
+
+    async def nv_bots(request, c=None):
+        st = _me(request)
+        if not st:
+            return _deny()
+        if not _can(st, "bot"):
+            return _json({"ok": False, "error": "Tài khoản này không quản lý bot."}, 403)
+        mine = set(st.get("accounts") or [])
+        d = await _call("GET", "/chatbots", brain="")
+        bots = d.get("bots") if isinstance(d, dict) else d
+        out = []
+        for b in bots or []:
+            keys = _bot_keys(b)
+            if not mine & set(keys):
+                continue
+            lo = b.get("loi_luot")
+            out.append({"id": b.get("id"), "name": b.get("name"), "enabled": bool(b.get("enabled")), "accounts": keys,
+                        "agent_name": b.get("agent_name") or "", "muc_quyen": b.get("muc_quyen") or "",
+                        "loi_luot": (str(lo.get("loi") or lo.get("error") or "") if isinstance(lo, dict) else str(lo or ""))[:200] or None,
+                        "can": set(keys) <= mine})
+        return _json({"ok": True, "bots": out})
+
+    async def nv_bot(request, c=None):
+        st = _me(request)
+        if not st:
+            return _deny()
+        if not _can(st, "bot"):
+            return _json({"ok": False, "error": "Tài khoản này không quản lý bot."}, 403)
+        b = await _form(request)
+        bid = _clip(b.get("id"), 40)
+        d = await _call("GET", "/chatbots", brain="")
+        bots = d.get("bots") if isinstance(d, dict) else d
+        bot = next((x for x in bots or [] if x.get("id") == bid), None)
+        if not bot or not set(_bot_keys(bot)) <= set(st.get("accounts") or []):
+            return _json({"ok": False, "error": "Bot này trực cả kênh bạn không được giao, nhờ chủ bật / tắt."}, 403)
+        on = "0" if str(b.get("on")) in ("0", "false") else "1"
+        r = await _call("POST", "/chatbots/{bot_id}/enable", bot_id=bid, on=on)
+        if isinstance(r, dict) and r.get("ok"):
+            _log(st, "bot_on" if on == "1" else "bot_off", bot=bid)
+        return _json(r)
+
+    # ---- quản lý nhân viên (quyền "team") ----
+    def _manages(mgr: dict, s: dict) -> bool:
+        if s["id"] == mgr["id"] or (s.get("role") or "nhanvien") != "nhanvien":
+            return False
+        accs = set(s.get("accounts") or [])
+        return accs <= set(mgr.get("accounts") or []) and (bool(accs) or s.get("created_by") == mgr["id"])
+
+    async def nv_team(request, c=None):
+        st = _me(request)
+        if not st:
+            return _deny()
+        if not _can(st, "team"):
+            return _json({"ok": False, "error": "Tài khoản này không quản lý nhân viên."}, 403)
+        mine = [s for s in _staff() if _manages(st, s)]
+        ids = {s["id"] for s in mine}
+        stt = _stats7()
+        return _json({"ok": True, "staff": [_pub(s) for s in mine], "portal": NV_PATH, "perm_list": PERMS, "manager": True,
+                      "stats": {"week": {k: v for k, v in stt["week"].items() if k in ids},
+                                "assigned": {k: v for k, v in stt["assigned"].items() if k in ids}}})
+
+    async def nv_team_save(request, c=None):
+        st = _me(request)
+        if not st:
+            return _deny()
+        if not _can(st, "team"):
+            return _json({"ok": False, "error": "Tài khoản này không quản lý nhân viên."}, 403)
+        b = await _form(request)
+        r = _save(b, st)
+        if r.get("ok"):
+            _log(st, "team_save", target=r["staff"]["id"])
+        return _json(r, 200 if r.get("ok") else 400)
 
     async def nv_act(request, c=None):
         st = _me(request)
@@ -492,10 +689,16 @@ def register(ctx):
         if a == "assign":
             to = str(b.get("to") or "")
             cur = _assign().get(str(cid), "")
-            if to not in ("", st["id"]):
-                return _json({"ok": False, "error": "Chỉ chủ mới giao hội thoại cho người khác."}, 403)
-            if cur and cur != st["id"]:
-                return _json({"ok": False, "error": "Hội thoại đang do người khác phụ trách."}, 403)
+            if _can(st, "assign"):
+                acc = str(cv.get("channel_account_id") or "")
+                tgt = next((s for s in _staff() if s["id"] == to), None) if to else None
+                if to and (not tgt or not tgt.get("active", True) or acc not in (tgt.get("accounts") or [])):
+                    return _json({"ok": False, "error": "Người này không được giao kênh của hội thoại."}, 403)
+            else:
+                if to not in ("", st["id"]):
+                    return _json({"ok": False, "error": "Tài khoản này không được giao hội thoại cho người khác."}, 403)
+                if cur and cur != st["id"]:
+                    return _json({"ok": False, "error": "Hội thoại đang do người khác phụ trách."}, 403)
             _set_assign(cid, to)
             _log(st, "assign", conv=cid, to=to)
             return _json({"ok": True, "assignee": to})
@@ -526,7 +729,7 @@ def register(ctx):
         if not st:
             return _deny()
         m = _clients_mod()
-        if not m or not st.get("lead", True):
+        if not m or not _can(st, "lead"):
             return _json({"ok": True, "leads": []})
         mine = await _my_clients(st)
         q = request.query_params
@@ -546,7 +749,7 @@ def register(ctx):
         st = _me(request)
         if not st:
             return _deny()
-        if not st.get("lead", True):
+        if not _can(st, "lead"):
             return _json({"ok": False, "error": "Tài khoản này không được sửa Lead."}, 403)
         m = _clients_mod()
         if not m:
@@ -587,7 +790,11 @@ def register(ctx):
     ctx.register_http("nv/api/list", nv_list, methods=("GET",), **P)
     ctx.register_http("nv/api/messages", nv_messages, methods=("GET",), **P)
     ctx.register_http("nv/api/tags", nv_tags, methods=("GET", "POST"), **P)
-    ctx.register_http("nv/api/templates", nv_templates, methods=("GET",), **P)
+    ctx.register_http("nv/api/templates", nv_templates, methods=("GET", "POST"), **P)
+    ctx.register_http("nv/api/bots", nv_bots, methods=("GET",), **P)
+    ctx.register_http("nv/api/bot", nv_bot, methods=("POST",), **P)
+    ctx.register_http("nv/api/team", nv_team, methods=("GET",), **P)
+    ctx.register_http("nv/api/team-save", nv_team_save, methods=("POST",), **P)
     ctx.register_http("nv/api/staff", nv_assignments, methods=("GET",), **P)
     ctx.register_http("nv/api/act", nv_act, methods=("POST",), **P)
     ctx.register_http("nv/api/leads", nv_leads, methods=("GET",), **P)
@@ -623,42 +830,10 @@ def register(ctx):
         return {"week": out, "assigned": counts}
 
     async def o_staff(request, c=None):
-        return {"ok": True, "staff": [_pub(s) for s in _staff()], "stats": _stats7(), "portal": NV_PATH}
+        return {"ok": True, "staff": [_pub(s) for s in _staff()], "stats": _stats7(), "portal": NV_PATH, "perm_list": PERMS}
 
     async def o_save(request, c=None):
-        b = await _form(request)
-        sid = _clip(b.get("id"), 20)
-        name = _clip(b.get("name"), 60)
-        user = _clip(b.get("username"), 40).lower()
-        pw = str(b.get("password") or "").strip()
-        accs = b.get("accounts") or []
-        accs = [str(x) for x in (accs if isinstance(accs, list) else [accs]) if str(x)][:100]
-        if not re.fullmatch(r"[a-z0-9._-]{3,40}", user or ""):
-            return {"ok": False, "error": "Tên đăng nhập 3-40 ký tự: chữ thường không dấu, số, dấu chấm, gạch."}
-        if not name:
-            return {"ok": False, "error": "Chưa nhập tên nhân viên."}
-        with _LOCK:
-            items = _staff()
-            if any(x.get("username") == user and x.get("id") != sid for x in items):
-                return {"ok": False, "error": "Tên đăng nhập này đã có người dùng."}
-            st = next((x for x in items if x.get("id") == sid), None) if sid else None
-            if st is None:
-                if len(pw) < 8:
-                    return {"ok": False, "error": "Mật khẩu cần ít nhất 8 ký tự."}
-                st = {"id": "nv_" + secrets.token_hex(4), "created": int(time.time()), "active": True}
-                items.append(st)
-            if pw:
-                if len(pw) < 8:
-                    return {"ok": False, "error": "Mật khẩu cần ít nhất 8 ký tự."}
-                st["pw_hash"], st["salt"] = _hash(pw)
-            was_active = st.get("active", True)
-            st.update(name=name, username=user, accounts=accs, lead=str(b.get("lead") or "1") in ("1", "true", "True"))
-            if "active" in b:
-                st["active"] = str(b.get("active")) in ("1", "true", "True")
-            _write("staff.json", items)
-        if pw or (was_active and not st.get("active", True)):
-            _drop_sessions(sid=st["id"])     # đổi mật khẩu / khoá thì đăng xuất mọi thiết bị của người đó
-        return {"ok": True, "staff": _pub(st)}
+        return _save(await _form(request), None)
 
     async def o_delete(request, c=None):
         b = await _form(request)

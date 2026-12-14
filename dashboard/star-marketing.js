@@ -131,12 +131,15 @@
     if (STAFF_STUB[p]) return { stub: STAFF_STUB[p] };
     if (/^\/agents/.test(p)) return { stub: {} };
     var map = { "/star/marketing/inbox-accounts": "accounts", "/star/marketing/templates": "templates", "/ext/star-clients/list": "clients", "/ext/star-clients/leads": "leads", "/ext/star-clients/stats": "stats",
-      "/ext/star-clients/lead": "lead", "/conversations/tags": "tags", "/conversations": "list", "/ext/star-staff/olist": "list", "/ext/star-staff/assignments": "staff" };
+      "/ext/star-clients/lead": "lead", "/conversations/tags": "tags", "/conversations": "list", "/ext/star-staff/olist": "list", "/ext/star-staff/assignments": "staff",
+      "/chatbots": "bots", "/ext/star-staff/staff": "team", "/ext/star-staff/save": "team-save" };
     if (map[p]) return { url: B + map[p] + qs };
     var m = /^\/conversations\/(\d+)\/([\w-]+)$/.exec(p);
     if (m && m[2] === "messages") return { url: B + "messages" + (qs ? qs + "&" : "?") + "id=" + m[1] };
     if (m) return { url: B + "act", form: { id: m[1], action: m[2] } };
     if (p === "/ext/star-staff/assign") return { url: B + "act", form: { action: "assign" } };
+    var bm = /^\/chatbots\/([\w-]+)\/enable$/.exec(p);
+    if (bm) return { url: B + "bot", form: { id: bm[1] } };
     return { stub: { ok: false, error: "Tài khoản nhân viên không dùng được chức năng này." } };
   }
   function staffFail(d) { if (d && d.auth_required && STAFF) setTimeout(function () { location.reload(); }, 1500); return d; }
@@ -1194,7 +1197,10 @@
     { key: "kenh", name: "Kênh kết nối", icon: "plug", title: "Fanpage, Zalo, TikTok, quảng cáo" },
     { key: "nhanvien", name: "Nhân viên", icon: "headset", title: "Tài khoản nhân viên chăm sóc khách, phân công, năng suất" }
   ];
-  if (STAFF) TABS = TABS.filter(function (t) { return t.key === "tuvan" || t.key === "lienhe" || t.key === "mau" || (t.key === "chamsoc" && STAFF.lead); });
+  // can(p): chủ được hết; nhân viên / quản lý theo ô quyền chủ đã tích (máy chủ kiểm lại từng lời gọi).
+  function can(p) { return !STAFF || (STAFF.perms || []).indexOf(p) >= 0; }
+  var TAB_PERM = { chamsoc: "lead", hangloat: "bulk", tudong: "bot", nhanvien: "team" };
+  if (STAFF) TABS = TABS.filter(function (t) { return t.key === "tuvan" || t.key === "lienhe" || t.key === "mau" || (TAB_PERM[t.key] && can(TAB_PERM[t.key])); });
   var CRM_TABS = { tuvan: ibHtml, chamsoc: csHtml, lienhe: ctHtml, tudong: atHtml, mau: tplHtml, hangloat: bcHtml, kenh: knHtml, nhanvien: nvHtml };
   function tabLoad() {
     var t = state.tab;
@@ -2069,13 +2075,13 @@
   function tplLoad() { return api("/star/marketing/templates").then(function (d) { state.tpl = (d && d.templates) || []; state.tplLoaded = true; }); }
   function tplHtml() {
     var head = crmHead("Mẫu tin nhắn", "Câu trả lời soạn sẵn. Trong ô trả lời Hội thoại gõ / (hoặc /mã) để chèn nhanh. {ten} tự đổi thành tên khách.",
-      STAFF ? "" : '<button class="mkt-btn pri" data-tpl="new">' + ic("plus") + " Mẫu mới</button>");
+      !can("tpl") ? "" : '<button class="mkt-btn pri" data-tpl="new">' + ic("plus") + " Mẫu mới</button>");
     if (!state.tplLoaded) return head + '<div class="mkt-loading">Đang tải mẫu…</div>';
     var names = {}; state.clients.forEach(function (c) { names[c.id] = c.name; });
     var list = (state.tpl || []).filter(function (t) { return !state.clientFilter || !t.client || t.client === state.clientFilter; });
     return head + '<div class="tp-grid">' + (list.map(function (t) {
       return '<article class="tp-card"><header>' + (t.short ? "<code>/" + esc(t.short) + "</code>" : "") + "<b>" + esc(t.title) + "</b></header><p>" + esc(t.text).replace(/\n/g, "<br>") + "</p>" +
-        '<footer><small>' + esc(t.client ? names[t.client] || "Một khách hàng" : "Dùng chung mọi khách hàng") + "</small>" + (STAFF ? "" : '<span><button class="ib-ibtn sm" data-tpl-edit="' + esc(t.id) + '" title="Sửa">' + ic("pencil") + '</button><button class="ib-ibtn sm" data-tpl-del="' + esc(t.id) + '" title="Xoá">' + ic("trash-2") + "</button></span>") + "</footer></article>";
+        '<footer><small>' + esc(t.client ? names[t.client] || "Một khách hàng" : "Dùng chung mọi khách hàng") + "</small>" + (!can("tpl") ? "" : '<span><button class="ib-ibtn sm" data-tpl-edit="' + esc(t.id) + '" title="Sửa">' + ic("pencil") + '</button><button class="ib-ibtn sm" data-tpl-del="' + esc(t.id) + '" title="Xoá">' + ic("trash-2") + "</button></span>") + "</footer></article>";
     }).join("") || '<div class="mkt-empty-list">Chưa có mẫu nào.</div>') + "</div>";
   }
   function tplEdit(t) {
@@ -2196,19 +2202,20 @@
   var MUC = { suggest: "AI soạn nháp, bạn duyệt rồi gửi", auto: "AI tự trả lời", full: "AI tự trả lời", reply: "AI tự trả lời" };
   function atHtml() {
     var head = crmHead("Tự động hoá", "Bot AI trực từng Fanpage / Zalo, trả lời theo hồ sơ và tài liệu của khách hàng. Bạn nhắn tay thì AI tự nhường cuộc đó cho bạn.",
-      '<button class="mkt-btn" data-at="bots">' + ic("bot") + " Mở trang Bot của Star</button>");
+      STAFF ? "" : '<button class="mkt-btn" data-at="bots">' + ic("bot") + " Mở trang Bot của Star</button>");
     if (!state.at.loaded) return head + '<div class="mkt-loading">Đang tải…</div>';
     var bots = state.at.bots || [];
     var rows = ibAccounts().map(function (a) {
-      var mine = bots.filter(function (b) { return (b.accounts || []).some(function (x) { return String(x) === String(a.raw) || String(x) === a.key; }); });
+      var mine = bots.filter(function (b) { return (b.accounts || []).some(function (x) { var k = x && typeof x === "object" ? x.channel + ":" + x.id : String(x); return k === a.key || k === String(a.raw) || (x && x.id === a.raw); }); });
       var b = mine.find(function (x) { return x.enabled; }) || mine[0];
       var st = b ? (b.enabled ? '<i class="at-st on">Đang bật</i>' : '<i class="at-st">Đang tắt</i>') : '<i class="at-st none">Chưa có bot</i>';
       var err = b && b.loi_luot ? '<p class="need">Lỗi gần nhất: ' + esc(String(b.loi_luot.loi || b.loi_luot.error || b.loi_luot).slice(0, 140)) + "</p>" : "";
       return '<article class="at-card"><header>' + chanChip(a.channel) + "<b>" + esc(a.label) + "</b>" + st + "</header>" +
         (a.client_name ? "<small>Khách hàng: " + esc(a.client_name) + "</small>" : "<small>Chưa gắn khách hàng</small>") +
         (b ? "<p><b>" + esc(b.name || b.id) + "</b> · " + esc(b.agent_name || (b.agent || {}).slug || "") + "<br><small>" + esc(MUC[b.muc_quyen] || b.muc_quyen || "") + "</small></p>" + err +
-          '<label class="at-sw"><input type="checkbox" data-at-bot="' + esc(b.id) + '"' + (b.enabled ? " checked" : "") + "><span></span>" + (b.enabled ? "Bot đang trực" : "Bật bot trực kênh này") + "</label>"
-          : '<p class="mkt-hint">Kênh này chưa có bot. Tạo bot ở trang Bot của Star, chọn trợ lý phù hợp với khách hàng.</p><button class="mkt-btn sm" data-at="bots">' + ic("plus") + " Tạo bot</button>") + "</article>";
+          (b.can === false ? '<p class="mkt-hint">Bot này trực cả kênh bạn không được giao, nhờ chủ bật / tắt.</p>' :
+          '<label class="at-sw"><input type="checkbox" data-at-bot="' + esc(b.id) + '"' + (b.enabled ? " checked" : "") + "><span></span>" + (b.enabled ? "Bot đang trực" : "Bật bot trực kênh này") + "</label>")
+          : '<p class="mkt-hint">Kênh này chưa có bot.' + (STAFF ? " Nhờ chủ tạo bot ở trang Bot của Star." : ' Tạo bot ở trang Bot của Star, chọn trợ lý phù hợp với khách hàng.</p><button class="mkt-btn sm" data-at="bots">' + ic("plus") + " Tạo bot</button>") + (STAFF ? "</p>" : "")) + "</article>";
     }).join("");
     return head + '<div class="at-grid">' + (rows || '<div class="mkt-empty-list">Chưa có kênh.</div>') + "</div>" +
       '<div class="at-rules"><h4>Quy tắc chung</h4><ul><li>AI chỉ trả lời theo hồ sơ khách hàng và tài liệu trong thư mục khách hàng; không bịa giá, lịch.</li><li>Bạn gửi tin tay trong Hội thoại thì AI im lặng ở cuộc đó, đến khi bạn chọn lại "AI trả lời".</li><li>Khách để lại SĐT thì trợ lý tự ghi Lead cho đội Chăm sóc.</li><li>Fanpage: bot chỉ trả lời được người ngoài khi app Meta đã được duyệt quyền nhắn tin (Live).</li></ul></div>';
@@ -2255,24 +2262,32 @@
     var acc = state.ib.accounts || [];
     return (keys || []).map(function (k) { var a = acc.find(function (x) { return x.key === k; }); return a ? chanChip(a.channel) + " " + esc(a.label) : ""; }).filter(Boolean);
   }
+  var NV_PERMS = [["lead", "Xem, tạo, cập nhật Lead"], ["assign", "Giao hội thoại cho người khác"], ["tpl", "Thêm, sửa mẫu tin nhắn"], ["bulk", "Gửi hàng loạt"],
+    ["bot", "Bật / tắt bot AI của kênh được giao"], ["team", "Quản lý nhân viên trong kênh của mình (thêm, sửa, khoá, xem năng suất)"]];
+  var NV_SHORT = { lead: "Lead", assign: "Giao việc", tpl: "Sửa mẫu tin", bulk: "Gửi hàng loạt", bot: "Bật/tắt bot", team: "Quản lý nhân viên" };
+  function nvPerms(s) { return s.perms || (s.lead === false ? [] : ["lead"]); }
   function nvHtml() {
-    var head = crmHead("Nhân viên", "Tài khoản cho nhân viên chăm sóc khách. Nhân viên đăng nhập ở cổng riêng, chỉ thấy Hội thoại, Lead, Liên hệ, Mẫu tin của kênh được giao; không vào được phần còn lại của Star.",
+    var head = crmHead("Nhân viên", STAFF ? "Nhân viên trong các kênh bạn phụ trách. Bạn thêm, sửa, khoá được nhân viên thường; chỉ chủ xoá được tài khoản và tạo Quản lý." : "Tài khoản cho nhân viên và quản lý chăm sóc khách. Mọi người đăng nhập ở cổng riêng, chỉ thấy kênh được giao và chỉ làm được những việc bạn tích quyền.",
       '<button class="mkt-btn pri" data-nv="new">' + ic("user-plus") + " Thêm nhân viên</button>");
     if (!state.nv.loaded) return head + '<div class="mkt-loading">Đang tải…</div>';
     var d = state.nv.data || {};
     if (!d.ok) return head + '<div class="mkt-warn">Chưa mở được cổng Nhân viên: ' + esc(d.error || "plugin star-staff chưa bật") + "</div>";
     var link = location.origin + (d.portal || "/ext/star-staff/nv"), stw = (d.stats || {}).week || {}, asg = (d.stats || {}).assigned || {};
     var cards = (d.staff || []).map(function (s) {
-      var w = stw[s.id] || {}, on = s.active !== false, ch = nvAccLabels(s.accounts);
+      var w = stw[s.id] || {}, on = s.active !== false, ch = nvAccLabels(s.accounts), pm = nvPerms(s), mgr = s.role === "quanly";
       return '<article class="at-card nv-card' + (on ? "" : " off") + '"><header>' + avatar(s.name, s.username, "sm") + "<b>" + esc(s.name) + '</b><i class="at-st' + (on ? " on" : "") + '">' + (on ? "Đang hoạt động" : "Đã khoá") + "</i></header>" +
+        '<div class="nv-pm"><i class="nv-role' + (mgr ? " mgr" : "") + '">' + (mgr ? "Quản lý" : "Nhân viên") + "</i>" + (pm.length ? pm.map(function (k) { return "<span>" + esc(NV_SHORT[k] || k) + "</span>"; }).join("") : "<span>Chỉ trả lời tin nhắn</span>") + "</div>" +
         "<small>Tên đăng nhập: <code>" + esc(s.username) + "</code>" + (s.last_seen ? " · vào lần cuối " + esc(fmtTs(s.last_seen)) : " · chưa đăng nhập") + "</small>" +
         '<div class="nv-ch">' + (ch.length ? ch.map(function (x) { return "<span>" + x + "</span>"; }).join("") : '<span class="need">Chưa giao kênh nào</span>') + "</div>" +
-        '<div class="nv-kpi"><span><b>' + (w.reply || 0) + "</b> tin gửi</span><span><b>" + (w.convs || 0) + "</b> hội thoại</span><span><b>" + (w.lead_add || 0) + "</b> Lead mới</span><span><b>" + (w.lead_update || 0) + "</b> cập nhật Lead</span><span><b>" + (asg[s.id] || 0) + '</b> đang phụ trách</span></div><small>Số liệu 7 ngày qua' + (s.lead === false ? " · không được sửa Lead" : "") + "</small>" +
-        '<footer class="nv-act"><button class="mkt-btn sm" data-nv-edit="' + esc(s.id) + '">' + ic("pencil") + ' Sửa</button><button class="mkt-btn sm" data-nv-lock="' + esc(s.id) + '">' + ic(on ? "lock" : "key") + (on ? " Khoá" : " Mở khoá") + '</button><button class="mkt-btn sm" data-nv-del="' + esc(s.id) + '">' + ic("trash-2") + " Xoá</button></footer></article>";
+        '<div class="nv-kpi"><span><b>' + (w.reply || 0) + "</b> tin gửi</span><span><b>" + (w.convs || 0) + "</b> hội thoại</span><span><b>" + (w.lead_add || 0) + "</b> Lead mới</span><span><b>" + (w.lead_update || 0) + "</b> cập nhật Lead</span><span><b>" + (asg[s.id] || 0) + '</b> đang phụ trách</span></div><small>Số liệu 7 ngày qua</small>' +
+        '<footer class="nv-act"><button class="mkt-btn sm" data-nv-edit="' + esc(s.id) + '">' + ic("pencil") + ' Sửa</button><button class="mkt-btn sm" data-nv-lock="' + esc(s.id) + '">' + ic(on ? "lock" : "key") + (on ? " Khoá" : " Mở khoá") + "</button>" + (STAFF ? "" : '<button class="mkt-btn sm" data-nv-del="' + esc(s.id) + '">' + ic("trash-2") + " Xoá</button>") + "</footer></article>";
     }).join("");
     return head + '<div class="nv-link"><span>' + ic("link") + ' Link đăng nhập cho nhân viên: <b>' + esc(link) + '</b></span><button class="mkt-btn sm" data-nv-copy="' + esc(link) + '">' + ic("copy") + " Sao chép</button></div>" +
       '<div class="at-grid">' + (cards || '<div class="mkt-empty-list">Chưa có nhân viên nào. Bấm "Thêm nhân viên".</div>') + "</div>" +
-      '<div class="at-rules"><h4>Nhân viên làm được gì</h4><ul><li>Xem và trả lời tin nhắn của các Fanpage / Zalo được giao (tin gửi đi ghi tên nhân viên), gửi ảnh / file, dùng AI gợi ý, mẫu tin, gắn thẻ, ghi chú, đánh dấu đã xong.</li><li>Nhận hội thoại về mình (trả lời cuộc chưa ai nhận thì tự nhận). Chỉ chủ giao được hội thoại cho người khác.</li><li>Xem, tạo và cập nhật Lead của khách hàng sở hữu các kênh đó (nếu được cho phép).</li><li>Không vào được: cài đặt, bot, cộng sự, quảng cáo, gửi hàng loạt, khoá API, máy chủ.</li><li>Đổi mật khẩu hoặc khoá thì nhân viên bị đăng xuất khỏi mọi thiết bị ngay.</li></ul></div>';
+      '<div class="at-rules"><h4>Quyền</h4><ul><li>Ai cũng được: xem và trả lời tin nhắn của các Fanpage / Zalo được giao (tin gửi đi ghi tên người gửi), gửi ảnh / file, AI gợi ý, mẫu tin, gắn thẻ, ghi chú, đánh dấu đã xong, nhận hội thoại về mình.</li>' +
+      "<li>Quyền thêm, tích riêng cho từng người: " + NV_PERMS.map(function (p) { return "<b>" + esc(p[1]) + "</b>"; }).join("; ") + ".</li>" +
+      "<li>Vai trò <b>Quản lý</b> tích sẵn tất cả quyền; bạn vẫn bỏ bớt được. Quản lý chỉ thêm / sửa / khoá nhân viên thường trong kênh của mình và chỉ cho họ những quyền mình đang có.</li>" +
+      "<li>Không ai ngoài chủ vào được: cài đặt, tạo / sửa bot, cộng sự, quảng cáo, sản xuất nội dung, khoá API, máy chủ.</li><li>Đổi mật khẩu hoặc khoá thì người đó bị đăng xuất khỏi mọi thiết bị ngay; đổi quyền có hiệu lực ngay ở lần bấm tiếp theo.</li></ul></div>";
   }
   function nvRandPw() { var c = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789", a = new Uint32Array(12), s = ""; crypto.getRandomValues(a); for (var i = 0; i < a.length; i++) s += c[a[i] % c.length]; return s; }
   function nvEdit(s) {
@@ -2282,11 +2297,15 @@
     var body = '<div class="crm-form"><label>Họ tên<input name="name" value="' + esc(s ? s.name : "") + '" placeholder="VD: Nguyễn Thu Lan"></label>' +
       '<label>Tên đăng nhập<input name="username" value="' + esc(s ? s.username : "") + '" placeholder="VD: lan.nguyen" autocomplete="off"></label>' +
       '<label class="full">Mật khẩu' + (s ? " mới (để trống nếu không đổi)" : " (ít nhất 8 ký tự)") + '<span class="nv-pw"><input name="password" type="text" autocomplete="new-password" placeholder="' + (s ? "Để trống = giữ mật khẩu cũ" : "") + '"><button type="button" class="mkt-btn sm" data-gen>' + ic("refresh-cw") + " Tạo ngẫu nhiên</button></span></label>" +
-      '<label class="full nv-chk"><input type="checkbox" name="lead"' + (!s || s.lead !== false ? " checked" : "") + "><span>Được xem, tạo và cập nhật Lead</span></label>" +
+      (STAFF ? "" : '<label class="full">Vai trò<select name="role"><option value="nhanvien">Nhân viên</option><option value="quanly"' + (s && s.role === "quanly" ? " selected" : "") + ">Quản lý (tích sẵn mọi quyền)</option></select></label>") +
+      '<div class="full"><b class="nv-h">Quyền thêm</b><div class="nv-accs nv-perms">' + NV_PERMS.filter(function (p) { return !STAFF || (p[0] !== "team" && can(p[0])); }).map(function (p) {
+        var cur = s ? nvPerms(s) : ["lead"];
+        return '<label class="nv-chk"><input type="checkbox" name="perm" value="' + p[0] + '"' + (cur.indexOf(p[0]) >= 0 ? " checked" : "") + "><span>" + esc(p[1]) + "</span></label>";
+      }).join("") + "</div></div>" +
       '<div class="full"><b class="nv-h">Kênh được giao</b><div class="nv-accs">' + (chk || '<span class="mkt-hint">Chưa có kênh nào.</span>') + "</div></div></div>";
     var m = modal(s ? "Sửa nhân viên" : "Thêm nhân viên", body, s ? "Lưu" : "Tạo tài khoản", function (m) {
       var pw = fv(m, "password"), payload = { id: s ? s.id : "", name: fv(m, "name"), username: fv(m, "username"), password: pw,
-        lead: m.querySelector('[name="lead"]').checked ? "1" : "0", accounts: [].map.call(m.querySelectorAll('[name="acc"]:checked'), function (x) { return x.value; }) };
+        role: fv(m, "role") || "nhanvien", perms: [].map.call(m.querySelectorAll('[name="perm"]:checked'), function (x) { return x.value; }), accounts: [].map.call(m.querySelectorAll('[name="acc"]:checked'), function (x) { return x.value; }) };
       if (s) payload.active = s.active === false ? "0" : "1";
       return api("/ext/star-staff/save", { json: payload }).then(function (d) {
         if (!d || !d.ok) { toast((d && d.error) || "Không lưu được", true); return false; }
@@ -2297,6 +2316,8 @@
       });
     });
     var g = m.querySelector("[data-gen]"); if (g) g.onclick = function () { m.querySelector('[name="password"]').value = nvRandPw(); };
+    var rl = m.querySelector('[name="role"]'); if (rl) rl.onchange = function () { if (rl.value === "quanly") m.querySelectorAll('[name="perm"]').forEach(function (x) { x.checked = true; }); };
+    var ttl = m.querySelector("h3,header b"); if (ttl && !s) ttl.textContent = STAFF ? "Thêm nhân viên" : "Thêm nhân viên / quản lý";
   }
   function nvShowCreds(name, user, pw) {
     var link = location.origin + "/ext/star-staff/nv", txt = "Đăng nhập Star (nhân viên)\nLink: " + link + "\nTên đăng nhập: " + user + "\nMật khẩu: " + pw;
@@ -2312,7 +2333,7 @@
     el.querySelectorAll("[data-nv-lock]").forEach(function (b) { b.onclick = function () {
       var s = find(b.getAttribute("data-nv-lock")); if (!s) return; var on = s.active === false;
       if (!on && !window.confirm("Khoá tài khoản " + s.name + "? Nhân viên sẽ bị đăng xuất ngay.")) return;
-      api("/ext/star-staff/save", { json: { id: s.id, name: s.name, username: s.username, accounts: s.accounts || [], lead: s.lead === false ? "0" : "1", active: on ? "1" : "0" } }).then(function (d) {
+      api("/ext/star-staff/save", { json: { id: s.id, name: s.name, username: s.username, accounts: s.accounts || [], role: s.role || "nhanvien", perms: nvPerms(s), active: on ? "1" : "0" } }).then(function (d) {
         if (d && d.ok) { toast(on ? "Đã mở khoá." : "Đã khoá tài khoản."); nvLoad(); } else toast((d && d.error) || "Không đổi được", true);
       });
     }; });
@@ -2335,12 +2356,12 @@
   function asgSel(c) {
     if (!state.as.on) return "";
     var cur = asgOf(c), opts = '<option value="">Chưa phân công</option>';
-    if (STAFF) {
+    if (STAFF && !can("assign")) {
       opts += '<option value="' + esc(STAFF.id) + '"' + (cur === STAFF.id ? " selected" : "") + ">Tôi (" + esc(STAFF.name) + ")</option>";
       if (cur && cur !== STAFF.id) opts += '<option value="' + esc(cur) + '" selected>' + esc(asgName(cur)) + "</option>";
       return '<label class="ib-sel">' + ic("user") + '<select data-ibset="assign"' + (cur && cur !== STAFF.id ? " disabled title=\"Người khác đang phụ trách\"" : "") + ">" + opts + "</select></label>";
     }
-    opts += state.as.staff.filter(function (s) { return s.active !== false || s.id === cur; }).map(function (s) { return '<option value="' + esc(s.id) + '"' + (cur === s.id ? " selected" : "") + ">" + esc(s.name) + (s.active === false ? " (đã khoá)" : "") + "</option>"; }).join("");
+    opts += state.as.staff.filter(function (s) { return s.active !== false || s.id === cur; }).map(function (s) { return '<option value="' + esc(s.id) + '"' + (cur === s.id ? " selected" : "") + ">" + esc(STAFF && s.id === STAFF.id ? "Tôi (" + s.name + ")" : s.name) + (s.active === false ? " (đã khoá)" : "") + "</option>"; }).join("");
     if (cur && !state.as.staff.some(function (s) { return s.id === cur; })) opts += '<option value="' + esc(cur) + '" selected>Nhân viên đã xoá</option>';
     return '<label class="ib-sel">' + ic("user") + '<select data-ibset="assign">' + opts + "</select></label>";
   }
@@ -2500,6 +2521,9 @@
     ".nv-pw{display:flex;gap:6px}.nv-pw input{flex:1;min-width:0}.nv-chk{flex-direction:row!important;align-items:center;gap:8px!important;color:var(--text)!important;cursor:pointer}.nv-chk input{width:auto!important}.nv-chk span{display:inline-flex;align-items:center;gap:5px}",
     ".nv-h{display:block;font-size:13px;color:var(--text2);margin-bottom:6px}.nv-accs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px 12px;max-height:260px;overflow-y:auto;padding:8px;border:1px solid var(--border,#e2e5ea);border-radius:10px}",
     ".nv-creds{white-space:pre-wrap;padding:12px;border-radius:10px;background:var(--bg3);font-size:14px;user-select:all}",
+    ".nv-role{font-style:normal;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--bg3);color:var(--text2);}.nv-role.mgr{background:color-mix(in srgb,#c77700 16%,transparent);color:#b36a00}",
+    ".nv-pm{display:flex;flex-wrap:wrap;gap:5px}.nv-pm span{font-size:11.5px;padding:2px 8px;border-radius:7px;border:1px solid var(--border,#e2e5ea);color:var(--text2)}",
+    ".nv-perms{grid-template-columns:1fr 1fr}@media (max-width:640px){.nv-perms{grid-template-columns:1fr}}",
     ".crm-page{display:flex;flex-direction:column;gap:14px;min-width:0}",
     ".crm-hd,.ib-hd{display:flex;justify-content:space-between;align-items:center;gap:12px 18px;flex-wrap:wrap}",
     ".crm-hd h2,.ib-hd h2{margin:0;font-size:24px;font-weight:700;letter-spacing:-.01em}",
