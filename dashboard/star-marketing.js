@@ -89,8 +89,9 @@
     }
   };
 
+  function lsGet(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
   var ST_LABEL = { idle: "Chưa làm", running: "Đang làm", review: "Chờ duyệt", needs_you: "Cần bạn", done: "Đã duyệt", skipped: "Bỏ qua" };
-  var state = { tab: "noidung", ideas: [], idKind: "y_tuong", idClient: "", idDraft: "", idTimer: null, ib: { accounts: [], acc: "", items: [], conv: null, cur: null, msgs: [], draft: "", only: "", unread: 0, timer: null }, cs: { leads: [], stats: [], status: "", loaded: false }, clients: [], clientFilter: "", newClient: "", flows: [], requests: [], agents: {}, channels: { content: [], ads: [] }, newFlow: "noi_dung", draft: "",
+  var state = { tab: "noidung", ideas: [], idKind: "y_tuong", idClient: "", idDraft: "", idTimer: null, ib: { accounts: [], acc: null, items: [], conv: null, cur: null, msgs: [], draft: "", unread: 0, timer: null, q: "", chip: "all", sort: "", tag: 0, limit: 60, total: 0, tags: [], info: lsGet("mktIbInfo", window.innerWidth > 1280 ? "1" : "") === "1", cmode: "reply" }, cs: { leads: [], stats: [], q: "", view: lsGet("mktCsView", "kanban"), loaded: false }, ct: { items: [], q: "", loaded: false }, at: { bots: [], loaded: false }, kn: { ch: null, loaded: false }, bc: { acc: "", filter: "recent", tag: 0, items: [], sel: {}, text: "", loaded: false, res: {} }, tpl: [], tplLoaded: false, popBtn: null, clients: [], clientFilter: "", newClient: "", flows: [], requests: [], agents: {}, channels: { content: [], ads: [] }, newFlow: "noi_dung", draft: "",
     adsSrc: "new", adsGoal: "tin_nhan", pp: null, boost: null,
     sched: null, schedEdit: null, media: { kind: "image" }, vsvc: [], sel: null, stage: null, view: "list", root: null, timer: null, busy: {}, props: {} };
 
@@ -392,11 +393,12 @@
     var keepScroll = (el.querySelector(".mkt-main") || {}).scrollTop || 0;
     var body;
     if (state.tab === "kehoach") body = ideasHtml();
-    else if (state.tab === "tuvan") body = ibHtml();
-    else if (state.tab === "chamsoc") body = csHtml();
+    else if (CRM_TABS[state.tab]) body = '<div class="crm-page crm-' + state.tab + '">' + CRM_TABS[state.tab]() + "</div>";
     else body = '<div class="mkt-body"><aside class="mkt-list">' + listHtml() + '</aside><section class="mkt-main">' +
       (state.view === "new" || !req() ? intakeHtml() : detailHtml(req())) + "</section></div>";
-    el.innerHTML = '<div class="mkt">' + header() + tabsHtml() + body + "</div>";
+    var keepTabs = (el.querySelector(".mkt-tabs") || {}).scrollLeft || 0;
+    el.innerHTML = '<div class="mkt">' + tabsHtml() + (CRM_TABS[state.tab] ? "" : header()) + body + "</div>";
+    var tb = el.querySelector(".mkt-tabs"); if (tb) tb.scrollLeft = keepTabs;
     var m = el.querySelector(".mkt-main"); if (m) m.scrollTop = keepScroll;
     bind(el);
   }
@@ -925,12 +927,17 @@
     var cf = el.querySelector("#mktCF");
     if (cf) cf.onchange = function () { state.clientFilter = cf.value; try { localStorage.setItem("mktClientFilter", cf.value); } catch (e) {}
       if (tabFlow()) { var f0 = shown()[0]; state.sel = f0 ? f0.id : null; state.view = f0 ? "list" : "new"; }
-      state.idClient = cf.value; draw(); if (state.tab === "tuvan") ibLoad(); if (state.tab === "chamsoc") csLoad(); };
+      state.idClient = cf.value; state.ib.limit = 60; draw(); if (state.tab !== "kehoach") tabLoad(); };
     el.querySelectorAll("[data-gopost]").forEach(function (b) { b.onclick = function () { var p = el.querySelector(".mkt-post"); if (p) { p.scrollIntoView({ behavior: "smooth", block: "center" }); p.classList.add("flash"); setTimeout(function () { p.classList.remove("flash"); }, 1200); } }; });
     el.querySelectorAll("[data-tab]").forEach(function (b) { b.onclick = function () { setTab(b.getAttribute("data-tab")); }; });
     if (state.tab === "kehoach") ideaAct(el);
     if (state.tab === "tuvan") ibBind(el);
     if (state.tab === "chamsoc") csBind(el);
+    if (state.tab === "lienhe") ctBind(el);
+    if (state.tab === "mau") tplBind(el);
+    if (state.tab === "hangloat") bcBind(el);
+    if (state.tab === "tudong") atBind(el);
+    if (state.tab === "kenh") knBind(el);
     el.querySelectorAll(".mkt-sch").forEach(bindSch);
     el.querySelectorAll(".mkt-media").forEach(bindMedia);
     el.querySelectorAll("#mktPP").forEach(bindPP);
@@ -1148,13 +1155,30 @@
      Kế hoạch & Thương hiệu (ô ý tưởng -> kết quả bên dưới), Tư vấn trực tuyến (tin nhắn Fanpage / Zalo, AI hay tôi trả lời),
      Chăm sóc & Chốt hồ sơ (sổ khách tiềm năng của plugin star-clients). */
   var TABS = [
-    { key: "kehoach", name: "Kế hoạch & Thương hiệu", icon: "sparkles" },
-    { key: "noidung", name: "Sản xuất nội dung", icon: "file-text", flow: "noi_dung" },
-    { key: "quangcao", name: "Quảng cáo & Số liệu", icon: "rocket", flow: "quang_cao" },
-    { key: "tuvan", name: "Tư vấn trực tuyến", icon: "message-circle" },
-    { key: "chamsoc", name: "Chăm sóc & Chốt hồ sơ", icon: "thumbs-up" }
+    { key: "tuvan", name: "Hội thoại", icon: "message-circle", title: "Tư vấn trực tuyến: tin nhắn Fanpage / Zalo" },
+    { key: "chamsoc", name: "Lead", icon: "trophy", title: "Chăm sóc & Chốt hồ sơ: khách tiềm năng" },
+    { key: "lienhe", name: "Liên hệ", icon: "users", title: "Khách đã để lại SĐT / email" },
+    { key: "tudong", name: "Tự động hoá", icon: "zap", title: "Bot AI trực từng kênh" },
+    { key: "mau", name: "Mẫu tin nhắn", icon: "file-text", title: "Câu trả lời soạn sẵn" },
+    { key: "hangloat", name: "Gửi hàng loạt", icon: "send", title: "Gửi một tin cho nhiều khách" },
+    { key: "noidung", name: "Sản xuất nội dung", icon: "package", flow: "noi_dung", title: "Bài viết, ảnh / video, đăng Fanpage / TikTok" },
+    { key: "quangcao", name: "Quảng cáo", icon: "rocket", flow: "quang_cao", title: "Quảng cáo & Số liệu" },
+    { key: "kehoach", name: "Kế hoạch", icon: "sparkles", title: "Kế hoạch & Thương hiệu" },
+    { key: "kenh", name: "Kênh kết nối", icon: "plug", title: "Fanpage, Zalo, TikTok, quảng cáo" }
   ];
-  function tabDef(k) { return TABS.find(function (t) { return t.key === k; }) || TABS[1]; }
+  var CRM_TABS = { tuvan: ibHtml, chamsoc: csHtml, lienhe: ctHtml, tudong: atHtml, mau: tplHtml, hangloat: bcHtml, kenh: knHtml };
+  function tabLoad() {
+    var t = state.tab;
+    if (t === "tuvan") ibLoad();
+    if (t === "kehoach") idPoll();
+    if (t === "chamsoc") csLoad();
+    if (t === "lienhe") ctNeedAcc().then(ctLoad);
+    if (t === "mau") tplLoad().then(function () { if (state.tab === "mau") draw(); });
+    if (t === "hangloat") Promise.all([ctNeedAcc(), tplLoad(), api("/conversations/tags").then(function (d) { state.ib.tags = (d && d.tags) || state.ib.tags; })]).then(bcLoad);
+    if (t === "tudong") atLoad();
+    if (t === "kenh") knLoad();
+  }
+  function tabDef(k) { return TABS.find(function (t) { return t.key === k; }) || TABS[0]; }
   function tabFlow() { return tabDef(state.tab).flow || ""; }
   function setTab(k) {
     state.tab = tabDef(k).key;
@@ -1164,17 +1188,16 @@
       var cur = req();
       if (!cur || (cur.flow || "noi_dung") !== tabFlow()) { var f = shown()[0]; state.sel = f ? f.id : null; state.view = f ? "list" : "new"; state.stage = null; }
     }
+    popClose();
     draw();
-    if (state.tab === "tuvan") ibLoad();
-    if (state.tab === "kehoach") idPoll();
-    if (state.tab === "chamsoc") csLoad();
+    tabLoad();
   }
   function tabsHtml() {
     return '<nav class="mkt-tabs">' + TABS.map(function (t) {
       var badge = "";
       if (t.flow) { var n = 0; state.requests.forEach(function (r) { if ((r.flow || "noi_dung") === t.flow && (!state.clientFilter || r.client === state.clientFilter)) n += needCount(r); }); if (n) badge = '<i class="mkt-badge">' + n + "</i>"; }
-      if (t.key === "tuvan" && state.ib.unread) badge = '<i class="mkt-badge">' + state.ib.unread + "</i>";
-      return '<button class="mkt-tab' + (t.key === state.tab ? " on" : "") + '" data-tab="' + t.key + '">' + ic(t.icon) + " " + esc(t.name) + badge + "</button>";
+      if (t.key === "tuvan" && state.ib.unread) badge = '<i class="mkt-badge">' + (state.ib.unread > 99 ? "99+" : state.ib.unread) + "</i>";
+      return '<button class="mkt-tab' + (t.key === state.tab ? " on" : "") + '" data-tab="' + t.key + '" title="' + esc(t.title || t.name) + '">' + ic(t.icon) + "<span>" + esc(t.name) + "</span>" + badge + "</button>";
     }).join("") + "</nav>";
   }
   function clientFilterHtml() {
@@ -1294,44 +1317,68 @@
     });
   }
 
-  /* ---------- Tư vấn trực tuyến ---------- */
+  /* ================= Hội thoại (Tư vấn trực tuyến) - bố cục 3 cột kiểu CRM =================
+     Trái: tìm, chọn kênh, lọc nhanh, danh sách. Giữa: tin nhắn + ô trả lời (Trả lời / Ghi chú, AI gợi ý, mẫu "/", file,
+     emoji). Phải: thông tin khách (SĐT, email, thẻ, ghi chú, quảng cáo nguồn, tạo Lead). Mọi việc đi qua API Hộp thư có
+     sẵn của Javis (/conversations/*). */
+  var IB_CHIPS = [["all", "Tất cả"], ["unread", "Chưa đọc"], ["need_reply", "Chưa trả lời"], ["you", "Cần tôi"], ["ai", "AI đang trực"], ["phone", "Có SĐT"], ["pinned", "Gắn sao"], ["done", "Đã xong"]];
+  var IB_CHIP_QS = { unread: "&status=unread", need_reply: "&status=need_reply", you: "&who=you", ai: "&mode=ai", phone: "&has_phone=1", pinned: "&pinned=1", done: "&status=hidden" };
+  var EMOJI = "😊 😀 😁 😂 🥰 😍 😘 😉 🤗 🙏 👍 👌 👏 💪 🙌 ❤️ 💖 🔥 ✨ 🎉 🎁 📚 🎓 ✅ ☎️ 📞 📩 📍 ⏰ 📅 💯 ⭐ 🌸 🌟 😅 🤔 😢 😮 👉 👇".split(" ");
+
   function ibAccounts() {
     var acc = state.ib.accounts || [];
     return state.clientFilter ? acc.filter(function (a) { return a.client === state.clientFilter; }) : acc;
   }
-  function ibGroup(a) { return a.channel === "messenger" ? "messenger" : /^zalo/.test(a.channel || "") ? "zalo" : ""; }
-  function ibKeys() {
-    var v = state.ib.acc || "";
-    if (v.indexOf("all:") === 0) { var g = v.slice(4); return ibAccounts().filter(function (a) { return ibGroup(a) === g; }).map(function (a) { return a.key; }); }
-    return v ? [v] : [];
+  function ibGroup(a) { return a.channel === "messenger" ? "messenger" : /^zalo/.test(a.channel || "") ? "zalo" : a.channel || ""; }
+  function ibKeysOf(v) {
+    var acc = ibAccounts();
+    if (!v) return acc.map(function (a) { return a.key; });
+    if (v.indexOf("all:") === 0) { var g = v.slice(4); return acc.filter(function (a) { return ibGroup(a) === g; }).map(function (a) { return a.key; }); }
+    return acc.some(function (a) { return a.key === v; }) ? [v] : [];
   }
+  function ibKeys() { return ibKeysOf(state.ib.acc || ""); }
   function ibAccOf(c) {
-    var acc = state.ib.accounts || [], k = (c && c.channel_account_id) || state.ib.acc;
-    return acc.find(function (x) { return x.key === k; }) || acc.find(function (x) { return x.key === state.ib.acc; }) || {};
+    var acc = state.ib.accounts || [], k = (c && c.channel_account_id) || "";
+    return acc.find(function (x) { return x.key === k; }) || {};
   }
-  function ibValid(v) {
-    if (!v) return false;
-    if (v.indexOf("all:") === 0) { var g = v.slice(4); return ibAccounts().some(function (a) { return ibGroup(a) === g; }); }
-    return ibAccounts().some(function (a) { return a.key === v; });
+  function ibValid(v) { return !v || ibKeysOf(v).length > 0; }
+  function ibAccLabel(v) {
+    if (!v) return "Tất cả kênh";
+    if (v === "all:messenger") return "Tất cả Fanpage";
+    if (v === "all:zalo") return "Tất cả Zalo";
+    var a = (state.ib.accounts || []).find(function (x) { return x.key === v; });
+    return a ? a.label : "Tất cả kênh";
   }
   function ibLoad() {
-    return api("/star/marketing/inbox-accounts").then(function (d) {
-      state.ib.accounts = (d && d.accounts) || [];
-      var acc = ibAccounts();
-      if (!ibValid(state.ib.acc)) {
-        var saved = ""; try { saved = localStorage.getItem("mktIbAcc") || ""; } catch (e) {}
-        state.ib.acc = ibValid(saved) ? saved : (acc[0] ? acc[0].key : "");
+    return Promise.all([api("/star/marketing/inbox-accounts"), api("/conversations/tags"), tplLoad()]).then(function (r) {
+      state.ib.accounts = (r[0] && r[0].accounts) || [];
+      state.ib.tags = (r[1] && r[1].tags) || [];
+      if (state.ib.acc === null || state.ib.acc === undefined) {
+        var saved = ""; try { saved = localStorage.getItem("mktIbAcc2") || ""; } catch (e) {}
+        state.ib.acc = saved;
       }
+      if (!ibValid(state.ib.acc)) state.ib.acc = "";
       return ibList();
     });
   }
+  function ibQs(keys) {
+    return "account_ids=" + encodeURIComponent(keys.join(",")) + "&channels=0" + (IB_CHIP_QS[state.ib.chip] || "") +
+      (state.ib.q ? "&q=" + encodeURIComponent(state.ib.q) : "") + (state.ib.sort ? "&sort=" + state.ib.sort : "") + (state.ib.tag ? "&tag=" + state.ib.tag : "");
+  }
   function ibList() {
-    var keys = ibKeys();
-    if (!keys.length) { state.ib.items = []; if (state.tab === "tuvan") draw(); return Promise.resolve(); }
-    return api("/conversations?account_ids=" + encodeURIComponent(keys.join(",")) + "&limit=" + (keys.length > 1 ? 100 : 60) + "&channels=0" + (state.ib.only ? "&status=" + state.ib.only : "")).then(function (d) {
-      state.ib.items = (d && d.items) || [];
-      state.ib.unread = 0; state.ib.items.forEach(function (c) { state.ib.unread += c.unread_count ? 1 : 0; });
-      if (state.ib.conv && !state.ib.items.some(function (c) { return c.id === state.ib.conv; })) { state.ib.conv = null; state.ib.msgs = []; }
+    var keys = ibKeys(), seq = (state.ib.seq = (state.ib.seq || 0) + 1);
+    if (!keys.length) { state.ib.items = []; state.ib.total = 0; state.ib.unread = 0; if (state.tab === "tuvan") ibPatch(); ibTick(); return Promise.resolve(); }
+    var all = ibKeysOf("");
+    return Promise.all([
+      api("/conversations?" + ibQs(keys) + "&limit=" + (state.ib.limit || 60)),
+      api("/conversations?account_ids=" + encodeURIComponent(all.join(",")) + "&channels=0&brief=1&status=unread&limit=1")
+    ]).then(function (r) {
+      if (seq !== state.ib.seq) return;
+      var d = r[0] || {};
+      state.ib.items = d.items || [];
+      state.ib.total = d.total != null ? d.total : state.ib.items.length;
+      state.ib.unread = r[1] && r[1].total != null ? r[1].total : state.ib.items.filter(function (c) { return c.unread_count; }).length;
+      ibBadges();
       if (state.tab === "tuvan") ibPatch();
       return state.ib.conv ? ibMsgs() : null;
     }).finally(ibTick);
@@ -1340,17 +1387,26 @@
     clearTimeout(state.ib.timer);
     if (state.tab === "tuvan") state.ib.timer = setTimeout(ibList, 8000);
   }
+  function ibBadges() {
+    var root = state.root; if (!root) return;
+    var u = root.querySelector("#ibUnread"); if (u) u.textContent = String(state.ib.unread || 0);
+    var t = root.querySelector('.mkt-tab[data-tab="tuvan"]');
+    if (t) { var b = t.querySelector(".mkt-badge"); if (state.ib.unread) { if (!b) { b = document.createElement("i"); b.className = "mkt-badge"; t.appendChild(b); } b.textContent = state.ib.unread > 99 ? "99+" : state.ib.unread; } else if (b) b.remove(); }
+  }
   function ibMsgs(first) {
     var id = state.ib.conv; if (!id) return Promise.resolve();
-    return api("/conversations/" + id + "/messages?limit=60" + (first ? "&read=1" : "")).then(function (d) {
+    return api("/conversations/" + id + "/messages?limit=80" + (first ? "&read=1" : "")).then(function (d) {
       if (state.ib.conv !== id) return;
-      state.ib.msgs = (d && d.messages) || []; state.ib.cur = (d && d.conversation) || null;
+      state.ib.msgs = (d && d.messages) || []; state.ib.cur = (d && d.conversation) || state.ib.cur;
+      if (first) { var it = state.ib.items.find(function (c) { return c.id === id; }); if (it && it.unread_count) { it.unread_count = 0; state.ib.unread = Math.max(0, (state.ib.unread || 0) - 1); ibBadges(); } }
       if (state.tab === "tuvan") ibPatch(!!first);
     });
   }
+  // Vá từng phần thay vì vẽ lại cả trang: ô đang gõ, chỗ cuộn và popup không bị mất mỗi lần làm mới 8 giây.
   function ibPatch(toBottom) {
-    var root = state.root, box = root && root.querySelector(".ib");
+    var root = state.root, box = root && root.querySelector(".ib3");
     if (!box) { ibKeepDraft(); draw(); return; }
+    var cnt = box.querySelector(".ib-cnt-n"); if (cnt) cnt.textContent = (state.ib.total || 0).toLocaleString("vi-VN") + " hội thoại";
     var l = box.querySelector(".ib-list"), h = ibListHtml();
     if (l && l.getAttribute("data-h") !== h) { var st = l.scrollTop; l.innerHTML = h; l.setAttribute("data-h", h); l.scrollTop = st; ibBindList(box); }
     var r = box.querySelector(".ib-r");
@@ -1358,40 +1414,102 @@
     var same = has && r.getAttribute("data-conv") === String(state.ib.conv);
     if (!same || want !== has) {
       ibKeepDraft(); r.innerHTML = ibRightHtml(); r.setAttribute("data-conv", String(state.ib.conv || ""));
-      ibBindRight(box); var th0 = r.querySelector(".ib-thread"); if (th0) th0.scrollTop = th0.scrollHeight; return;
+      ibBindRight(box); var th0 = r.querySelector(".ib-thread"); if (th0) th0.scrollTop = th0.scrollHeight;
+      ibInfoPatch(box, true); return;
     }
     if (!want) return;
     var top = r.querySelector(".ib-top"), th = ibTopHtml();
-    if (top && top.getAttribute("data-h") !== th) { top.innerHTML = th; top.setAttribute("data-h", th); ibBindRight(box); }
+    if (top && top.getAttribute("data-h") !== th) { top.innerHTML = th; top.setAttribute("data-h", th); ibBindTop(box); }
+    var nb = r.querySelector(".ib-notebar"), nh = ibNoteBarHtml();
+    if (nb && nb.getAttribute("data-h") !== nh) { nb.innerHTML = nh; nb.setAttribute("data-h", nh); }
     var t = r.querySelector(".ib-thread"), mh = ibThreadHtml();
     if (t && t.getAttribute("data-h") !== mh) {
       var atEnd = t.scrollHeight - t.scrollTop - t.clientHeight < 60, prev = t.scrollTop;
       t.innerHTML = mh; t.setAttribute("data-h", mh);
       t.scrollTop = (toBottom || atEnd) ? t.scrollHeight : prev;
     } else if (toBottom && t) t.scrollTop = t.scrollHeight;
+    ibInfoPatch(box, false);
+  }
+  function ibInfoPatch(box, force) {
+    var inf = box.querySelector(".ib-info"); if (!inf) return;
+    var h = ibInfoHtml();
+    if (!force && inf.getAttribute("data-h") === h) return;
+    var act = document.activeElement;
+    if (!force && act && inf.contains(act) && /INPUT|TEXTAREA/.test(act.tagName)) return; // đang gõ trong bảng thông tin
+    inf.innerHTML = h; inf.setAttribute("data-h", h); ibBindInfo(box);
   }
   function ibKeepDraft() { var t = state.root && state.root.querySelector("#ibText"); if (t) state.ib.draft = t.value; }
+
   var WHO = { customer: "Khách", ai: "AI", bot: "AI", human: "Bạn", owner: "Bạn", system: "Hệ thống" };
+  function initials(n) {
+    var w = String(n || "?").trim().split(/\s+/).filter(Boolean);
+    if (!w.length) return "?";
+    return ((w.length > 1 ? w[w.length - 2][0] : "") + w[w.length - 1][0]).toUpperCase();
+  }
+  function hue(s) { var h = 0; s = String(s || ""); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return h; }
+  function avatar(name, seed, cls) { return '<span class="ib-av' + (cls ? " " + cls : "") + '" style="--h:' + hue(seed || name) + '">' + esc(initials(name)) + "</span>"; }
+  function tsOf(v) { if (!v) return 0; var n = +v; if (!isNaN(n)) return n > 1e12 ? n : n * 1000; var d = Date.parse(v); return isNaN(d) ? 0 : d; }
+  function ibTime(v) {
+    var ms = tsOf(v); if (!ms) return "";
+    var d = new Date(ms), now = new Date(), p = function (x) { return ("0" + x).slice(-2); };
+    if (d.toDateString() === now.toDateString()) return p(d.getHours()) + ":" + p(d.getMinutes());
+    var y = new Date(now); y.setDate(now.getDate() - 1);
+    if (d.toDateString() === y.toDateString()) return "Hôm qua";
+    return p(d.getDate()) + "/" + p(d.getMonth() + 1) + (d.getFullYear() !== now.getFullYear() ? "/" + String(d.getFullYear()).slice(2) : "");
+  }
+  function hhmm(v) { var ms = tsOf(v); if (!ms) return ""; var d = new Date(ms); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
+  function dayLabel(v) {
+    var ms = tsOf(v); if (!ms) return "";
+    var d = new Date(ms), now = new Date(); if (d.toDateString() === now.toDateString()) return "Hôm nay";
+    var y = new Date(now); y.setDate(now.getDate() - 1); if (d.toDateString() === y.toDateString()) return "Hôm qua";
+    return ("0" + d.getDate()).slice(-2) + "/" + ("0" + (d.getMonth() + 1)).slice(-2) + (d.getFullYear() !== now.getFullYear() ? "/" + d.getFullYear() : "");
+  }
+  function chanChip(ch) {
+    var g = ch === "messenger" ? ["fb", "f"] : /^zalo/.test(ch || "") ? ["zl", "Z"] : ch === "instagram" ? ["ig", "ig"] : ch === "telegram" ? ["tg", "tg"] : ["ot", "•"];
+    return '<i class="ib-ch ch-' + g[0] + '">' + g[1] + "</i>";
+  }
+  function custName(c) { return (c && (c.customer_name || c.title)) || "Khách"; }
+  function phoneOf(c) { return (c && (c.contact || c.customer_phone || c.phone)) || ""; }
+  function tagChips(tags, max) {
+    tags = tags || []; var more = tags.length > max ? '<i class="ib-tg more">+' + (tags.length - max) + "</i>" : "";
+    return tags.slice(0, max).map(function (t) { return '<i class="ib-tg" style="--tc:' + esc(t.color || "#888") + '">' + esc(t.name) + "</i>"; }).join("") + more;
+  }
+
+  function ibHead() {
+    return '<header class="ib-hd"><div class="ib-hd-l"><h2>Hội thoại</h2><button class="ib-ibtn" data-ib="refresh" title="Làm mới">' + ic("refresh-cw") + '</button>' +
+      '<span class="ib-live"><i></i>Đang đồng bộ trực tiếp</span></div><div class="ib-hd-r"><span class="ib-unr"><b id="ibUnread">' + (state.ib.unread || 0) + "</b> hội thoại chưa đọc</span>" +
+      clientFilterHtml() + '<button class="ib-ibtn' + (state.ib.info ? " on" : "") + '" data-ib="info" title="Bảng thông tin khách">' + ic("info") + "</button></div></header>";
+  }
   function ibHtml() {
     var acc = ibAccounts();
-    if (!acc.length) return '<div class="mkt-pane"><div class="mkt-warn">Chưa có Fanpage / Zalo nào' + (state.clientFilter ? " gắn với khách hàng này" : "") + '. Kết nối kênh ở mục <b>Kênh</b>, rồi gắn kênh cho khách ở <a href="/ext/star-clients/" target="_blank">trang Khách hàng</a>.</div></div>';
-    var nFb = acc.filter(function (a) { return ibGroup(a) === "messenger"; }).length, nZl = acc.filter(function (a) { return ibGroup(a) === "zalo"; }).length;
-    var allOpt = (nFb ? '<option value="all:messenger"' + (state.ib.acc === "all:messenger" ? " selected" : "") + ">★ Tất cả tin Fanpage (" + nFb + " trang)</option>" : "") +
-      (nZl ? '<option value="all:zalo"' + (state.ib.acc === "all:zalo" ? " selected" : "") + ">★ Tất cả tin Zalo (" + nZl + " tài khoản)</option>" : "");
-    var sel = '<select id="ibAcc">' + (allOpt ? '<optgroup label="Xem gộp">' + allOpt + '</optgroup><optgroup label="Từng kênh">' : "") + acc.map(function (a) {
-      return '<option value="' + esc(a.key) + '"' + (a.key === state.ib.acc ? " selected" : "") + ">" + esc((a.channel === "messenger" ? "Fanpage · " : a.channel === "zalo_personal" ? "Zalo · " : a.channel + " · ") + a.label) + (a.client_name && !state.clientFilter ? " (" + a.client_name + ")" : "") + "</option>";
-    }).join("") + (allOpt ? "</optgroup>" : "") + "</select>";
-    var only = '<select id="ibOnly"><option value="">Mọi hội thoại</option><option value="unread"' + (state.ib.only === "unread" ? " selected" : "") + '>Chưa đọc</option><option value="need_reply"' + (state.ib.only === "need_reply" ? " selected" : "") + ">Chưa trả lời</option></select>";
-    return '<div class="ib"><aside class="ib-l"><div class="ib-f">' + sel + only + "</div>" + '<div class="ib-list">' + ibListHtml() + "</div></aside><section class=\"ib-r\">" + ibRightHtml() + "</section></div>";
+    if (!acc.length) return '<div class="mkt-pane">' + ibHead() + '<div class="mkt-warn">Chưa có Fanpage / Zalo nào' + (state.clientFilter ? " gắn với khách hàng này" : "") + '. Kết nối ở tab <b>Kênh kết nối</b>, rồi gắn kênh cho khách ở <a href="/ext/star-clients/" target="_blank">trang Khách hàng</a>.</div></div>';
+    var chips = IB_CHIPS.map(function (c) { return '<button class="ib-chip' + ((state.ib.chip || "all") === c[0] ? " on" : "") + '" data-chip="' + c[0] + '">' + c[1] + "</button>"; }).join("");
+    var tagOn = state.ib.tag ? (state.ib.tags || []).find(function (t) { return t.id === state.ib.tag; }) : null;
+    return ibHead() + '<div class="ib3' + (state.ib.info ? " info-on" : "") + '"><aside class="ib-l">' +
+      '<div class="ib-sbar"><label class="ib-search">' + ic("search") + '<input id="ibQ" type="search" placeholder="Tìm tên, SĐT, nội dung" value="' + esc(state.ib.q || "") + '"></label>' +
+      '<button class="ib-ibtn' + (state.ib.acc ? " on" : "") + '" data-ib="acc" title="Chọn kênh: ' + esc(ibAccLabel(state.ib.acc)) + '">' + ic("layers") + "</button>" +
+      '<button class="ib-ibtn' + (state.ib.tag ? " on" : "") + '" data-ib="filter" title="Lọc theo thẻ">' + ic("sliders-horizontal") + "</button></div>" +
+      '<div class="ib-chips">' + chips + "</div>" +
+      '<div class="ib-cnt"><span><span class="ib-cnt-n">' + (state.ib.total || 0).toLocaleString("vi-VN") + " hội thoại</span> · " + esc(ibAccLabel(state.ib.acc)) + (tagOn ? " · #" + esc(tagOn.name) : "") + "</span>" +
+      '<select id="ibSort"><option value="">Mới nhất</option><option value="waiting"' + (state.ib.sort === "waiting" ? " selected" : "") + ">Chờ lâu nhất</option></select></div>" +
+      '<div class="ib-list">' + ibListHtml() + "</div></aside>" +
+      '<section class="ib-r" data-conv="' + esc(state.ib.conv || "") + '">' + ibRightHtml() + "</section>" +
+      '<aside class="ib-info">' + ibInfoHtml() + "</aside></div>";
   }
   function ibListHtml() {
-    return state.ib.items.map(function (c) {
-      var mode = c.mode === "human" ? '<i class="ib-m m-h">Bạn</i>' : c.mode === "ai" ? '<i class="ib-m m-a">AI</i>' : "";
-      var src = "";
-      if ((state.ib.acc || "").indexOf("all:") === 0) { var sa = ibAccOf(c); src = '<small class="ib-src">' + esc(sa.label || c.channel_title || c.account_name || "") + "</small>"; }
-      return '<button class="ib-c' + (c.id === state.ib.conv ? " on" : "") + (c.unread_count ? " unread" : "") + '" data-conv="' + c.id + '"><b>' + esc(c.customer_name || c.title || "Khách") + "</b>" + mode + src +
-        "<small>" + esc(ibPreview(c).slice(0, 70)) + "</small><small>" + esc(fmtTs(c.last_message_at)) + (c.unread_count ? ' · <span class="need">' + c.unread_count + " mới</span>" : "") + "</small></button>";
-    }).join("") || '<div class="mkt-empty-list">Chưa có tin nhắn nào ở kênh này.</div>';
+    var multi = ibKeys().length > 1;
+    var rows = state.ib.items.map(function (c) {
+      var a = ibAccOf(c), name = custName(c);
+      var who = c.last_sender_type && c.last_sender_type !== "customer" ? (c.last_sender_type === "ai" || c.last_sender_type === "bot" ? "AI: " : "Bạn: ") : "";
+      var mode = c.mode === "ai" ? '<i class="ib-md md-ai">AI trực</i>' : c.mode === "human" ? '<i class="ib-md">Bạn trả lời</i>' : "";
+      return '<button class="ib-c' + (c.id === state.ib.conv ? " on" : "") + (c.unread_count ? " unread" : "") + '" data-conv="' + c.id + '">' + avatar(name, c.customer_external_id || c.id) +
+        '<span class="ib-cm"><span class="ib-c1"><b>' + esc(name) + "</b><time>" + esc(ibTime(c.last_message_at)) + "</time></span>" +
+        '<span class="ib-c2"><span class="ib-pv">' + esc(who + ibPreview(c).slice(0, 90)) + "</span>" + (c.unread_count ? '<i class="ib-un">' + (c.unread_count > 99 ? "99+" : c.unread_count) + "</i>" : "") + "</span>" +
+        '<span class="ib-c3">' + chanChip(c.channel || a.channel) + (multi ? '<span class="ib-acc">' + esc(a.label || c.channel_title || "") + "</span>" : "") + mode + tagChips(c.tags, 2) + (c.pinned ? '<i class="ib-pin">★</i>' : "") + "</span></span></button>";
+    }).join("");
+    if (!rows) return '<div class="mkt-empty-list">' + (state.ib.q || state.ib.chip && state.ib.chip !== "all" || state.ib.tag ? "Không có hội thoại khớp bộ lọc." : "Chưa có tin nhắn nào ở kênh này.") + "</div>";
+    if (state.ib.items.length >= (state.ib.limit || 60) && (state.ib.limit || 60) < 500) rows += '<button class="ib-more" data-ib="more">Tải thêm hội thoại</button>';
+    return rows;
   }
   var IB_TW = { "ht.anh_hong": "Ảnh không còn xem được ở đây, bấm để mở link gốc", "ht.tai_ve": "Tải về", "ht.anh": "[Ảnh]" };
   function ibTw(k) { return IB_TW[k] || k; }
@@ -1429,64 +1547,310 @@
     return s;
   }
   function ibThreadHtml() {
+    var c = state.ib.cur || {}, name = custName(c), seed = c.customer_external_id || c.id, lastDay = "";
     return state.ib.msgs.map(function (m) {
       var who = m.sender_type || "customer", mine = who !== "customer";
+      var dl = dayLabel(m.created_at), sep = "";
+      if (dl && dl !== lastDay) { sep = '<div class="ib-day"><span>' + esc(dl) + "</span></div>"; lastDay = dl; }
       var mm = ibMedia(m), txt = mm.chu;
       var body = mm.html + (txt ? '<div class="ib-t">' + esc(txt).replace(/\n/g, "<br>") + "</div>" : "");
-      return '<div class="ib-msg ' + (mine ? "me" : "them") + " w-" + esc(who) + (mm.html ? " has-media" : "") + '"><div class="ib-b">' + (body || "&nbsp;") + '</div><small>' + esc(WHO[who] || m.sender_name || who) + " · " + esc(fmtTs(m.created_at)) + "</small></div>";
+      var meta = mine ? (who === "ai" || who === "bot" ? '<span class="ib-who">AI</span> ' : who === "system" ? "Hệ thống · " : "") + esc(hhmm(m.created_at)) + (who === "human" || who === "owner" || who === "ai" || who === "bot" ? " ✓ Đã gửi" : "") : esc(hhmm(m.created_at));
+      return sep + '<div class="ib-row ' + (mine ? "me" : "them") + '">' + (mine ? "" : avatar(name, seed, "sm")) + '<div class="ib-msg w-' + esc(who) + (mm.html ? " has-media" : "") + '"><div class="ib-b">' + (body || "&nbsp;") + '<small class="ib-meta">' + meta + "</small></div></div></div>";
     }).join("") || '<div class="ib-empty">Chưa có tin.</div>';
   }
   function ibTopHtml() {
-    var c = state.ib.cur, a = ibAccOf(c);
-    var hasBot = !!(c.bot_id || a.bot_id);
-    var isAi = c.mode === "ai";
-    var toggle = '<div class="ib-mode"><span>Ai trả lời cuộc này:</span><button class="mkt-btn' + (isAi ? " pri" : "") + '" data-ib-mode="ai"' + (hasBot ? "" : " disabled title=\"Kênh này chưa có bot trực\"") + ">" + ic("sparkles") + " AI trả lời</button>" +
-      '<button class="mkt-btn' + (!isAi ? " pri" : "") + '" data-ib-mode="human">' + ic("message-circle") + " Tôi trả lời</button></div>";
-    var note = !hasBot ? '<div class="mkt-hint">Kênh này chưa có bot trực nên chỉ bạn trả lời được. Bật bot ở mục Bot.</div>'
-      : isAi ? '<div class="mkt-hint">AI (' + esc(c.bot_name || "bot") + ") đang trả lời cuộc này theo hồ sơ và tài liệu của khách hàng. Bạn gửi tin thì AI tự nhường cho bạn.</div>"
-      : '<div class="mkt-hint">Bạn đang trả lời cuộc này, AI im lặng. Bấm "AI trả lời" để giao lại cho AI.</div>';
-    return '<div class="ib-head"><div><b>' + esc(c.customer_name || c.title || "Khách") + "</b>" + (c.customer_phone ? " · " + esc(c.customer_phone) : "") + "<br><small>" + esc(a.label || "") + (a.client_name ? " · " + esc(a.client_name) : "") + "</small></div>" + toggle + "</div>" + note;
+    var c = state.ib.cur, a = ibAccOf(c), hasBot = !!(c.bot_id || a.bot_id), isAi = c.mode === "ai";
+    var kind = /comment/.test(String(c.kind || c.chat_type || "")) ? "Bình luận" : c.chat_type === "group" ? "Nhóm" : "Tin nhắn";
+    var st = '<label class="ib-sel st' + (c.hidden ? " done" : "") + '"><i></i><select data-ibset="status"><option value="open">Đang mở</option><option value="done"' + (c.hidden ? " selected" : "") + ">Đã xong</option></select></label>";
+    var rp = '<label class="ib-sel">' + ic("user") + '<select data-ibset="mode"><option value="human">Tôi trả lời</option><option value="ai"' + (isAi ? " selected" : "") + (hasBot ? "" : " disabled") + ">AI trả lời" + (hasBot ? "" : " (chưa có bot)") + "</option></select></label>";
+    return '<div class="ib-head"><button class="ib-ibtn ib-back" data-ib="back" title="Về danh sách">' + ic("arrow-left") + "</button>" + avatar(custName(c), c.customer_external_id || c.id) + '<div class="ib-who-b"><b>' + esc(custName(c)) + "</b><small>" + chanChip(c.channel || a.channel) + " " + esc(a.label || c.channel_title || "") + " · " + kind + (phoneOf(c) ? " · " + esc(phoneOf(c)) : "") + "</small></div>" +
+      '<div class="ib-tools">' + st + rp +
+      '<button class="ib-ibtn" data-ib="tag" title="Gắn thẻ">' + ic("tag") + "</button>" +
+      '<button class="ib-ibtn" data-ib="menu" title="Thêm">' + ic("ellipsis") + "</button>" +
+      '<button class="ib-ibtn' + (c.pinned ? " on star" : "") + '" data-ib="pin" title="' + (c.pinned ? "Bỏ gắn sao" : "Gắn sao (ghim lên đầu)") + '">' + ic("star") + "</button></div></div>" +
+      '<div class="ib-sub">' + (c.tags && c.tags.length ? tagChips(c.tags, 6) + " " : "") + '<span class="mkt-hint">' +
+      (!hasBot ? "Kênh này chưa có bot trực, chỉ bạn trả lời được." : isAi ? "AI (" + esc(c.bot_name || "bot") + ") đang trả lời cuộc này. Bạn gửi tin thì AI tự nhường cho bạn." : "Bạn đang trả lời, AI im lặng. Chọn \"AI trả lời\" để giao lại.") + "</span></div>";
+  }
+  function noteOf(c) { return String((c && (c.note || c.customer_note)) || "").trim(); }
+  function ibNoteBarHtml() {
+    var n = noteOf(state.ib.cur); if (!n) return "";
+    var last = n.split("\n").filter(Boolean).pop() || "";
+    return '<div class="ib-note-b">' + ic("notebook") + "<span><b>Ghi chú:</b> " + esc(last.slice(0, 160)) + "</span></div>";
   }
   function ibRightHtml() {
-    var right = '<div class="ib-empty">Chọn một hội thoại bên trái để xem tin nhắn.</div>';
-    if (state.ib.conv && state.ib.cur) {
-      right = '<div class="ib-top">' + ibTopHtml() + '</div><div class="ib-thread">' + ibThreadHtml() + "</div>" +
-        '<div class="ib-send"><textarea id="ibText" rows="2" placeholder="Nhập tin trả lời khách...">' + esc(state.ib.draft || "") + '</textarea><button class="mkt-btn pri" data-act="ib-send">' + ic("send") + " Gửi</button></div>";
-    }
-    return right;
+    if (!(state.ib.conv && state.ib.cur)) return '<div class="ib-empty big">' + ic("message-circle") + "<b>Chọn một hội thoại</b><span>Tin nhắn Fanpage và Zalo của các khách hàng hiện ở cột bên trái.</span></div>";
+    var note = state.ib.cmode === "note";
+    return '<div class="ib-top">' + ibTopHtml() + '</div><div class="ib-notebar">' + ibNoteBarHtml() + '</div><div class="ib-thread">' + ibThreadHtml() + "</div>" +
+      '<div class="ib-comp' + (note ? " note" : "") + '"><div class="ib-ctop"><div class="ib-seg"><button data-cmode="reply"' + (note ? "" : ' class="on"') + '>Trả lời</button><button data-cmode="note"' + (note ? ' class="on"' : "") + ">Ghi chú</button></div>" +
+      (note ? '<span class="mkt-hint">Ghi chú nội bộ, khách không thấy.</span>' : '<button class="ib-aibtn" data-ib="ai" title="AI soạn câu trả lời theo hồ sơ khách hàng. Ô nhập có chữ thì AI dùng làm chỉ dẫn.">' + ic("sparkles") + " AI gợi ý</button>") + "</div>" +
+      '<textarea id="ibText" rows="2" placeholder="' + (note ? "Ghi chú về khách: nhu cầu, hẹn gọi lại…" : "Nhập tin nhắn… Gõ / để chọn mẫu trả lời") + '">' + esc(state.ib.draft || "") + "</textarea>" +
+      '<div class="ib-cbar">' + (note ? "" : '<button class="ib-ibtn" data-ib="tag" title="Gắn thẻ">' + ic("tag") + '</button><button class="ib-ibtn" data-ib="file" title="Gửi ảnh / file">' + ic("paperclip") + '</button><button class="ib-ibtn" data-ib="tpl" title="Mẫu tin nhắn">' + ic("zap") + '</button><button class="ib-ibtn" data-ib="emoji" title="Biểu tượng cảm xúc">' + ic("smile") + '</button><input type="file" id="ibFile" hidden>') +
+      '<span class="ib-keys">' + (note ? "Enter lưu" : "Enter gửi · Shift+Enter xuống dòng · / mẫu") + '</span><button class="ib-sendbtn" data-act="ib-send">' + ic(note ? "check" : "send") + (note ? " Lưu ghi chú" : " Gửi") + "</button></div></div>";
   }
-  function fmtTs(v) { if (!v) return ""; var n = +v; if (!isNaN(n)) return fmt(n > 1e12 ? n / 1000 : n); try { return new Date(v).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }); } catch (e) { return ""; } }
+  function ibInfoHtml() {
+    var c = state.ib.cur; if (!c || !state.ib.conv) return '<div class="ib-empty">Chọn hội thoại để xem thông tin khách.</div>';
+    var a = ibAccOf(c), ad = (c.metadata || {}).ad;
+    var tags = (c.tags || []).map(function (t) { return '<i class="ib-tg" style="--tc:' + esc(t.color || "#888") + '">' + esc(t.name) + '<b data-untag="' + t.id + '" title="Gỡ thẻ">×</b></i>'; }).join("");
+    return '<div class="ii-hd">' + avatar(custName(c), c.customer_external_id || c.id, "lg") + "<b>" + esc(custName(c)) + "</b><small>" + chanChip(c.channel || a.channel) + " " + esc(a.label || "") + "</small></div>" +
+      '<section><h4>Liên hệ</h4><label>Số điện thoại<input data-ct="phone" value="' + esc(phoneOf(c)) + '" placeholder="Chưa có" inputmode="tel"></label><label>Email<input data-ct="email" value="' + esc(c.email || "") + '" placeholder="Chưa có" inputmode="email"></label></section>' +
+      (a.client_name ? "<section><h4>Thuộc khách hàng</h4><p>" + esc(a.client_name) + "</p></section>" : "") +
+      '<section><h4>Thẻ</h4><div class="ii-tags">' + (tags || '<span class="mkt-hint">Chưa gắn thẻ</span>') + '</div><button class="mkt-btn sm" data-ib="tag">' + ic("plus") + " Gắn thẻ</button></section>" +
+      '<section><h4>Ghi chú</h4><textarea id="ibNote" rows="4" placeholder="Nhu cầu, hẹn gọi lại… (chỉ bạn thấy)">' + esc(noteOf(c)) + '</textarea><button class="mkt-btn sm" data-ib="savenote">' + ic("check") + " Lưu ghi chú</button></section>" +
+      (ad ? '<section><h4>Đến từ quảng cáo</h4><p class="ii-ad">' + esc(String(ad.title || "Quảng cáo Facebook")) + "</p>" + (ibHttps(ad.url) ? '<a href="' + esc(ad.url) + '" target="_blank" rel="noopener noreferrer">' + ic("external-link") + " Xem bài quảng cáo</a>" : "") + "</section>" : "") +
+      '<section><h4>Lead</h4><button class="mkt-btn pri sm" data-ib="lead">' + ic("user-plus") + ' Tạo Lead từ hội thoại</button><p class="mkt-hint">Đưa khách vào sổ Lead để đội Chăm sóc gọi lại.</p></section>' +
+      '<section class="ii-meta"><span>' + (c.message_count || state.ib.msgs.length) + " tin</span><span>Bắt đầu " + esc(fmtTs(c.created_at)) + "</span></section>";
+  }
+  function fmtTs(v) { var ms = tsOf(v); return ms ? fmt(ms / 1000) : ""; }
+
+  /* ---- popup nhỏ (chọn kênh, lọc thẻ, gắn thẻ, mẫu, emoji, menu) ---- */
+  function popClose() { var p = document.querySelector(".crm-pop"); if (p) p.remove(); document.removeEventListener("mousedown", popOut, true); }
+  function popOut(e) { var p = document.querySelector(".crm-pop"); if (p && !p.contains(e.target) && !(state.popBtn && state.popBtn.contains(e.target))) popClose(); }
+  function popOpen(btn, html, bindFn, wide) {
+    var had = document.querySelector(".crm-pop"), same = had && state.popBtn === btn; popClose(); if (same) return null;
+    var p = document.createElement("div"); p.className = "crm-pop" + (wide ? " wide" : ""); p.innerHTML = html; document.body.appendChild(p);
+    var r = btn.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight;
+    var left = Math.min(Math.max(8, r.left), window.innerWidth - w - 8), top = r.bottom + 6;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
+    p.style.left = left + "px"; p.style.top = top + "px";
+    state.popBtn = btn; setTimeout(function () { document.addEventListener("mousedown", popOut, true); }, 0);
+    if (bindFn) bindFn(p);
+    return p;
+  }
+  function popAcc(btn) {
+    var acc = ibAccounts(), nFb = acc.filter(function (a) { return ibGroup(a) === "messenger"; }).length, nZl = acc.filter(function (a) { return ibGroup(a) === "zalo"; }).length;
+    var opt = function (v, label, sub) { return '<button class="pp-i' + ((state.ib.acc || "") === v ? " on" : "") + '" data-v="' + esc(v) + '"><span>' + label + "</span>" + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</button>"; };
+    var html = '<div class="pp-h">Xem hội thoại của</div>' + opt("", "★ Tất cả kênh", acc.length + " kênh") + (nFb ? opt("all:messenger", "★ Tất cả Fanpage", nFb + " trang") : "") + (nZl ? opt("all:zalo", "★ Tất cả Zalo", nZl + " tài khoản") : "") +
+      '<div class="pp-h">Từng kênh</div><div class="pp-scroll">' + acc.map(function (a) { return opt(a.key, chanChip(a.channel) + " " + esc(a.label), a.client_name || ""); }).join("") + "</div>";
+    popOpen(btn, html, function (p) { p.querySelectorAll("[data-v]").forEach(function (b) { b.onclick = function () {
+      state.ib.acc = b.getAttribute("data-v"); state.ib.conv = null; state.ib.cur = null; state.ib.msgs = []; state.ib.limit = 60;
+      try { localStorage.setItem("mktIbAcc2", state.ib.acc); } catch (e) {} popClose(); draw(); ibList();
+    }; }); });
+  }
+  function popFilter(btn) {
+    var tags = state.ib.tags || [];
+    var html = '<div class="pp-h">Lọc theo thẻ</div><button class="pp-i' + (!state.ib.tag ? " on" : "") + '" data-t="0"><span>Mọi thẻ</span></button><div class="pp-scroll">' +
+      tags.map(function (t) { return '<button class="pp-i' + (state.ib.tag === t.id ? " on" : "") + '" data-t="' + t.id + '"><span><i class="ib-dot" style="--tc:' + esc(t.color || "#888") + '"></i>' + esc(t.name) + "</span><small>" + (t.count || 0) + "</small></button>"; }).join("") + "</div>" +
+      (tags.length ? "" : '<p class="pp-note">Chưa có thẻ. Mở một hội thoại và bấm nút Gắn thẻ để tạo.</p>');
+    popOpen(btn, html, function (p) { p.querySelectorAll("[data-t]").forEach(function (b) { b.onclick = function () { state.ib.tag = +b.getAttribute("data-t") || 0; state.ib.limit = 60; popClose(); draw(); ibList(); }; }); });
+  }
+  var TAG_COLORS = ["#e5484d", "#f76b15", "#ffb224", "#30a46c", "#12a594", "#0090ff", "#6e56cf", "#d6409f", "#8d8d8d"];
+  function popTag(btn) {
+    var c = state.ib.cur; if (!c) return;
+    var on = {}; (c.tags || []).forEach(function (t) { on[t.id] = 1; });
+    var html = '<div class="pp-h">Gắn thẻ cho ' + esc(custName(c)) + '</div><div class="pp-scroll">' + (state.ib.tags || []).map(function (t) {
+      return '<button class="pp-i' + (on[t.id] ? " on" : "") + '" data-tg="' + t.id + '"><span><i class="ib-dot" style="--tc:' + esc(t.color || "#888") + '"></i>' + esc(t.name) + "</span><small>" + (on[t.id] ? "✓" : "") + "</small></button>";
+    }).join("") + '</div><div class="pp-new"><input placeholder="Tên thẻ mới (VD: Quan tâm học phí)" maxlength="40"><button class="mkt-btn sm pri">Tạo</button></div>';
+    popOpen(btn, html, function (p) {
+      p.querySelectorAll("[data-tg]").forEach(function (b) { b.onclick = function () { var id = +b.getAttribute("data-tg"); ibSetTag(id, !on[id]).then(function () { popClose(); }); }; });
+      var inp = p.querySelector(".pp-new input"), mk = p.querySelector(".pp-new button");
+      var create = function () {
+        var name = inp.value.trim(); if (!name) return; mk.disabled = true;
+        api("/conversations/tags", { form: { name: name, color: TAG_COLORS[(state.ib.tags || []).length % TAG_COLORS.length] } }).then(function (d) {
+          if (!d || !d.ok) { toast((d && d.error) || "Không tạo được thẻ", true); mk.disabled = false; return; }
+          state.ib.tags = d.tags || state.ib.tags; popClose(); return ibSetTag(d.tag.id, true);
+        });
+      };
+      mk.onclick = create; inp.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); create(); } };
+    });
+  }
+  function ibSetTag(id, on) {
+    var cid = state.ib.conv;
+    return api("/conversations/" + cid + "/tags", { form: { tag_id: id, on: on ? "1" : "0" } }).then(function (d) {
+      if (!d || !d.ok) { toast((d && d.error) || "Không gắn được thẻ", true); return; }
+      if (state.ib.cur && state.ib.conv === cid) state.ib.cur.tags = d.tags;
+      var it = state.ib.items.find(function (x) { return x.id === cid; }); if (it) it.tags = d.tags;
+      api("/conversations/tags").then(function (t) { if (t && t.tags) state.ib.tags = t.tags; });
+      ibPatch();
+    });
+  }
+  function tplFor(c) {
+    var a = ibAccOf(c);
+    return (state.tpl || []).filter(function (t) { return !t.client || !a.client || t.client === a.client; });
+  }
+  function fillTpl(text, c) { var n = custName(c); return String(text || "").replace(/\{ten\}/gi, n === "Khách" ? "anh/chị" : n); }
+  function popTpl(btn, query) {
+    var c = state.ib.cur, q = normTxt(query || "");
+    var list = tplFor(c).filter(function (t) { return !q || normTxt(t.short + " " + t.title + " " + t.text).indexOf(q) >= 0; });
+    var html = '<div class="pp-h">Mẫu tin nhắn' + (q ? ' · "' + esc(query) + '"' : "") + '</div><div class="pp-scroll">' + list.map(function (t, i) {
+      return '<button class="pp-i tpl' + (i === 0 && query != null ? " on" : "") + '" data-tp="' + esc(t.id) + '"><span>' + (t.short ? "<code>/" + esc(t.short) + "</code> " : "") + "<b>" + esc(t.title) + "</b></span><small>" + esc(fillTpl(t.text, c).slice(0, 110)) + "</small></button>";
+    }).join("") + "</div>" + (list.length ? "" : '<p class="pp-note">Không có mẫu khớp.</p>') + '<button class="pp-foot" data-gotab="mau">' + ic("settings") + " Quản lý mẫu tin</button>";
+    var had = document.querySelector(".crm-pop"); if (had && query != null) { popClose(); state.popBtn = null; }
+    return popOpen(btn, html, function (p) {
+      p.querySelectorAll("[data-tp]").forEach(function (b) { b.onclick = function () { tplInsert(b.getAttribute("data-tp")); }; });
+      var g = p.querySelector("[data-gotab]"); if (g) g.onclick = function () { popClose(); setTab("mau"); };
+    }, true);
+  }
+  function tplInsert(id) {
+    var t = (state.tpl || []).find(function (x) { return x.id === id; }), ta = document.getElementById("ibText"); if (!t || !ta) return;
+    var v = ta.value; if (/^\/\S*$/.test(v.trim())) v = "";
+    ta.value = (v ? v.replace(/\s*$/, " ") : "") + fillTpl(t.text, state.ib.cur); state.ib.draft = ta.value; popClose(); ta.focus();
+  }
+  function popEmoji(btn) {
+    popOpen(btn, '<div class="pp-emo">' + EMOJI.map(function (e) { return "<button>" + e + "</button>"; }).join("") + "</div>", function (p) {
+      p.querySelectorAll("button").forEach(function (b) { b.onclick = function () {
+        var ta = document.getElementById("ibText"); if (!ta) return; var s = ta.selectionStart || ta.value.length;
+        ta.value = ta.value.slice(0, s) + b.textContent + ta.value.slice(ta.selectionEnd || s); ta.focus(); ta.selectionStart = ta.selectionEnd = s + b.textContent.length; state.ib.draft = ta.value;
+      }; });
+    });
+  }
+  function popMenu(btn) {
+    var c = state.ib.cur; if (!c) return;
+    var html = '<button class="pp-i" data-m="unread"><span>' + ic("mail") + ' Đánh dấu chưa đọc</span></button><button class="pp-i" data-m="lead"><span>' + ic("user-plus") + ' Tạo Lead</span></button>' +
+      '<button class="pp-i" data-m="info"><span>' + ic("info") + (state.ib.info ? " Ẩn" : " Hiện") + ' thông tin khách</span></button><button class="pp-i" data-m="done"><span>' + ic("check") + (c.hidden ? " Mở lại hội thoại" : " Đánh dấu đã xong") + "</span></button>";
+    popOpen(btn, html, function (p) { p.querySelectorAll("[data-m]").forEach(function (b) { b.onclick = function () {
+      var m = b.getAttribute("data-m"); popClose();
+      if (m === "unread") api("/conversations/" + state.ib.conv + "/unread", { form: {} }).then(function () { toast("Đã đánh dấu chưa đọc."); state.ib.conv = null; state.ib.cur = null; draw(); ibList(); });
+      if (m === "lead") leadModal(c);
+      if (m === "info") ibToggleInfo();
+      if (m === "done") ibSetDone(!c.hidden);
+    }; }); });
+  }
+  function ibToggleInfo() { state.ib.info = !state.ib.info; try { localStorage.setItem("mktIbInfo", state.ib.info ? "1" : ""); } catch (e) {} ibKeepDraft(); draw(); }
+  function ibSetDone(done) {
+    var id = state.ib.conv;
+    return api("/conversations/" + id + "/hide", { form: { hidden: done ? "1" : "0" } }).then(function (d) {
+      if (!d || !d.ok) { toast((d && d.error) || "Không đổi được", true); return; }
+      if (state.ib.cur) state.ib.cur.hidden = done ? 1 : 0;
+      toast(done ? "Đã chuyển sang Đã xong. Khách nhắn mới thì hội thoại tự mở lại." : "Đã mở lại hội thoại.");
+      state.ib.keepConv = true; ibList().then(function () { state.ib.keepConv = false; });
+      ibPatch();
+    });
+  }
+  function ibSetMode(m, sel) {
+    var id = state.ib.conv; if (sel) sel.disabled = true;
+    var pre = m === "ai" && state.ib.cur && state.ib.cur.ai_allowed === false ? api("/conversations/" + id + "/ai", { form: { on: "1" } }) : Promise.resolve({ ok: true });
+    return pre.then(function (d) {
+      if (d && d.ok === false) throw new Error(d.error || "Không bật được AI cho cuộc này");
+      return api("/conversations/" + id + "/mode", { form: { mode: m } });
+    }).then(function (d) {
+      if (!d || !d.ok) throw new Error((d && d.error) || "Không đổi được");
+      toast(m === "ai" ? "AI sẽ trả lời cuộc này." : "Bạn đang trả lời cuộc này, AI im lặng.");
+      return ibMsgs();
+    }).catch(function (e) { toast(String(e.message || e), true); ibPatch(); }).finally(function () { if (sel) sel.disabled = false; });
+  }
+
   function ibBind(el) {
-    var s = el.querySelector("#ibAcc"); if (s) s.onchange = function () { state.ib.acc = s.value; state.ib.conv = null; state.ib.cur = null; state.ib.msgs = []; try { localStorage.setItem("mktIbAcc", s.value); } catch (e) {} ibList(); };
-    var o = el.querySelector("#ibOnly"); if (o) o.onchange = function () { state.ib.only = o.value; ibList(); };
-    ibBindList(el); ibBindRight(el);
+    var q = el.querySelector("#ibQ"), qt = null;
+    if (q) q.oninput = function () { clearTimeout(qt); qt = setTimeout(function () { state.ib.q = q.value.trim(); state.ib.limit = 60; ibList(); }, 350); };
+    var so = el.querySelector("#ibSort"); if (so) so.onchange = function () { state.ib.sort = so.value; ibList(); };
+    el.querySelectorAll("[data-chip]").forEach(function (b) { b.onclick = function () {
+      state.ib.chip = b.getAttribute("data-chip"); state.ib.limit = 60;
+      el.querySelectorAll("[data-chip]").forEach(function (x) { x.classList.toggle("on", x === b); }); ibList();
+    }; });
+    el.querySelectorAll(".ib-hd [data-ib], .ib-sbar [data-ib]").forEach(function (b) { b.onclick = function () { ibAct(b.getAttribute("data-ib"), b); }; });
+    ibBindList(el); ibBindRight(el); ibBindInfo(el);
     var th = el.querySelector(".ib-thread"); if (th) th.scrollTop = th.scrollHeight;
   }
+  function ibAct(a, b) {
+    if (a === "back") { var bx = state.root && state.root.querySelector(".ib3"); if (bx) bx.classList.remove("conv-open"); return; }
+    if (a === "refresh") { b.classList.add("spin"); ibLoad().finally(function () { b.classList.remove("spin"); }); }
+    else if (a === "info") ibToggleInfo();
+    else if (a === "acc") popAcc(b);
+    else if (a === "filter") popFilter(b);
+    else if (a === "more") { state.ib.limit = Math.min(500, (state.ib.limit || 60) + 60); b.textContent = "Đang tải…"; ibList(); }
+    else if (a === "tag") popTag(b);
+    else if (a === "menu") popMenu(b);
+    else if (a === "pin") ibPin(b);
+    else if (a === "tpl") popTpl(b);
+    else if (a === "emoji") popEmoji(b);
+    else if (a === "file") { var f = document.getElementById("ibFile"); if (f) f.click(); }
+    else if (a === "ai") ibAiDraft(b);
+    else if (a === "lead") leadModal(state.ib.cur);
+    else if (a === "savenote") { var n = document.getElementById("ibNote"); if (n) ibSaveNote(n.value, b, false); }
+  }
   function ibBindList(el) {
-    el.querySelectorAll("[data-conv]").forEach(function (b) { b.onclick = function () {
+    el.querySelectorAll("[data-conv]").forEach(function (b) { if (b.tagName !== "BUTTON") return; b.onclick = function () {
       var id = +b.getAttribute("data-conv"); if (id === state.ib.conv) return;
-      state.ib.conv = id; state.ib.draft = ""; state.ib.cur = null; state.ib.msgs = [];
-      el.querySelectorAll(".ib-c.on").forEach(function (x) { x.classList.remove("on"); }); b.classList.add("on");
+      ibOpen(id, el);
+    }; });
+    var m = el.querySelector(".ib-list [data-ib=more]"); if (m) m.onclick = function () { ibAct("more", m); };
+  }
+  function ibOpen(id, el) {
+    state.ib.conv = id; state.ib.draft = ""; state.ib.msgs = []; state.ib.cmode = "reply";
+    el = el || state.root;
+    if (el) {
+      el.querySelectorAll(".ib-c.on").forEach(function (x) { x.classList.remove("on"); });
+      var b = el.querySelector('.ib-c[data-conv="' + id + '"]'); if (b) { b.classList.add("on"); b.classList.remove("unread"); }
       var r = el.querySelector(".ib-r"); if (r) { r.innerHTML = '<div class="ib-empty">Đang mở hội thoại…</div>'; r.removeAttribute("data-conv"); }
-      ibMsgs(true);
+      var box = state.root && state.root.querySelector(".ib3"); if (box) box.classList.add("conv-open");
+    }
+    state.ib.cur = null;
+    return ibMsgs(true);
+  }
+  function ibBindTop(el) {
+    el.querySelectorAll(".ib-top [data-ib]").forEach(function (b) { b.onclick = function () { ibAct(b.getAttribute("data-ib"), b); }; });
+    el.querySelectorAll("[data-ibset]").forEach(function (s) { s.onchange = function () {
+      if (s.getAttribute("data-ibset") === "status") ibSetDone(s.value === "done"); else ibSetMode(s.value, s);
     }; });
   }
   function ibBindRight(el) {
-    el.querySelectorAll("[data-ib-mode]").forEach(function (b) { b.onclick = function () {
-      var m = b.getAttribute("data-ib-mode"), id = state.ib.conv; b.disabled = true;
-      var pre = m === "ai" && state.ib.cur && state.ib.cur.ai_allowed === false ? api("/conversations/" + id + "/ai", { form: { on: "1" } }) : Promise.resolve({ ok: true });
-      pre.then(function (d) {
-        if (d && d.ok === false) throw new Error(d.error || "Không bật được AI cho cuộc này");
-        return api("/conversations/" + id + "/mode", { form: { mode: m } });
-      }).then(function (d) {
-        if (!d || !d.ok) throw new Error((d && d.error) || "Không đổi được");
-        toast(m === "ai" ? "AI sẽ trả lời cuộc này." : "Bạn đang trả lời cuộc này, AI im lặng.");
-        return ibMsgs();
-      }).catch(function (e) { toast(String(e.message || e), true); b.disabled = false; });
-    }; });
+    ibBindTop(el);
+    el.querySelectorAll(".ib-comp [data-ib]").forEach(function (b) { b.onclick = function (e) { e.preventDefault(); ibAct(b.getAttribute("data-ib"), b); }; });
+    el.querySelectorAll("[data-cmode]").forEach(function (b) { b.onclick = function () { ibKeepDraft(); state.ib.cmode = b.getAttribute("data-cmode"); var r = el.querySelector(".ib-r"); if (r) r.removeAttribute("data-conv"); ibPatch(); var t = el.querySelector("#ibText"); if (t) t.focus(); }; });
     var t = el.querySelector("#ibText");
-    if (t) t.onkeydown = function (e) { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); var b = el.querySelector("[data-act=ib-send]"); if (b) b.click(); } };
-    var sb = el.querySelector("[data-act=ib-send]"); if (sb) sb.onclick = function (e) { e.preventDefault(); e.stopPropagation(); ibSend(sb); };
+    if (t) {
+      t.onkeydown = function (e) {
+        var pop = document.querySelector(".crm-pop");
+        if (e.key === "Escape" && pop) { popClose(); return; }
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          if (pop && pop.querySelector("[data-tp].on")) { tplInsert(pop.querySelector("[data-tp].on").getAttribute("data-tp")); return; }
+          var b = el.querySelector("[data-act=ib-send]"); if (b) b.click();
+        }
+      };
+      t.oninput = function () {
+        state.ib.draft = t.value;
+        if (state.ib.cmode !== "note") { var m = /^\/(\S*)$/.exec(t.value); if (m) popTpl(t, m[1]); else if (document.querySelector(".crm-pop .tpl") && state.popBtn === t) popClose(); }
+      };
+    }
+    var f = el.querySelector("#ibFile"); if (f) f.onchange = function () { if (f.files && f.files[0]) ibSendFile(f.files[0]); f.value = ""; };
+    var sb = el.querySelector("[data-act=ib-send]"); if (sb) sb.onclick = function (e) { e.preventDefault(); e.stopPropagation(); if (state.ib.cmode === "note") { var tx = el.querySelector("#ibText"); ibSaveNote(tx ? tx.value : "", sb, true); } else ibSend(sb); };
+  }
+  function ibBindInfo(el) {
+    el.querySelectorAll(".ib-info [data-ib]").forEach(function (b) { b.onclick = function () { ibAct(b.getAttribute("data-ib"), b); }; });
+    el.querySelectorAll("[data-untag]").forEach(function (b) { b.onclick = function () { ibSetTag(+b.getAttribute("data-untag"), false); }; });
+    el.querySelectorAll("[data-ct]").forEach(function (inp) {
+      var old = inp.value;
+      var save = function () {
+        var v = inp.value.trim(); if (v === old) return;
+        api("/conversations/" + state.ib.conv + "/contact", { form: { field: inp.getAttribute("data-ct"), value: v } }).then(function (d) {
+          if (!d || !d.ok) { toast((d && d.error) || "Không lưu được", true); inp.value = old; return; }
+          old = v; if (d.conversation) state.ib.cur = Object.assign(state.ib.cur || {}, d.conversation); toast("Đã lưu " + (inp.getAttribute("data-ct") === "phone" ? "số điện thoại." : "email."));
+        });
+      };
+      inp.onblur = save; inp.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); inp.blur(); } };
+    });
+  }
+  function ibPin(b) {
+    var c = state.ib.cur, on = !(c && c.pinned);
+    api("/conversations/" + state.ib.conv + "/pin", { form: { pinned: on ? "1" : "0" } }).then(function (d) {
+      if (!d || !d.ok) { toast((d && d.error) || "Không gắn sao được", true); return; }
+      if (state.ib.cur) state.ib.cur.pinned = on ? 1 : 0; toast(on ? "Đã gắn sao, hội thoại ghim lên đầu." : "Đã bỏ gắn sao."); ibPatch(); ibList();
+    });
+  }
+  function ibSaveNote(text, btn, append) {
+    text = String(text || "").trim(); var c = state.ib.cur; if (!c) return;
+    var d0 = new Date(), stamp = "[" + ("0" + d0.getDate()).slice(-2) + "/" + ("0" + (d0.getMonth() + 1)).slice(-2) + " " + hhmm(d0.getTime()) + "] ";
+    var val = append ? (text ? (noteOf(c) ? noteOf(c) + "\n" : "") + stamp + text : null) : text;
+    if (val === null) return;
+    if (btn) btn.disabled = true;
+    api("/conversations/" + state.ib.conv + "/note", { form: { note: val.slice(-4000) } }).then(function (d) {
+      if (btn) btn.disabled = false;
+      if (!d || !d.ok) { toast((d && d.error) || "Không lưu được ghi chú", true); return; }
+      if (d.conversation) state.ib.cur = Object.assign(state.ib.cur || {}, d.conversation); else { state.ib.cur.note = val; }
+      if (append) { state.ib.draft = ""; var t = document.getElementById("ibText"); if (t) t.value = ""; }
+      toast("Đã lưu ghi chú."); var r = state.root && state.root.querySelector(".ib-r"); ibPatch(); var box = state.root && state.root.querySelector(".ib3"); if (box) ibInfoPatch(box, true);
+    });
+  }
+  function ibAiDraft(btn) {
+    var t = document.getElementById("ibText"), id = state.ib.conv; if (!id) return;
+    var ins = t ? t.value.trim() : ""; btn.disabled = true; var old = btn.innerHTML; btn.innerHTML = ic("loader") + " AI đang soạn…";
+    api("/conversations/" + id + "/ai-reply", { form: { mode: "draft", instruction: ins } }).then(function (d) {
+      if (!d || d.ok === false) { toast((d && d.error) || "AI chưa soạn được (kênh cần có bot trực).", true); return; }
+      if (d.silent || !d.text) { toast("AI thấy không cần trả lời thêm ở đây."); return; }
+      var tt = document.getElementById("ibText"); if (tt && state.ib.conv === id) { tt.value = d.text; state.ib.draft = d.text; tt.focus(); }
+      toast("AI đã soạn sẵn, sửa nếu cần rồi bấm Gửi.");
+    }).catch(function (e) { toast(String(e.message || e), true); }).finally(function () { btn.disabled = false; btn.innerHTML = old; });
   }
   function ibSend(btn) {
     var t = document.getElementById("ibText"), text = (t.value || "").trim(), id = state.ib.conv;
@@ -1499,43 +1863,355 @@
       ibMsgs(true);
     }).catch(function (e) { toast(String(e.message || e), true); btn.disabled = false; });
   }
+  function ibSendFile(file) {
+    var id = state.ib.conv, t = document.getElementById("ibText"); if (!id) return;
+    if (file.size > 25 * 1024 * 1024) { toast("File lớn hơn 25 MB, không gửi được.", true); return; }
+    var fd = new FormData(); fd.append("file", file); fd.append("text", t ? t.value.trim() : "");
+    toast("Đang gửi " + file.name + "…");
+    fetch("/conversations/" + id + "/send-file", { method: "POST", body: fd, credentials: "include" }).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d || d.ok === false) { toast((d && d.error) || "Không gửi được file", true); return; }
+      if (t) { t.value = ""; state.ib.draft = ""; } toast("Đã gửi file."); ibMsgs(true);
+    }).catch(function () { toast("Lỗi mạng khi gửi file", true); });
+  }
 
-  /* ---------- Chăm sóc & Chốt hồ sơ ---------- */
-  var LEAD_ST = [["moi", "Mới"], ["da_lien_he", "Đã liên hệ"], ["hen_gap", "Hẹn gặp / hẹn tư vấn"], ["nop_ho_so", "Nộp hồ sơ"], ["thanh_cong", "Nhập học / chốt"], ["khong_phu_hop", "Không phù hợp"], ["tu_choi", "Khách từ chối"]];
+  /* ---- hộp thoại (tạo Lead, sửa mẫu…) ---- */
+  function modal(title, body, okText, onOk) {
+    var m = document.createElement("div"); m.className = "crm-modal";
+    m.innerHTML = '<div class="crm-mbox"><header><b>' + esc(title) + '</b><button class="ib-ibtn" data-x>' + ic("x") + "</button></header><div class=\"crm-mbody\">" + body + '</div><footer><button class="mkt-btn" data-x>Huỷ</button><button class="mkt-btn pri" data-ok>' + esc(okText || "Lưu") + "</button></footer></div>";
+    document.body.appendChild(m);
+    var close = function () { m.remove(); };
+    m.querySelectorAll("[data-x]").forEach(function (b) { b.onclick = close; });
+    m.onmousedown = function (e) { if (e.target === m) close(); };
+    var ok = m.querySelector("[data-ok]");
+    ok.onclick = function () { ok.disabled = true; Promise.resolve(onOk(m)).then(function (done) { if (done) close(); else ok.disabled = false; }, function () { ok.disabled = false; }); };
+    var f = m.querySelector("input,textarea,select"); if (f) f.focus();
+    return m;
+  }
+  function fv(m, n) { var x = m.querySelector('[name="' + n + '"]'); return x ? String(x.value || "").trim() : ""; }
+  function leadPost(form) {
+    var fd = new FormData(); Object.keys(form).forEach(function (k) { fd.append(k, form[k]); });
+    return fetch("/ext/star-clients/lead", { method: "POST", body: fd, credentials: "same-origin", headers: { Accept: "application/json" } }).then(function (r) { return r.json(); });
+  }
+  function leadModal(c) {
+    var a = c ? ibAccOf(c) : {}, need = "";
+    if (c && state.ib.cur && c.id === state.ib.cur.id) need = state.ib.msgs.filter(function (m) { return m.sender_type === "customer" && m.text; }).slice(-3).map(function (m) { return String(m.text).slice(0, 200); }).join(" | ");
+    var cl = (c ? a.client : "") || state.clientFilter || "";
+    var body = '<div class="crm-form"><label>Khách hàng (đơn vị)' + clientSel("lmClient", cl, "- Chọn khách hàng -").replace("<select ", '<select name="client" ') + "</label>" +
+      '<label>Họ tên<input name="full_name" value="' + esc(c ? (custName(c) === "Khách" ? "" : custName(c)) : "") + '"></label>' +
+      '<label>Số điện thoại *<input name="phone" inputmode="tel" value="' + esc(c ? phoneOf(c) : "") + '" placeholder="0912345678"></label>' +
+      '<label>Chương trình / sản phẩm quan tâm<input name="program"></label>' +
+      '<label class="full">Nhu cầu<textarea name="need" rows="3">' + esc(need) + "</textarea></label></div>";
+    modal("Tạo Lead" + (c ? " từ hội thoại" : ""), body, "Tạo Lead", function (m) {
+      var form = { action: "add", client: fv(m, "client"), full_name: fv(m, "full_name"), phone: fv(m, "phone"), program: fv(m, "program"), need: fv(m, "need"),
+        source: c ? "Tư vấn trực tuyến" : "Nhập tay", channel: c ? (c.channel || a.channel || "") : "", account: c ? (a.raw || "") : "", chat_ref: c ? "conv:" + c.id : "" };
+      if (!form.client && !form.account) { toast("Chọn khách hàng (đơn vị) cho Lead này.", true); return false; }
+      if (!form.phone) { toast("Lead cần số điện thoại.", true); return false; }
+      return leadPost(form).then(function (d) {
+        if (!d || !d.ok) { toast((d && d.error) || "Không tạo được Lead", true); return false; }
+        toast(d.duplicate ? "Khách đã có trong sổ Lead: đã ghi thêm lần nhắn lại." : "Đã tạo Lead cho " + (d.client || "khách hàng") + ".");
+        state.cs.loaded = false; if (state.tab === "chamsoc") csLoad();
+        return true;
+      });
+    });
+  }
+
+  /* ================= Lead (Chăm sóc & Chốt hồ sơ) - bảng Kanban theo trạng thái ================= */
+  var LEAD_ST = [["moi", "Mới"], ["da_lien_he", "Đã liên hệ"], ["hen_gap", "Hẹn gặp / tư vấn"], ["nop_ho_so", "Nộp hồ sơ"], ["thanh_cong", "Nhập học / chốt"], ["khong_phu_hop", "Không phù hợp"], ["tu_choi", "Khách từ chối"]];
+  var LEAD_CLR = { moi: "#0090ff", da_lien_he: "#6e56cf", hen_gap: "#f76b15", nop_ho_so: "#ffb224", thanh_cong: "#30a46c", khong_phu_hop: "#8d8d8d", tu_choi: "#e5484d" };
   function csLoad() {
-    var q = "?client=" + encodeURIComponent(state.clientFilter || "") + (state.cs.status ? "&status=" + state.cs.status : "");
+    var q = "?client=" + encodeURIComponent(state.clientFilter || "") + (state.cs.q ? "&q=" + encodeURIComponent(state.cs.q) : "");
     return Promise.all([api("/ext/star-clients/leads" + q), api("/ext/star-clients/stats")]).then(function (r) {
       state.cs.leads = (r[0] && r[0].leads) || []; state.cs.stats = (r[1] && r[1].clients) || []; state.cs.loaded = true;
       if (state.tab === "chamsoc") draw();
     });
   }
+  function ageText(t) { var d = Math.floor((Date.now() / 1000 - (t || 0)) / 86400); return d <= 0 ? "hôm nay" : d + " ngày"; }
+  function csCard(l, names) {
+    var stale = l.status === "moi" && Date.now() / 1000 - (l.created || 0) > 86400;
+    return '<div class="cs-card' + (stale ? " stale" : "") + '" draggable="true" data-lid="' + esc(l.id) + '"><div class="cs-c1">' + avatar(l.full_name || l.phone, l.phone, "sm") + "<b>" + esc(l.full_name || "(chưa có tên)") + "</b></div>" +
+      (l.phone ? '<a class="cs-ph" href="tel:' + esc(l.phone) + '">' + ic("phone") + " " + esc(l.phone) + "</a>" : "") +
+      (l.program ? '<span class="cs-prog">' + esc(l.program) + "</span>" : "") +
+      (l.need ? '<p class="cs-need">' + esc(String(l.need).slice(0, 140)) + "</p>" : "") +
+      (l.note ? '<p class="cs-note">' + ic("notebook") + " " + esc(String(l.note).split("\n").pop().slice(0, 120)) + "</p>" : "") +
+      '<div class="cs-c3"><small>' + esc(names[l.client] || "") + (l.source ? " · " + esc(l.source) : "") + " · " + ageText(l.created) + (stale ? ' · <span class="need">quá 24 giờ chưa gọi</span>' : "") + "</small>" +
+      '<span class="cs-act"><button class="ib-ibtn sm" data-lnote="' + esc(l.id) + '" title="Thêm ghi chú">' + ic("square-pen") + '</button><select data-lead="' + esc(l.id) + '" title="Chuyển trạng thái">' + LEAD_ST.map(function (s) { return '<option value="' + s[0] + '"' + (s[0] === l.status ? " selected" : "") + ">" + s[1] + "</option>"; }).join("") + "</select></span></div></div>";
+  }
   function csHtml() {
-    if (!state.cs.loaded) return '<div class="mkt-pane"><div class="mkt-loading">Đang tải khách tiềm năng…</div></div>';
+    var head = crmHead("Lead", "Khách tiềm năng từ Fanpage, Zalo, form… Kéo thẻ sang cột khác để đổi trạng thái. Gọi lần đầu trong 24 giờ.",
+      '<label class="ib-search sm">' + ic("search") + '<input id="csQ" type="search" placeholder="Tìm tên, SĐT" value="' + esc(state.cs.q || "") + '"></label>' +
+      '<div class="ib-seg"><button data-csv="kanban"' + (state.cs.view !== "table" ? ' class="on"' : "") + ">" + ic("square-kanban") + ' Bảng</button><button data-csv="table"' + (state.cs.view === "table" ? ' class="on"' : "") + ">" + ic("list") + " Danh sách</button></div>" +
+      '<a class="mkt-btn" href="/ext/star-clients/?tab=leads" target="_blank">' + ic("download") + ' Tải CSV</a><button class="mkt-btn pri" data-cs="add">' + ic("user-plus") + " Thêm Lead</button>");
+    if (!state.cs.loaded) return head + '<div class="mkt-loading">Đang tải khách tiềm năng…</div>';
     var st = state.cs.stats.filter(function (s) { return s.active && (!state.clientFilter || s.id === state.clientFilter); });
     var cards = st.map(function (s) {
       var k = s.kpi || {};
-      return '<div class="cs-k"><b>' + esc(s.name) + "</b><span><b>" + s.d7 + "</b> khách 7 ngày</span><span><b>" + s.month + "</b>" + (k.leads ? "/" + k.leads : "") + " tháng này</span><span><b>" + s.month_chot + "</b>" + (k.chot ? "/" + k.chot : "") + " hồ sơ, chốt</span>" +
+      return '<div class="cs-k"><b>' + esc(s.name) + "</b><span><b>" + s.d7 + "</b> lead 7 ngày</span><span><b>" + s.month + "</b>" + (k.leads ? "/" + k.leads : "") + " tháng này</span><span><b>" + s.month_chot + "</b>" + (k.chot ? "/" + k.chot : "") + " chốt</span>" +
         (s.stale_24h ? '<span class="need"><b>' + s.stale_24h + "</b> quá 24 giờ chưa gọi</span>" : "") + "</div>";
     }).join("");
     var names = {}; state.clients.forEach(function (c) { names[c.id] = c.name; });
-    var rows = state.cs.leads.slice(0, 200).map(function (l) {
-      return "<tr><td><small>" + esc(fmt(l.created)) + "</small></td><td>" + esc(names[l.client] || "") + "</td><td><b>" + esc(l.full_name || "(chưa có tên)") + "</b><br>" + esc(l.phone || "") + "</td><td>" + esc(l.program || "") + "<br><small>" + esc(String(l.need || "").slice(0, 140)) + "</small></td><td><small>" + esc(l.source || "") + "<br>" + esc(l.account || "") + "</small></td>" +
-        '<td><select data-lead="' + esc(l.id) + '">' + LEAD_ST.map(function (s) { return '<option value="' + s[0] + '"' + (s[0] === l.status ? " selected" : "") + ">" + s[1] + "</option>"; }).join("") + "</select>" + (l.note ? "<br><small>" + esc(String(l.note).slice(-120)) + "</small>" : "") + "</td></tr>";
-    }).join("");
-    return '<div class="mkt-pane"><div class="cs-ks">' + (cards || "") + "</div>" +
-      '<div class="ib-f"><select id="csSt"><option value="">Mọi trạng thái</option>' + LEAD_ST.map(function (s) { return '<option value="' + s[0] + '"' + (s[0] === state.cs.status ? " selected" : "") + ">" + s[1] + "</option>"; }).join("") + "</select>" +
-      '<a class="mkt-btn" href="/ext/star-clients/?tab=leads" target="_blank">Thêm tay, tải CSV</a><span class="mkt-hint">Mỗi sáng trợ lý Chăm sóc &amp; chốt hồ sơ gửi danh sách cần gọi. Gọi lần đầu trong 24 giờ.</span></div>' +
-      '<div class="cs-t"><table><tr><th>Ngày</th><th>Khách hàng</th><th>Người</th><th>Nhu cầu</th><th>Nguồn</th><th>Trạng thái</th></tr>' + (rows || '<tr><td colspan="6" class="mkt-empty-list">Chưa có khách tiềm năng.</td></tr>') + "</table></div></div>";
+    var leads = state.cs.leads;
+    var body;
+    if (state.cs.view === "table") {
+      var rows = leads.slice(0, 300).map(function (l) {
+        return "<tr><td><small>" + esc(fmt(l.created)) + "</small></td><td>" + esc(names[l.client] || "") + "</td><td><b>" + esc(l.full_name || "(chưa có tên)") + "</b><br>" + esc(l.phone || "") + "</td><td>" + esc(l.program || "") + "<br><small>" + esc(String(l.need || "").slice(0, 140)) + "</small></td><td><small>" + esc(l.source || "") + "<br>" + esc(l.account || "") + "</small></td>" +
+          '<td><select data-lead="' + esc(l.id) + '">' + LEAD_ST.map(function (s) { return '<option value="' + s[0] + '"' + (s[0] === l.status ? " selected" : "") + ">" + s[1] + "</option>"; }).join("") + "</select>" + (l.note ? "<br><small>" + esc(String(l.note).slice(-120)) + "</small>" : "") + "</td></tr>";
+      }).join("");
+      body = '<div class="cs-t"><table><tr><th>Ngày</th><th>Khách hàng</th><th>Người</th><th>Nhu cầu</th><th>Nguồn</th><th>Trạng thái</th></tr>' + (rows || '<tr><td colspan="6" class="mkt-empty-list">Chưa có Lead.</td></tr>') + "</table></div>";
+    } else {
+      body = '<div class="cs-board">' + LEAD_ST.map(function (s) {
+        var col = leads.filter(function (l) { return (l.status || "moi") === s[0]; });
+        return '<section class="cs-col" data-col="' + s[0] + '" style="--lc:' + LEAD_CLR[s[0]] + '"><header><i></i><b>' + s[1] + "</b><span>" + col.length + "</span></header>" +
+          '<div class="cs-cards">' + (col.slice(0, 100).map(function (l) { return csCard(l, names); }).join("") || '<div class="cs-empty">Trống</div>') + "</div></section>";
+      }).join("") + "</div>";
+    }
+    return head + (cards ? '<div class="cs-ks">' + cards + "</div>" : "") + body;
+  }
+  function csSetStatus(id, status, note) {
+    var form = { id: id, status: status || "" }; if (note) form.note = note;
+    return leadPost(form).then(function (d) { if (!d.ok) toast(d.error || "Không lưu được", true); else toast(note ? "Đã thêm ghi chú." : "Đã chuyển trạng thái."); csLoad(); })
+      .catch(function () { toast("Lỗi mạng", true); });
   }
   function csBind(el) {
-    var s = el.querySelector("#csSt"); if (s) s.onchange = function () { state.cs.status = s.value; csLoad(); };
-    el.querySelectorAll("[data-lead]").forEach(function (x) { x.onchange = function () {
-      var fd = new FormData(); fd.append("id", x.getAttribute("data-lead")); fd.append("status", x.value);
-      fetch("/ext/star-clients/lead", { method: "POST", body: fd, credentials: "same-origin", headers: { Accept: "application/json" } })
-        .then(function (r) { return r.json(); }).then(function (d) { if (!d.ok) toast(d.error || "Không lưu được", true); else toast("Đã cập nhật trạng thái."); csLoad(); })
-        .catch(function () { toast("Lỗi mạng", true); });
+    var q = el.querySelector("#csQ"), qt; if (q) q.oninput = function () { clearTimeout(qt); qt = setTimeout(function () { state.cs.q = q.value.trim(); csLoad().then(function () { var n = state.root.querySelector("#csQ"); if (n) { n.focus(); n.selectionStart = n.selectionEnd = n.value.length; } }); }, 400); };
+    el.querySelectorAll("[data-csv]").forEach(function (b) { b.onclick = function () { state.cs.view = b.getAttribute("data-csv"); try { localStorage.setItem("mktCsView", state.cs.view); } catch (e) {} draw(); }; });
+    var add = el.querySelector("[data-cs=add]"); if (add) add.onclick = function () { leadModal(null); };
+    el.querySelectorAll("[data-lead]").forEach(function (x) { x.onchange = function () { csSetStatus(x.getAttribute("data-lead"), x.value); }; });
+    el.querySelectorAll("[data-lnote]").forEach(function (b) { b.onclick = function () {
+      var id = b.getAttribute("data-lnote"), l = state.cs.leads.find(function (x) { return x.id === id; }) || {};
+      modal("Ghi chú cho " + (l.full_name || l.phone || "Lead"), '<div class="crm-form"><label class="full">Ghi chú (đã gọi, hẹn lại, kết quả…)<textarea name="note" rows="4"></textarea></label>' + (l.note ? '<p class="mkt-hint full">Ghi chú cũ: ' + esc(String(l.note).slice(-300)) + "</p>" : "") + "</div>", "Lưu", function (m) {
+        var n = fv(m, "note"); if (!n) return false; return csSetStatus(id, l.status, n).then(function () { return true; });
+      });
+    }; });
+    el.querySelectorAll(".cs-card").forEach(function (c) { c.ondragstart = function (e) { e.dataTransfer.setData("text/plain", c.getAttribute("data-lid")); c.classList.add("drag"); }; c.ondragend = function () { c.classList.remove("drag"); }; });
+    el.querySelectorAll(".cs-col").forEach(function (col) {
+      col.ondragover = function (e) { e.preventDefault(); col.classList.add("over"); };
+      col.ondragleave = function () { col.classList.remove("over"); };
+      col.ondrop = function (e) { e.preventDefault(); col.classList.remove("over"); var id = e.dataTransfer.getData("text/plain"), st = col.getAttribute("data-col"); var l = state.cs.leads.find(function (x) { return x.id === id; }); if (l && l.status !== st) { l.status = st; draw(); csSetStatus(id, st); } };
+    });
+  }
+
+  /* ================= Đầu trang chung cho các tab CRM ================= */
+  function crmHead(title, sub, right) {
+    return '<header class="crm-hd"><div><h2>' + esc(title) + "</h2>" + (sub ? "<p>" + esc(sub) + "</p>" : "") + '</div><div class="crm-hd-r">' + clientFilterHtml() + (right || "") + "</div></header>";
+  }
+
+  /* ================= Liên hệ: mọi khách đã để lại SĐT / email trong hội thoại ================= */
+  function ctLoad() {
+    var keys = ibKeysOf("");
+    if (!keys.length) { state.ct.items = []; state.ct.loaded = true; if (state.tab === "lienhe") draw(); return Promise.resolve(); }
+    return api("/conversations?account_ids=" + encodeURIComponent(keys.join(",")) + "&channels=0&has_contact=1&limit=300" + (state.ct.q ? "&q=" + encodeURIComponent(state.ct.q) : "")).then(function (d) {
+      state.ct.items = (d && d.items) || []; state.ct.loaded = true; if (state.tab === "lienhe") draw();
+    });
+  }
+  function ctNeedAcc() { return state.ib.accounts && state.ib.accounts.length ? Promise.resolve() : api("/star/marketing/inbox-accounts").then(function (d) { state.ib.accounts = (d && d.accounts) || []; }); }
+  function ctHtml() {
+    var head = crmHead("Liên hệ", "Khách đã để lại số điện thoại hoặc email khi nhắn tin. Bấm Nhắn tin để mở hội thoại, Tạo Lead để đưa vào sổ chăm sóc.",
+      '<label class="ib-search sm">' + ic("search") + '<input id="ctQ" type="search" placeholder="Tìm tên, SĐT, email" value="' + esc(state.ct.q || "") + '"></label><button class="mkt-btn" data-ct-act="csv">' + ic("download") + " Tải CSV</button>");
+    if (!state.ct.loaded) return head + '<div class="mkt-loading">Đang tải danh bạ…</div>';
+    var rows = state.ct.items.map(function (c) {
+      var a = ibAccOf(c);
+      return "<tr><td><span class=\"ct-n\">" + avatar(custName(c), c.customer_external_id || c.id, "sm") + "<b>" + esc(custName(c)) + "</b></span></td><td>" + (phoneOf(c) ? '<a href="tel:' + esc(phoneOf(c)) + '">' + esc(phoneOf(c)) + "</a>" : "") + "</td><td>" + esc(c.email || "") + "</td>" +
+        "<td>" + chanChip(c.channel || a.channel) + " " + esc(a.label || c.channel_title || "") + (a.client_name ? "<br><small>" + esc(a.client_name) + "</small>" : "") + "</td><td>" + tagChips(c.tags, 3) + "</td><td><small>" + esc(ibTime(c.last_message_at)) + "</small></td>" +
+        '<td class="ct-a"><button class="mkt-btn sm" data-ct-open="' + c.id + '">' + ic("message-circle") + ' Nhắn tin</button><button class="mkt-btn sm" data-ct-lead="' + c.id + '">' + ic("user-plus") + " Tạo Lead</button></td></tr>";
+    }).join("");
+    return head + '<div class="cs-t ct-t"><table><tr><th>Khách</th><th>Số điện thoại</th><th>Email</th><th>Kênh</th><th>Thẻ</th><th>Gần nhất</th><th></th></tr>' + (rows || '<tr><td colspan="7" class="mkt-empty-list">Chưa có khách nào để lại SĐT / email.</td></tr>') + "</table></div>" +
+      '<p class="mkt-hint">' + state.ct.items.length + " liên hệ" + (state.ct.items.length >= 300 ? " (hiện 300 gần nhất, tìm để lọc thêm)" : "") + "</p>";
+  }
+  function csvCell(v) { v = String(v == null ? "" : v); return /[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+  function ctBind(el) {
+    var q = el.querySelector("#ctQ"), qt; if (q) q.oninput = function () { clearTimeout(qt); qt = setTimeout(function () { state.ct.q = q.value.trim(); ctLoad().then(function () { var n = state.root.querySelector("#ctQ"); if (n) { n.focus(); n.selectionStart = n.selectionEnd = n.value.length; } }); }, 400); };
+    el.querySelectorAll("[data-ct-open]").forEach(function (b) { b.onclick = function () { var id = +b.getAttribute("data-ct-open"); state.ib.acc = ""; state.ib.chip = "all"; state.ib.q = ""; state.ib.conv = id; state.ib.keepConv = true; setTab("tuvan"); ibOpen(id); setTimeout(function () { state.ib.keepConv = false; }, 3000); }; });
+    el.querySelectorAll("[data-ct-lead]").forEach(function (b) { b.onclick = function () { var id = +b.getAttribute("data-ct-lead"); leadModal(state.ct.items.find(function (c) { return c.id === id; })); }; });
+    var cv = el.querySelector("[data-ct-act=csv]"); if (cv) cv.onclick = function () {
+      var lines = [["Tên", "SĐT", "Email", "Kênh", "Khách hàng", "Thẻ", "Tin gần nhất"].join(",")].concat(state.ct.items.map(function (c) {
+        var a = ibAccOf(c); return [custName(c), phoneOf(c), c.email || "", a.label || "", a.client_name || "", (c.tags || []).map(function (t) { return t.name; }).join("|"), fmtTs(c.last_message_at)].map(csvCell).join(",");
+      }));
+      var blob = new Blob(["﻿" + lines.join("\n")], { type: "text/csv;charset=utf-8" }), u = URL.createObjectURL(blob), a = document.createElement("a");
+      a.href = u; a.download = "lien-he-" + isoDay(0) + ".csv"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 2000);
+    };
+  }
+
+  /* ================= Mẫu tin nhắn ================= */
+  function tplLoad() { return api("/star/marketing/templates").then(function (d) { state.tpl = (d && d.templates) || []; state.tplLoaded = true; }); }
+  function tplHtml() {
+    var head = crmHead("Mẫu tin nhắn", "Câu trả lời soạn sẵn. Trong ô trả lời Hội thoại gõ / (hoặc /mã) để chèn nhanh. {ten} tự đổi thành tên khách.",
+      '<button class="mkt-btn pri" data-tpl="new">' + ic("plus") + " Mẫu mới</button>");
+    if (!state.tplLoaded) return head + '<div class="mkt-loading">Đang tải mẫu…</div>';
+    var names = {}; state.clients.forEach(function (c) { names[c.id] = c.name; });
+    var list = (state.tpl || []).filter(function (t) { return !state.clientFilter || !t.client || t.client === state.clientFilter; });
+    return head + '<div class="tp-grid">' + (list.map(function (t) {
+      return '<article class="tp-card"><header>' + (t.short ? "<code>/" + esc(t.short) + "</code>" : "") + "<b>" + esc(t.title) + "</b></header><p>" + esc(t.text).replace(/\n/g, "<br>") + "</p>" +
+        '<footer><small>' + esc(t.client ? names[t.client] || "Một khách hàng" : "Dùng chung mọi khách hàng") + '</small><span><button class="ib-ibtn sm" data-tpl-edit="' + esc(t.id) + '" title="Sửa">' + ic("pencil") + '</button><button class="ib-ibtn sm" data-tpl-del="' + esc(t.id) + '" title="Xoá">' + ic("trash-2") + "</button></span></footer></article>";
+    }).join("") || '<div class="mkt-empty-list">Chưa có mẫu nào.</div>') + "</div>";
+  }
+  function tplEdit(t) {
+    t = t || {};
+    var body = '<div class="crm-form"><label>Mã gõ nhanh<input name="short" value="' + esc(t.short || "") + '" placeholder="VD: hocphi (gõ /hocphi)"></label><label>Tiêu đề<input name="title" value="' + esc(t.title || "") + '" placeholder="VD: Báo học phí"></label>' +
+      "<label>Dùng cho" + clientSel("tpClient", t.client || "", "Mọi khách hàng").replace("<select ", '<select name="client" ') + '</label><label class="full">Nội dung<textarea name="text" rows="6" placeholder="Dạ em chào {ten}…">' + esc(t.text || "") + "</textarea></label></div>";
+    modal(t.id ? "Sửa mẫu tin" : "Mẫu tin mới", body, "Lưu mẫu", function (m) {
+      return api("/star/marketing/templates", { json: { id: t.id || "", short: fv(m, "short"), title: fv(m, "title"), client: fv(m, "client"), text: fv(m, "text") } }).then(function (d) {
+        if (!d || !d.ok) { toast((d && d.error) || "Không lưu được", true); return false; }
+        state.tpl = d.templates; toast("Đã lưu mẫu."); if (state.tab === "mau") draw(); return true;
+      });
+    });
+  }
+  function tplBind(el) {
+    var n = el.querySelector("[data-tpl=new]"); if (n) n.onclick = function () { tplEdit(null); };
+    el.querySelectorAll("[data-tpl-edit]").forEach(function (b) { b.onclick = function () { tplEdit((state.tpl || []).find(function (t) { return t.id === b.getAttribute("data-tpl-edit"); })); }; });
+    el.querySelectorAll("[data-tpl-del]").forEach(function (b) { b.onclick = function () {
+      var t = (state.tpl || []).find(function (x) { return x.id === b.getAttribute("data-tpl-del"); }); if (!t || !window.confirm('Xoá mẫu "' + t.title + '"?')) return;
+      api("/star/marketing/templates", { json: { id: t.id, delete: true } }).then(function (d) { if (d && d.ok) { state.tpl = d.templates; toast("Đã xoá mẫu."); draw(); } else toast("Không xoá được", true); });
     }; });
   }
+
+  /* ================= Gửi hàng loạt ================= */
+  // An toàn trước hết: Facebook chỉ cho nhắn khách trong 24 giờ kể từ tin cuối của khách (ngoài cửa sổ đó là vi phạm chính
+  // sách và bị chặn), nên dòng Fanpage quá 24 giờ bị khoá. Mỗi lần tối đa 50 người, cách nhau vài giây. Cuộc đang để AI
+  // trả lời thì gửi xong trả lại cho AI (gửi tay mặc định tiếp quản).
+  var BC_MAX = 50, BC_GAP = 6000;
+  function bcEligible(c) {
+    var ch = c.channel || ibAccOf(c).channel || "";
+    if (ch === "messenger" || ch === "instagram") {
+      var last = tsOf(c.last_customer_at || (c.last_sender_type === "customer" ? c.last_message_at : 0) || c.last_message_at);
+      return Date.now() - last < 23.5 * 3600 * 1000 ? "" : "Quá 24 giờ từ tin cuối của khách: Facebook không cho nhắn.";
+    }
+    return "";
+  }
+  function bcLoad() {
+    var keys = ibKeysOf(state.bc.acc || "");
+    if (!keys.length) { state.bc.items = []; state.bc.loaded = true; if (state.tab === "hangloat") draw(); return Promise.resolve(); }
+    var f = state.bc.filter || "recent";
+    var qs = f === "need_reply" ? "&status=need_reply" : f === "phone" ? "&has_phone=1" : "";
+    if (state.bc.tag) qs += "&tag=" + state.bc.tag;
+    return api("/conversations?account_ids=" + encodeURIComponent(keys.join(",")) + "&channels=0&limit=200" + qs).then(function (d) {
+      var items = ((d && d.items) || []).filter(function (c) { return c.chat_type !== "group"; });
+      if (f === "recent") items = items.filter(function (c) { return Date.now() - tsOf(c.last_message_at) < 86400000; });
+      state.bc.items = items; state.bc.sel = {};
+      items.forEach(function (c) { if (!bcEligible(c)) state.bc.sel[c.id] = 1; });
+      state.bc.loaded = true; if (state.tab === "hangloat") draw();
+    });
+  }
+  function bcHtml() {
+    var head = crmHead("Gửi hàng loạt", "Gửi một tin cho nhiều khách đã nhắn với các kênh của bạn. Facebook chỉ cho nhắn trong 24 giờ kể từ tin cuối của khách; mỗi lần tối đa " + BC_MAX + " người.", "");
+    var acc = ibAccounts();
+    if (!acc.length) return head + '<div class="mkt-warn">Chưa có kênh nào để gửi.</div>';
+    var accOpt = '<select id="bcAcc"><option value="">Tất cả kênh</option>' + (acc.some(function (a) { return ibGroup(a) === "messenger"; }) ? '<option value="all:messenger"' + (state.bc.acc === "all:messenger" ? " selected" : "") + ">Tất cả Fanpage</option>" : "") +
+      (acc.some(function (a) { return ibGroup(a) === "zalo"; }) ? '<option value="all:zalo"' + (state.bc.acc === "all:zalo" ? " selected" : "") + ">Tất cả Zalo</option>" : "") +
+      acc.map(function (a) { return '<option value="' + esc(a.key) + '"' + (state.bc.acc === a.key ? " selected" : "") + ">" + esc((a.channel === "messenger" ? "Fanpage · " : "Zalo · ") + a.label) + "</option>"; }).join("") + "</select>";
+    var flt = '<select id="bcFilter">' + [["recent", "Khách nhắn trong 24 giờ qua"], ["all", "Mọi khách (gần nhất)"], ["need_reply", "Khách chưa được trả lời"], ["phone", "Khách đã để lại SĐT"]].map(function (o) { return '<option value="' + o[0] + '"' + ((state.bc.filter || "recent") === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>";
+    var tagSel = '<select id="bcTag"><option value="0">Mọi thẻ</option>' + (state.ib.tags || []).map(function (t) { return '<option value="' + t.id + '"' + (state.bc.tag === t.id ? " selected" : "") + ">#" + esc(t.name) + "</option>"; }).join("") + "</select>";
+    var items = state.bc.items || [], nSel = Object.keys(state.bc.sel || {}).length;
+    var rows = items.map(function (c) {
+      var why = bcEligible(c), a = ibAccOf(c), r = (state.bc.res || {})[c.id];
+      return '<label class="bc-row' + (why ? " off" : "") + '">' + '<input type="checkbox" data-bc="' + c.id + '"' + (state.bc.sel[c.id] ? " checked" : "") + (why || state.bc.running ? " disabled" : "") + ">" + avatar(custName(c), c.customer_external_id || c.id, "sm") +
+        "<span><b>" + esc(custName(c)) + "</b><small>" + chanChip(c.channel || a.channel) + " " + esc(a.label || "") + " · " + esc(ibTime(c.last_message_at)) + (why ? " · " + esc(why) : "") + "</small></span>" + (r ? '<i class="bc-r ' + (r.ok ? "ok" : "bad") + '">' + esc(r.ok ? "Đã gửi" : r.err || "Lỗi") + "</i>" : "") + "</label>";
+    }).join("");
+    var tplOpts = '<select id="bcTpl"><option value="">Chèn mẫu tin…</option>' + (state.tpl || []).map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.title) + "</option>"; }).join("") + "</select>";
+    var sample = items.find(function (c) { return state.bc.sel[c.id]; });
+    return head + '<div class="bc"><section class="bc-l"><div class="bc-f">' + accOpt + flt + tagSel + '<button class="mkt-btn sm" data-bc-act="load">' + ic("refresh-cw") + " Lọc</button></div>" +
+      '<div class="bc-sum"><label><input type="checkbox" id="bcAll"' + (state.bc.running ? " disabled" : "") + "> Chọn tất cả gửi được</label><span><b>" + nSel + "</b>/" + items.length + " người được chọn" + (nSel > BC_MAX ? ' · <span class="need">chỉ gửi ' + BC_MAX + " người đầu</span>" : "") + "</span></div>" +
+      '<div class="bc-list">' + (state.bc.loaded ? rows || '<div class="mkt-empty-list">Không có khách khớp bộ lọc.</div>' : '<div class="mkt-loading">Đang tải…</div>') + "</div></section>" +
+      '<section class="bc-r"><h4>Nội dung tin</h4>' + tplOpts + '<textarea id="bcText" rows="7" placeholder="Dạ em chào {ten}, …">' + esc(state.bc.text || "") + "</textarea>" +
+      '<p class="mkt-hint">{ten} tự đổi thành tên từng khách. Cuộc đang để AI trả lời thì gửi xong vẫn trả lại cho AI.</p>' +
+      (sample && state.bc.text ? '<div class="bc-prev"><small>Xem trước với ' + esc(custName(sample)) + ":</small><div class=\"ib-b\">" + esc(fillTpl(state.bc.text, sample)).replace(/\n/g, "<br>") + "</div></div>" : "") +
+      (state.bc.running ? '<div class="bc-prog"><b>Đang gửi ' + state.bc.done + "/" + state.bc.total + '</b><div class="bc-bar"><i style="width:' + Math.round(100 * state.bc.done / Math.max(1, state.bc.total)) + '%"></i></div><button class="mkt-btn" data-bc-act="stop">Dừng</button></div>'
+        : '<button class="mkt-btn pri" data-bc-act="send"' + (nSel && (state.bc.text || "").trim() ? "" : " disabled") + ">" + ic("send") + " Gửi cho " + Math.min(nSel, BC_MAX) + " người</button>") +
+      (state.bc.log ? '<p class="mkt-hint">' + esc(state.bc.log) + "</p>" : "") + "</section></div>";
+  }
+  function bcBind(el) {
+    var acc = el.querySelector("#bcAcc"), f = el.querySelector("#bcFilter"), tg = el.querySelector("#bcTag");
+    var reload = function () { state.bc.acc = acc.value; state.bc.filter = f.value; state.bc.tag = +tg.value || 0; state.bc.loaded = false; state.bc.res = {}; draw(); bcLoad(); };
+    if (acc) acc.onchange = reload; if (f) f.onchange = reload; if (tg) tg.onchange = reload;
+    var ld = el.querySelector("[data-bc-act=load]"); if (ld) ld.onclick = reload;
+    var tx = el.querySelector("#bcText"); if (tx) { tx.oninput = function () { state.bc.text = tx.value; var s = el.querySelector("[data-bc-act=send]"); if (s) s.disabled = !(Object.keys(state.bc.sel).length && tx.value.trim()); }; tx.onblur = function () { if (!state.bc.running) draw(); }; }
+    var tp = el.querySelector("#bcTpl"); if (tp) tp.onchange = function () { var t = (state.tpl || []).find(function (x) { return x.id === tp.value; }); if (t) { state.bc.text = t.text; draw(); } };
+    el.querySelectorAll("[data-bc]").forEach(function (cb) { cb.onchange = function () { var id = cb.getAttribute("data-bc"); if (cb.checked) state.bc.sel[id] = 1; else delete state.bc.sel[id]; draw(); }; });
+    var all = el.querySelector("#bcAll"); if (all) all.onchange = function () { state.bc.sel = {}; if (all.checked) (state.bc.items || []).forEach(function (c) { if (!bcEligible(c)) state.bc.sel[c.id] = 1; }); draw(); };
+    var st = el.querySelector("[data-bc-act=stop]"); if (st) st.onclick = function () { state.bc.stop = true; st.disabled = true; st.textContent = "Đang dừng…"; };
+    var sd = el.querySelector("[data-bc-act=send]"); if (sd) sd.onclick = bcSend;
+  }
+  function bcSend() {
+    var text = (state.bc.text || "").trim(); if (!text) return;
+    var list = (state.bc.items || []).filter(function (c) { return state.bc.sel[c.id] && !bcEligible(c); }).slice(0, BC_MAX);
+    if (!list.length) return;
+    if (!window.confirm("Gửi tin này cho " + list.length + " khách? Tin gửi đi thật, không thu hồi được.")) return;
+    state.bc.running = true; state.bc.stop = false; state.bc.done = 0; state.bc.total = list.length; state.bc.res = {}; state.bc.log = ""; draw();
+    var ok = 0, i = 0;
+    var next = function () {
+      if (state.bc.stop || i >= list.length) {
+        state.bc.running = false; state.bc.log = "Đã gửi " + ok + "/" + list.length + " tin" + (state.bc.stop ? " (đã dừng)" : "") + "."; toast(state.bc.log); if (state.tab === "hangloat") draw(); return;
+      }
+      var c = list[i++], wasAi = c.mode === "ai";
+      api("/conversations/" + c.id + "/reply", { form: { text: fillTpl(text, c) } }).then(function (d) {
+        var good = d && d.ok !== false; state.bc.res[c.id] = { ok: good, err: good ? "" : String((d && (d.error || d.detail)) || "Lỗi").slice(0, 60) }; if (good) ok++;
+        if (good && wasAi) return api("/conversations/" + c.id + "/mode", { form: { mode: "ai" } });
+      }).catch(function (e) { state.bc.res[c.id] = { ok: false, err: String(e.message || e).slice(0, 60) }; }).finally(function () {
+        state.bc.done = i; if (state.tab === "hangloat") draw();
+        setTimeout(next, i < list.length ? BC_GAP : 0);
+      });
+    };
+    next();
+  }
+
+  /* ================= Tự động hoá: bot trực từng kênh ================= */
+  function atLoad() {
+    return Promise.all([ctNeedAcc(), api("/chatbots")]).then(function (r) {
+      var d = r[1]; state.at.bots = (d && (d.bots || d.items || (Array.isArray(d) ? d : null))) || []; state.at.loaded = true; if (state.tab === "tudong") draw();
+    });
+  }
+  var MUC = { suggest: "AI soạn nháp, bạn duyệt rồi gửi", auto: "AI tự trả lời", full: "AI tự trả lời", reply: "AI tự trả lời" };
+  function atHtml() {
+    var head = crmHead("Tự động hoá", "Bot AI trực từng Fanpage / Zalo, trả lời theo hồ sơ và tài liệu của khách hàng. Bạn nhắn tay thì AI tự nhường cuộc đó cho bạn.",
+      '<button class="mkt-btn" data-at="bots">' + ic("bot") + " Mở trang Bot của Star</button>");
+    if (!state.at.loaded) return head + '<div class="mkt-loading">Đang tải…</div>';
+    var bots = state.at.bots || [];
+    var rows = ibAccounts().map(function (a) {
+      var mine = bots.filter(function (b) { return (b.accounts || []).some(function (x) { return String(x) === String(a.raw) || String(x) === a.key; }); });
+      var b = mine.find(function (x) { return x.enabled; }) || mine[0];
+      var st = b ? (b.enabled ? '<i class="at-st on">Đang bật</i>' : '<i class="at-st">Đang tắt</i>') : '<i class="at-st none">Chưa có bot</i>';
+      var err = b && b.loi_luot ? '<p class="need">Lỗi gần nhất: ' + esc(String(b.loi_luot.loi || b.loi_luot.error || b.loi_luot).slice(0, 140)) + "</p>" : "";
+      return '<article class="at-card"><header>' + chanChip(a.channel) + "<b>" + esc(a.label) + "</b>" + st + "</header>" +
+        (a.client_name ? "<small>Khách hàng: " + esc(a.client_name) + "</small>" : "<small>Chưa gắn khách hàng</small>") +
+        (b ? "<p><b>" + esc(b.name || b.id) + "</b> · " + esc(b.agent_name || (b.agent || {}).slug || "") + "<br><small>" + esc(MUC[b.muc_quyen] || b.muc_quyen || "") + "</small></p>" + err +
+          '<label class="at-sw"><input type="checkbox" data-at-bot="' + esc(b.id) + '"' + (b.enabled ? " checked" : "") + "><span></span>" + (b.enabled ? "Bot đang trực" : "Bật bot trực kênh này") + "</label>"
+          : '<p class="mkt-hint">Kênh này chưa có bot. Tạo bot ở trang Bot của Star, chọn trợ lý phù hợp với khách hàng.</p><button class="mkt-btn sm" data-at="bots">' + ic("plus") + " Tạo bot</button>") + "</article>";
+    }).join("");
+    return head + '<div class="at-grid">' + (rows || '<div class="mkt-empty-list">Chưa có kênh.</div>') + "</div>" +
+      '<div class="at-rules"><h4>Quy tắc chung</h4><ul><li>AI chỉ trả lời theo hồ sơ khách hàng và tài liệu trong thư mục khách hàng; không bịa giá, lịch.</li><li>Bạn gửi tin tay trong Hội thoại thì AI im lặng ở cuộc đó, đến khi bạn chọn lại "AI trả lời".</li><li>Khách để lại SĐT thì trợ lý tự ghi Lead cho đội Chăm sóc.</li><li>Fanpage: bot chỉ trả lời được người ngoài khi app Meta đã được duyệt quyền nhắn tin (Live).</li></ul></div>';
+  }
+  function atBind(el) {
+    el.querySelectorAll("[data-at=bots]").forEach(function (b) { b.onclick = function () { goPage("chatbots"); }; });
+    el.querySelectorAll("[data-at-bot]").forEach(function (cb) { cb.onchange = function () {
+      var id = cb.getAttribute("data-at-bot"), on = cb.checked; cb.disabled = true;
+      api("/chatbots/" + id + "/enable", { form: { on: on ? "1" : "0" } }).then(function (d) {
+        if (!d || d.ok === false) { toast((d && d.error) || "Không đổi được", true); cb.checked = !on; }
+        else toast(on ? "Đã bật bot." : "Đã tắt bot. Khách nhắn sẽ chờ bạn trả lời.");
+        atLoad(); api("/star/marketing/inbox-accounts").then(function (x) { if (x && x.accounts) state.ib.accounts = x.accounts; });
+      }).finally(function () { cb.disabled = false; });
+    }; });
+  }
+  function goPage(id) { try { if (window.Alpine && Alpine.store("nav")) { Alpine.store("nav").go(id); return; } } catch (e) {} location.hash = "#p=" + id; }
+
+  /* ================= Kênh kết nối ================= */
+  function knLoad() {
+    return Promise.all([ctNeedAcc(), api("/star/marketing/channels")]).then(function (r) { state.kn.ch = r[1] || {}; state.kn.loaded = true; if (state.tab === "kenh") draw(); });
+  }
+  function knHtml() {
+    var head = crmHead("Kênh kết nối", "Fanpage, Zalo, TikTok và tài khoản quảng cáo đang nối với Star, kèm khách hàng sở hữu từng kênh.",
+      '<a class="mkt-btn" href="/ext/star-clients/" target="_blank">' + ic("link") + ' Gắn kênh cho khách hàng</a><button class="mkt-btn pri" data-kn="add">' + ic("plus") + " Kết nối kênh mới</button>");
+    if (!state.kn.loaded) return head + '<div class="mkt-loading">Đang tải…</div>';
+    var acc = ibAccounts(), ch = state.kn.ch || {};
+    var card = function (icon, name, sub, ok, extra) { return '<article class="kn-card">' + icon + '<span><b>' + esc(name) + "</b><small>" + esc(sub) + "</small></span>" + '<i class="at-st' + (ok ? " on" : "") + '">' + (ok ? "Đã kết nối" : "Chưa đăng nhập") + "</i>" + (extra || "") + "</article>"; };
+    var grp = function (title, html) { return html ? "<section><h4>" + title + '</h4><div class="kn-grid">' + html + "</div></section>" : ""; };
+    var fb = acc.filter(function (a) { return a.channel === "messenger"; }).map(function (a) { return card(chanChip("messenger"), a.label, (a.client_name || "Chưa gắn khách hàng") + (a.bot_id ? " · có bot trực" : ""), true); }).join("");
+    var zl = acc.filter(function (a) { return /^zalo/.test(a.channel); }).map(function (a) { return card(chanChip(a.channel), a.label, (a.client_name || "Chưa gắn khách hàng") + (a.bot_id ? " · có bot trực" : ""), true); }).join("");
+    var other = acc.filter(function (a) { return a.channel !== "messenger" && !/^zalo/.test(a.channel); }).map(function (a) { return card(chanChip(a.channel), a.label, a.client_name || a.channel, true); }).join("");
+    var tk = (ch.content || []).filter(function (x) { return x.type === "tiktok"; }).map(function (x) { return card('<i class="ib-ch ch-tk">♪</i>', x.label || "TikTok", "Đăng video", x.connected); }).join("");
+    var ads = (ch.ads || []).map(function (x) { return card('<i class="ib-ch ch-ad">Ad</i>', x.label, x.type === "meta_ads" ? "Meta Ads (đọc số, tạo bản nháp)" : "TikTok Ads", x.connected); }).join("");
+    return head + '<div class="kn">' + grp("Fanpage Facebook (" + acc.filter(function (a) { return a.channel === "messenger"; }).length + ")", fb) + grp("Zalo", zl) + grp("Kênh khác", other) + grp("TikTok", tk) + grp("Quảng cáo", ads) +
+      (!fb && !zl && !tk ? '<div class="mkt-warn">Chưa có kênh nào. Bấm "Kết nối kênh mới".</div>' : "") + "</div>";
+  }
+  function knBind(el) { var b = el.querySelector("[data-kn=add]"); if (b) b.onclick = function () { goPage("channels"); }; }
 
   window.StarMarketing = { render: render };
 
@@ -1656,23 +2332,233 @@
     ".mkt-post.s-done{border-color:var(--green,#2e9d5b);background:transparent}.mkt-post-h{display:flex;gap:12px}.mkt-post h4{margin:0;font-size:15px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}",
     ".mkt-post-h p{margin:4px 0 0;color:var(--text2);display:flex;gap:5px;align-items:center;flex-wrap:wrap}.mkt-post-h p svg{width:14px;height:14px}",
     ".mkt-post .mkt-actions{margin-top:10px}.mkt-post-r{margin-top:10px}.mkt-post-r summary{cursor:pointer;font-size:13px;color:var(--text2)}.mkt-sched-ed{margin-top:12px;padding-top:12px;border-top:1px dashed var(--border)}",
-    ".mkt-tabs{display:flex;gap:8px;flex-wrap:wrap;padding:6px;background:var(--bg3);border:1px solid var(--border,#e2e5ea);border-radius:14px}.mkt-tab{display:inline-flex;align-items:center;gap:7px;padding:9px 16px;border-radius:10px;border:1px solid var(--btn-line,var(--border));background:var(--bg2);color:var(--text);font:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s,color .15s}.mkt-tab svg{width:17px;height:17px;color:var(--accent-ink)}.mkt-tab:hover{border-color:var(--accent);background:var(--accent-wash);color:var(--text-hi,var(--text))}.mkt-tab.on{background:var(--accent-solid,var(--accent));border-color:var(--accent-solid,var(--accent));color:var(--on-accent,#fff);box-shadow:0 2px 10px var(--accent-line)}.mkt-tab.on svg{color:var(--on-accent,#fff)}.mkt-tab .mkt-badge{margin-left:2px}.mkt-tab.on .mkt-badge{background:var(--on-accent,#fff);color:var(--accent-solid,var(--accent))}.ib-src{display:inline-block;max-width:100%;margin:2px 0;padding:1px 7px;border-radius:99px;background:var(--accent-wash-2);color:var(--accent-ink);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
     ".mkt-node-post .mkt-node-a{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.mkt-node-post.s-idle{border-style:dashed}.mkt-flow-post{border-style:dashed!important}.mkt-post.flash{box-shadow:0 0 0 3px var(--accent-line);transition:box-shadow .3s}",
-    ".ib-list>.ib-c{flex:0 0 auto;min-height:max-content}.ib-c>b,.ib-c>small{line-height:1.35;flex:0 0 auto}.ib-c .ib-src{flex:0 0 auto}",
     ".mkt-badge{font-style:normal;font-size:11px;min-width:18px;padding:1px 6px;border-radius:999px;background:var(--warn-ink,#c77700);color:#fff;margin-left:2px}",
     ".mkt-pane{display:flex;flex-direction:column;gap:12px;max-width:1100px}.mkt-idea{border:1px solid var(--border,#e2e5ea);border-radius:14px;padding:12px 14px;background:var(--surface,var(--bg))}.mkt-idea header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--text2)}.mkt-idea header b{color:var(--text)}.mkt-idea-a{margin-left:auto;display:flex;gap:6px}.mkt-idea-q{margin:8px 0;padding:8px 10px;border-radius:10px;background:var(--surface-2,var(--bg2));white-space:pre-wrap;font-size:13px}",
     ".mkt-st{font-size:11px;padding:2px 8px;border-radius:999px;color:#fff}.mkt-st.s-done{background:#2e9d5b}.mkt-st.s-running{background:var(--accent)}.mkt-st.s-needs_you{background:var(--warn-ink,#c77700)}",
-    ".ib{display:grid;grid-template-columns:320px 1fr;gap:14px;min-height:calc(100vh - 260px)}.ib-l{display:flex;flex-direction:column;gap:8px;min-width:0}.ib-f{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.ib-f select,.mkt-pane select,.cs-t select{padding:7px 10px;border-radius:9px;border:1px solid var(--border,#ddd);background:var(--surface,var(--bg));color:var(--text);font:inherit;max-width:100%}",
-    ".ib-list{display:flex;flex-direction:column;gap:6px;overflow:auto;max-height:calc(100vh - 320px)}.ib-c{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:9px 11px;border-radius:11px;border:1px solid var(--border,#e2e5ea);background:var(--surface,var(--bg));color:var(--text);font:inherit;cursor:pointer;position:relative}.ib-c.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}.ib-c.unread b{color:var(--accent)}.ib-c small{color:var(--text2);font-size:12px}",
-    ".ib-m{position:absolute;right:9px;top:9px;font-style:normal;font-size:10.5px;padding:1px 7px;border-radius:999px}.m-a{background:var(--accent-wash,#fff1e6);color:var(--accent-ink,var(--accent))}.m-h{background:var(--surface-2,#eef0f3);color:var(--text)}",
-    ".ib-r{display:flex;flex-direction:column;gap:8px;min-width:0;border:1px solid var(--border,#e2e5ea);border-radius:14px;padding:12px;background:var(--surface,var(--bg))}.ib-empty{color:var(--text2);padding:30px;text-align:center}.ib-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}.ib-head small{color:var(--text2)}.ib-mode{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--text2)}",
-    ".ib-top{display:flex;flex-direction:column;gap:8px}.ib-thread{flex:1;overflow:auto;overflow-anchor:none;max-height:calc(100vh - 420px);min-height:220px;display:flex;flex-direction:column;gap:8px;padding:6px}.ib-msg{display:flex;flex-direction:column;max-width:75%}.ib-msg.them{align-self:flex-start}.ib-msg.me{align-self:flex-end;align-items:flex-end}.ib-b{padding:8px 12px;border-radius:14px;background:var(--surface-2,#eef0f3);white-space:normal;word-break:break-word}.ib-msg.w-human .ib-b,.ib-msg.w-owner .ib-b{background:var(--accent);color:#fff}.ib-msg.w-ai .ib-b,.ib-msg.w-bot .ib-b{background:var(--accent-wash,#fff1e6)}.ib-msg small{font-size:11px;color:var(--text2);margin-top:2px}",
-    ".ib-list{overflow-x:hidden}.ib-c{min-width:0;width:100%;overflow:hidden}.ib-c small{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ib-c b{max-width:calc(100% - 50px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
-    ".ib-msg.has-media .ib-b{padding:6px;background:var(--surface-2,#eef0f3)!important;color:var(--text)!important}.ib-msg.has-media .ib-t{padding:6px 6px 2px}.ib-b .ht-anh{display:block;max-width:min(320px,100%)}.ib-b .ht-anh img{display:block;max-width:100%;max-height:360px;border-radius:10px;object-fit:contain}.ib-vid{display:flex;flex-direction:column;gap:4px;max-width:min(360px,100%)}.ib-vid video{width:100%;max-height:420px;border-radius:10px;background:#000}.ib-vid a{font-size:12px;color:var(--text2);display:inline-flex;gap:4px;align-items:center}.ib-aud{max-width:280px}.ib-b .ht-file{display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:10px;background:var(--surface,#fff);color:var(--text);text-decoration:none}.ib-b .ht-file-info{display:flex;flex-direction:column}.ib-b .ht-file-meta{font-size:11.5px;color:var(--text2)}",
-    ".ib-send{display:flex;gap:8px;align-items:flex-end}.ib-send textarea{flex:1;padding:9px 11px;border-radius:11px;border:1px solid var(--border,#ddd);background:var(--surface,var(--bg));color:var(--text);font:inherit;resize:vertical}",
-    ".cs-ks{display:flex;gap:10px;flex-wrap:wrap}.cs-k{display:flex;flex-direction:column;gap:2px;padding:10px 14px;border-radius:12px;border:1px solid var(--border,#e2e5ea);min-width:200px;font-size:13px;color:var(--text2)}.cs-k>b{color:var(--text);font-size:14px}.cs-k span b{color:var(--text)}.cs-k .need b{color:var(--warn-ink,#c77700)}",
-    ".cs-t select,#csSt{width:auto!important;max-width:220px}.cs-t{overflow:auto}.cs-t table{width:100%;border-collapse:collapse;font-size:13px}.cs-t th{text-align:left;color:var(--text2);font-weight:600;padding:6px}.cs-t td{border-top:1px solid var(--border,#e2e5ea);padding:8px 6px;vertical-align:top}.cs-t small{color:var(--text2)}",
-    "@media (max-width:860px){.ib{grid-template-columns:1fr}.ib-list{max-height:260px}}",
+    ".mkt-tabs{display:flex;gap:4px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:6px;background:var(--bg2);border:1px solid var(--border,#e2e5ea);border-radius:16px;box-shadow:0 1px 3px rgba(0,0,0,.06)}",
+    ".mkt-tabs::-webkit-scrollbar{display:none}",
+    ".mkt-tab{flex:0 0 auto;display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border-radius:11px;border:0;background:transparent;color:var(--text);font:inherit;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s}",
+    ".mkt-tab svg{width:17px;height:17px;color:var(--text2)}",
+    ".mkt-tab:hover{background:var(--accent-wash);color:var(--text-hi,var(--text))}",
+    ".mkt-tab.on{background:var(--accent-solid,var(--accent));color:var(--on-accent,#fff);box-shadow:0 2px 10px var(--accent-line,rgba(0,0,0,.15))}",
+    ".mkt-tab.on svg{color:var(--on-accent,#fff)}",
+    ".mkt-tab .mkt-badge{margin-left:2px;background:rgba(255,255,255,.25);color:inherit}",
+    ".mkt-tab:not(.on) .mkt-badge{background:#e5484d;color:#fff}",
+    ".ib-hd-r .mkt-cf,.crm-hd-r .mkt-cf{width:auto;min-width:0;height:38px;border-radius:11px;padding:0 12px;background:var(--bg2)}.crm-hd-r .mkt-btn{white-space:nowrap}",
+    ".crm-hd>div:first-child{flex:1 1 320px;min-width:0}.crm-hd-r{flex:0 1 auto;justify-content:flex-end;flex-wrap:nowrap!important}.ib-search input,.ib-search input:focus{border:0!important;box-shadow:none!important;outline:0!important;padding:0!important;height:auto!important;background:transparent!important;margin:0!important}@media (max-width:1100px){.crm-hd-r{flex-wrap:wrap!important}}",
+    ".bc-row>span:not(.ib-av){display:flex;flex-direction:column;min-width:0;flex:1}.bc-row>span.ib-av{flex:0 0 auto}.bc-f select{width:auto!important;flex:1 1 160px}",
+    ":root:not([data-theme=light]) .ib-sel.st{color:#70b8ff}:root:not([data-theme=light]) .ib-sel.st.done{color:#4cc38a}:root:not([data-theme=light]) .at-st.on,:root:not([data-theme=light]) i.bc-r.ok{color:#4cc38a}:root:not([data-theme=light]) .at-st.none{color:#ff9b57}",
+    ".ib-back{display:none!important}@media (max-width:860px){.ib-back{display:inline-flex!important}.ib-head{flex-wrap:wrap}.ib-who-b{flex:1 1 0}.ib-tools{width:100%;justify-content:flex-start}.ib-tools .ib-sel select{max-width:120px}.ib-hd-r [data-ib=info]{display:none}.ib-hd h2{font-size:20px}.ib-top{padding:10px 12px}.ib-thread{padding:12px}.ib-comp{margin:8px}}",
+    ".crm-page{display:flex;flex-direction:column;gap:14px;min-width:0}",
+    ".crm-hd,.ib-hd{display:flex;justify-content:space-between;align-items:center;gap:12px 18px;flex-wrap:wrap}",
+    ".crm-hd h2,.ib-hd h2{margin:0;font-size:24px;font-weight:700;letter-spacing:-.01em}",
+    ".crm-hd p{margin:4px 0 0;color:var(--text2);font-size:13.5px;max-width:760px}",
+    ".crm-hd-r,.ib-hd-r,.ib-hd-l{display:flex;align-items:center;gap:10px;flex-wrap:wrap}",
+    ".ib-live{display:inline-flex;align-items:center;gap:7px;color:#2f9e5b;font-weight:600;font-size:13.5px}",
+    ".ib-live i{width:8px;height:8px;border-radius:50%;background:#30a46c;box-shadow:0 0 0 3px rgba(48,164,108,.18);animation:ibpulse 2s infinite}",
+    "@keyframes ibpulse{50%{box-shadow:0 0 0 6px rgba(48,164,108,0)}}",
+    ".ib-unr{color:var(--text2);font-size:13.5px}.ib-unr b{color:var(--text);font-size:15px}",
+    ".ib-ibtn{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;flex:0 0 auto;border-radius:11px;border:1px solid var(--border,#e2e5ea);background:var(--bg2);color:var(--text);cursor:pointer;transition:background .15s,border-color .15s}",
+    ".ib-ibtn svg{width:18px;height:18px}.ib-ibtn:hover{background:var(--accent-wash);border-color:var(--accent)}",
+    ".ib-ibtn.on{background:var(--accent-wash);border-color:var(--accent);color:var(--accent-ink)}.ib-ibtn.star.on{color:#f5a524}.ib-ibtn.star.on svg{fill:#f5a524}",
+    ".ib-ibtn.sm{width:30px;height:30px;border-radius:8px}.ib-ibtn.sm svg{width:15px;height:15px}",
+    ".ib-ibtn.spin svg{animation:ibspin .8s linear infinite}@keyframes ibspin{to{transform:rotate(360deg)}}",
+    ".ib3{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:14px;height:calc(100dvh - 230px);min-height:540px}",
+    ".ib3.info-on{grid-template-columns:minmax(290px,360px) minmax(0,1fr) 300px}",
+    ".ib3:not(.info-on) .ib-info{display:none}",
+    ".ib-l,.ib-r,.ib-info{background:var(--bg2);border:1px solid var(--border,#e2e5ea);border-radius:18px;min-width:0;min-height:0;box-shadow:0 1px 3px rgba(0,0,0,.05)}",
+    ".ib-l{display:flex;flex-direction:column;overflow:hidden}",
+    ".ib-sbar{display:flex;gap:8px;padding:14px 14px 8px}",
+    ".ib-search{flex:1;display:flex;align-items:center;gap:8px;min-width:0;padding:0 12px;height:40px;border-radius:12px;border:1px solid var(--border,#e2e5ea);background:var(--bg)}",
+    ".ib-search.sm{height:36px;flex:0 1 240px}",
+    ".ib-search svg{width:17px;height:17px;color:var(--text2);flex:0 0 auto}",
+    ".ib-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--text);font:inherit;font-size:14px}",
+    ".ib-chips{display:flex;gap:6px;padding:2px 14px 8px;overflow-x:auto;scrollbar-width:thin}",
+    ".ib-chip{flex:0 0 auto;padding:6px 13px;border-radius:999px;border:1px solid var(--border,#e2e5ea);background:var(--bg2);color:var(--text);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}",
+    ".ib-chip:hover{border-color:var(--accent)}",
+    ".ib-chip.on{background:var(--text);border-color:var(--text);color:var(--bg2)}",
+    ".ib-cnt{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 14px 10px;border-bottom:1px solid var(--border,#e2e5ea);color:var(--text2);font-size:12.5px}",
+    ".ib-cnt>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+    ".ib-cnt select{border:0;background:transparent;color:var(--text);font:inherit;font-size:13px;font-weight:600;cursor:pointer}",
+    ".ib-list{flex:1;overflow-y:auto;overflow-x:hidden;padding:6px}",
+    ".ib-c{display:flex;gap:11px;align-items:flex-start;width:100%;padding:11px 10px;border:0;border-radius:13px;background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer}",
+    ".ib-c:hover{background:var(--bg3)}",
+    ".ib-c.on{background:var(--accent-wash);box-shadow:inset 3px 0 0 var(--accent)}",
+    ".ib-cm{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}",
+    ".ib-c1,.ib-c2{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}",
+    ".ib-c1 b{font-size:14.5px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+    ".ib-c1 time{flex:0 0 auto;color:var(--text2);font-size:12px}",
+    ".ib-pv{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text2);font-size:13px}",
+    ".ib-c.unread .ib-c1 b{font-weight:800}.ib-c.unread .ib-pv{color:var(--text);font-weight:600}",
+    ".ib-un{flex:0 0 auto;min-width:20px;height:20px;padding:0 6px;border-radius:99px;background:#e5484d;color:#fff;font-style:normal;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}",
+    ".ib-c3{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;white-space:nowrap;font-size:12px;color:var(--text2)}",
+    ".ib-acc{min-width:0;overflow:hidden;text-overflow:ellipsis}",
+    ".ib-ch{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:5px;font-style:normal;font-weight:800;font-size:11px;color:#fff;background:#8d8d8d;font-family:system-ui,sans-serif}",
+    ".ch-fb{background:#1877f2}.ch-zl{background:#0068ff}.ch-ig{background:#d6249f;font-size:9px}.ch-tg{background:#229ed9;font-size:9px}.ch-tk{background:#111}.ch-ad{background:#6e56cf;font-size:9px;width:22px}",
+    ".ib-md{flex:0 0 auto;font-style:normal;padding:1px 7px;border-radius:99px;background:var(--bg3);color:var(--text2);font-size:11px}",
+    ".ib-md.md-ai{background:var(--accent-wash);color:var(--accent-ink)}",
+    ".ib-tg{flex:0 0 auto;display:inline-flex;align-items:center;gap:3px;font-style:normal;padding:1px 8px;border-radius:99px;font-size:11px;font-weight:600;color:var(--tc);background:color-mix(in srgb,var(--tc) 14%,transparent)}",
+    ".ib-tg.more{--tc:var(--text2)}.ib-tg b{cursor:pointer;font-weight:700;opacity:.7}.ib-tg b:hover{opacity:1}",
+    ".ib-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--tc);margin-right:7px}",
+    ".ib-pin{font-style:normal;color:#f5a524}",
+    ".ib-more{display:block;width:calc(100% - 12px);margin:8px 6px;padding:9px;border-radius:10px;border:1px dashed var(--border,#ddd);background:transparent;color:var(--text2);font:inherit;cursor:pointer}",
+    ".ib-av{--h:200;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;background:hsl(var(--h) 52% 44%);color:#fff;font-weight:700;font-size:14.5px;letter-spacing:.02em}",
+    ".ib-av.sm{width:32px;height:32px;font-size:12px}.ib-av.lg{width:64px;height:64px;font-size:21px}",
+    ".ib-r{display:flex;flex-direction:column;overflow:hidden}",
+    ".ib-top{padding:12px 16px;border-bottom:1px solid var(--border,#e2e5ea);display:flex;flex-direction:column;gap:6px}",
+    ".ib-head{display:flex;align-items:center;gap:12px;min-width:0}",
+    ".ib-who-b{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}",
+    ".ib-who-b b{font-size:16.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+    ".ib-who-b small{display:flex;align-items:center;gap:5px;color:var(--text2);font-size:12.5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}",
+    ".ib-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}",
+    ".ib-sel{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 10px;border-radius:11px;border:1px solid var(--border,#e2e5ea);background:var(--bg2);color:var(--text);font-size:13.5px}",
+    ".ib-sel svg{width:16px;height:16px;color:var(--text2)}",
+    ".ib-sel select{border:0;background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer;outline:0}",
+    ".ib-sel.st i{width:8px;height:8px;border-radius:50%;background:#0090ff}.ib-sel.st{background:color-mix(in srgb,#0090ff 9%,var(--bg2));color:#0b6bcb}",
+    ".ib-sel.st.done i{background:#30a46c}.ib-sel.st.done{background:color-mix(in srgb,#30a46c 10%,var(--bg2));color:#23854f}",
+    ".ib-sub{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-left:56px}",
+    ".ib-sub .mkt-hint{font-size:12px}",
+    ".ib-notebar:empty{display:none}",
+    ".ib-note-b{display:flex;gap:8px;align-items:flex-start;margin:8px 16px 0;padding:8px 12px;border-radius:10px;background:color-mix(in srgb,#ffb224 16%,var(--bg2));color:var(--text);font-size:13px}",
+    ".ib-note-b svg{width:16px;height:16px;flex:0 0 auto;color:#b07a00;margin-top:1px}",
+    ".ib-thread{flex:1;min-height:0;overflow-y:auto;overflow-anchor:none;display:flex;flex-direction:column;gap:10px;padding:16px 18px;background:var(--bg)}",
+    ".ib-day{text-align:center;margin:6px 0}.ib-day span{font-size:12px;font-weight:600;color:var(--text2);padding:3px 10px;border-radius:99px;background:var(--bg2)}",
+    ".ib-row{display:flex;gap:8px;align-items:flex-end;max-width:80%}",
+    ".ib-row.them{align-self:flex-start}.ib-row.me{align-self:flex-end;flex-direction:row-reverse}",
+    ".ib-msg{display:flex;flex-direction:column;min-width:0}",
+    ".ib-b{padding:10px 14px;border-radius:18px;background:var(--bg2);border:1px solid var(--border,#e2e5ea);word-break:break-word;font-size:14.5px;line-height:1.5;box-shadow:0 1px 2px rgba(0,0,0,.04)}",
+    ".ib-row.them .ib-b{border-bottom-left-radius:6px}",
+    ".ib-row.me .ib-b{border-bottom-right-radius:6px;background:var(--accent-solid,var(--accent));border-color:transparent;color:var(--on-accent,#fff)}",
+    ".ib-msg.w-ai .ib-b,.ib-msg.w-bot .ib-b{background:var(--accent-wash);border-color:var(--accent-line,transparent);color:var(--text)}",
+    ".ib-msg.w-system .ib-b{background:var(--bg3);color:var(--text2);font-size:13px}",
+    ".ib-meta{display:block;margin-top:4px;font-size:11.5px;opacity:.75;text-align:right}",
+    ".ib-row.them .ib-meta{text-align:left}",
+    ".ib-who{font-weight:700}",
+    ".ib-msg.has-media .ib-b{padding:6px;background:var(--bg2)!important;color:var(--text)!important;border-color:var(--border,#e2e5ea)!important}",
+    ".ib-msg.has-media .ib-t{padding:6px 6px 2px}",
+    ".ib-b .ht-anh{display:block;max-width:min(320px,100%)}.ib-b .ht-anh img{display:block;max-width:100%;max-height:360px;border-radius:12px;object-fit:contain}",
+    ".ib-vid{display:flex;flex-direction:column;gap:4px;max-width:min(360px,100%)}.ib-vid video{width:100%;max-height:420px;border-radius:12px;background:#000}.ib-vid a{font-size:12px;color:var(--text2);display:inline-flex;gap:4px;align-items:center}",
+    ".ib-aud{max-width:280px}",
+    ".ib-b .ht-file{display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:10px;background:var(--bg);color:var(--text);text-decoration:none}.ib-b .ht-file-info{display:flex;flex-direction:column}.ib-b .ht-file-meta{font-size:11.5px;color:var(--text2)}",
+    ".ib-empty{color:var(--text2);padding:30px;text-align:center}",
+    ".ib-empty.big{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}.ib-empty.big svg{width:46px;height:46px;opacity:.35}.ib-empty.big b{color:var(--text);font-size:16px}",
+    ".ib-comp{margin:12px;padding:10px 12px;border-radius:16px;border:1px solid var(--border,#e2e5ea);background:var(--bg2);box-shadow:0 2px 10px rgba(0,0,0,.05);display:flex;flex-direction:column;gap:6px}",
+    ".ib-comp:focus-within{border-color:var(--accent)}",
+    ".ib-comp.note{background:color-mix(in srgb,#ffb224 12%,var(--bg2));border-color:color-mix(in srgb,#ffb224 50%,transparent)}",
+    ".ib-ctop{display:flex;justify-content:space-between;align-items:center;gap:8px}",
+    ".ib-seg{display:inline-flex;padding:3px;border-radius:11px;background:var(--bg3);gap:2px}",
+    ".ib-seg button{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:8px;border:0;background:transparent;color:var(--text2);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}",
+    ".ib-seg button svg{width:15px;height:15px}",
+    ".ib-seg button.on{background:var(--bg2);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.1)}",
+    ".ib-aibtn{display:inline-flex;align-items:center;gap:6px;padding:6px 13px;border-radius:99px;border:1px solid var(--border,#e2e5ea);background:var(--bg2);color:var(--text);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}",
+    ".ib-aibtn svg{width:15px;height:15px;color:var(--accent-ink)}.ib-aibtn:hover{border-color:var(--accent);background:var(--accent-wash)}",
+    ".ib-comp textarea{border:0;outline:0;resize:none;background:transparent;color:var(--text);font:inherit;font-size:14.5px;line-height:1.5;min-height:46px;max-height:200px;padding:4px 2px;field-sizing:content}",
+    ".ib-cbar{display:flex;align-items:center;gap:4px}",
+    ".ib-cbar .ib-ibtn{border-color:transparent;background:transparent;width:34px;height:34px}.ib-cbar .ib-ibtn:hover{background:var(--bg3)}",
+    ".ib-keys{margin-left:auto;color:var(--text2);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+    ".ib-sendbtn{display:inline-flex;align-items:center;gap:7px;padding:9px 18px;border-radius:12px;border:0;background:var(--accent-solid,var(--accent));color:var(--on-accent,#fff);font:inherit;font-weight:700;cursor:pointer}",
+    ".ib-sendbtn svg{width:16px;height:16px}.ib-sendbtn:disabled{opacity:.5;cursor:default}",
+    ".ib-info{overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px}",
+    ".ii-hd{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding-bottom:12px;border-bottom:1px solid var(--border,#e2e5ea)}",
+    ".ii-hd b{font-size:16px}.ii-hd small{display:flex;align-items:center;gap:5px;color:var(--text2)}",
+    ".ib-info section{display:flex;flex-direction:column;gap:7px}",
+    ".ib-info h4{margin:0;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--text2)}",
+    ".ib-info p{margin:0;font-size:13.5px}",
+    ".ib-info label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--text2)}",
+    ".ib-info input,.ib-info textarea{padding:8px 10px;border-radius:10px;border:1px solid var(--border,#e2e5ea);background:var(--bg);color:var(--text);font:inherit;font-size:13.5px;resize:vertical}",
+    ".ib-info .mkt-btn{align-self:flex-start}",
+    ".ii-tags{display:flex;gap:5px;flex-wrap:wrap}",
+    ".ii-ad{font-weight:600}.ib-info a{font-size:13px;display:inline-flex;gap:5px;align-items:center;color:var(--accent-ink)}",
+    ".ii-meta{flex-direction:row!important;justify-content:space-between;color:var(--text2);font-size:12px;border-top:1px solid var(--border,#e2e5ea);padding-top:10px}",
+    ".mkt-btn.sm{padding:6px 11px;font-size:13px}",
+    ".crm-pop{position:fixed;z-index:9999;min-width:240px;max-width:340px;padding:6px;border-radius:14px;border:1px solid var(--border,#e2e5ea);background:var(--bg2);color:var(--text);box-shadow:0 12px 36px rgba(0,0,0,.22);font-size:14px}",
+    ".crm-pop.wide{width:400px;max-width:calc(100vw - 16px)}",
+    ".pp-h{padding:8px 10px 4px;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text2)}",
+    ".pp-scroll{max-height:300px;overflow-y:auto}",
+    ".pp-i{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;padding:8px 10px;border:0;border-radius:9px;background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer}",
+    ".pp-i>span{display:flex;align-items:center;gap:7px}.pp-i svg{width:16px;height:16px;color:var(--text2)}",
+    ".pp-i small{color:var(--text2);font-size:12px}",
+    ".pp-i:not(.tpl){flex-direction:row;justify-content:space-between;align-items:center}",
+    ".pp-i:hover,.pp-i.on{background:var(--accent-wash)}",
+    ".pp-i code,.tp-card code{font-size:12px;padding:1px 6px;border-radius:6px;background:var(--bg3);color:var(--accent-ink)}",
+    ".pp-new{display:flex;gap:6px;padding:8px 6px 4px;border-top:1px solid var(--border,#e2e5ea);margin-top:4px}",
+    ".pp-new input{flex:1;min-width:0;padding:7px 9px;border-radius:9px;border:1px solid var(--border,#e2e5ea);background:var(--bg);color:var(--text);font:inherit;font-size:13px}",
+    ".pp-note{margin:6px 10px;color:var(--text2);font-size:12.5px}",
+    ".pp-foot{display:flex;gap:6px;align-items:center;width:100%;margin-top:4px;padding:9px 10px;border:0;border-top:1px solid var(--border,#e2e5ea);background:transparent;color:var(--text2);font:inherit;font-size:13px;cursor:pointer}.pp-foot svg{width:15px;height:15px}",
+    ".pp-emo{display:grid;grid-template-columns:repeat(8,1fr);gap:2px}.pp-emo button{border:0;background:transparent;font-size:21px;padding:4px;border-radius:8px;cursor:pointer}.pp-emo button:hover{background:var(--bg3)}",
+    ".crm-modal{position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;padding:16px}",
+    ".crm-mbox{width:min(560px,100%);max-height:calc(100dvh - 32px);display:flex;flex-direction:column;border-radius:18px;background:var(--bg2);color:var(--text);box-shadow:0 20px 60px rgba(0,0,0,.3)}",
+    ".crm-mbox header,.crm-mbox footer{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 18px}",
+    ".crm-mbox header b{font-size:17px}.crm-mbox footer{justify-content:flex-end;border-top:1px solid var(--border,#e2e5ea)}",
+    ".crm-mbody{padding:4px 18px 16px;overflow-y:auto}",
+    ".crm-form{display:grid;grid-template-columns:1fr 1fr;gap:12px}",
+    ".crm-form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--text2)}",
+    ".crm-form .full{grid-column:1/-1}",
+    ".crm-form input,.crm-form textarea,.crm-form select{padding:9px 11px;border-radius:10px;border:1px solid var(--border,#e2e5ea);background:var(--bg);color:var(--text);font:inherit;font-size:14px}",
+    ".cs-ks{display:flex;gap:10px;flex-wrap:wrap}",
+    ".cs-k{display:flex;flex-direction:column;gap:2px;padding:12px 16px;border-radius:14px;border:1px solid var(--border,#e2e5ea);background:var(--bg2);min-width:200px;font-size:13px;color:var(--text2)}",
+    ".cs-k>b{color:var(--text);font-size:14.5px;margin-bottom:2px}.cs-k span b{color:var(--text)}.cs-k .need b,.need{color:var(--warn-ink,#c77700)}",
+    ".cs-board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(260px,1fr);gap:12px;overflow-x:auto;padding-bottom:8px;align-items:start}",
+    ".cs-col{display:flex;flex-direction:column;min-height:200px;max-height:calc(100dvh - 330px);border-radius:16px;background:var(--bg3);border:1px solid var(--border,#e2e5ea)}",
+    ".cs-col.over{outline:2px dashed var(--accent);outline-offset:-4px}",
+    ".cs-col header{display:flex;align-items:center;gap:8px;padding:12px 14px;font-size:14px}",
+    ".cs-col header i{width:10px;height:10px;border-radius:50%;background:var(--lc)}",
+    ".cs-col header span{margin-left:auto;padding:1px 9px;border-radius:99px;background:var(--bg2);color:var(--text2);font-size:12px;font-weight:700}",
+    ".cs-cards{display:flex;flex-direction:column;gap:8px;padding:0 10px 10px;overflow-y:auto}",
+    ".cs-card{display:flex;flex-direction:column;gap:5px;padding:11px 12px;border-radius:13px;background:var(--bg2);border:1px solid var(--border,#e2e5ea);border-left:3px solid var(--lc);cursor:grab;font-size:13px}",
+    ".cs-card.stale{box-shadow:inset 0 0 0 1px color-mix(in srgb,#f76b15 45%,transparent)}",
+    ".cs-card.drag{opacity:.45}",
+    ".cs-c1{display:flex;align-items:center;gap:8px}.cs-c1 b{font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+    ".cs-ph{display:inline-flex;gap:5px;align-items:center;color:var(--accent-ink);font-weight:600;text-decoration:none}.cs-ph svg{width:14px;height:14px}",
+    ".cs-prog{align-self:flex-start;padding:1px 8px;border-radius:99px;background:var(--accent-wash);color:var(--accent-ink);font-size:12px}",
+    ".cs-need,.cs-note{margin:0;color:var(--text2);font-size:12.5px;line-height:1.4}.cs-note{display:flex;gap:5px;color:var(--text)}.cs-note svg{width:13px;height:13px;flex:0 0 auto;margin-top:2px;color:#b07a00}",
+    ".cs-c3{display:flex;flex-direction:column;gap:6px}.cs-c3 small{color:var(--text2);font-size:11.5px}",
+    ".cs-act{display:flex;gap:6px;align-items:center}.cs-act select{flex:1;min-width:0;padding:5px 8px;border-radius:8px;border:1px solid var(--border,#e2e5ea);background:var(--bg);color:var(--text);font:inherit;font-size:12.5px}",
+    ".cs-empty{padding:16px;text-align:center;color:var(--text2);font-size:12.5px}",
+    ".cs-t{overflow:auto;border:1px solid var(--border,#e2e5ea);border-radius:16px;background:var(--bg2)}",
+    ".cs-t table{width:100%;border-collapse:collapse;font-size:13.5px}.cs-t th{text-align:left;color:var(--text2);font-weight:600;padding:11px 12px;font-size:12.5px;background:var(--bg3)}",
+    ".cs-t td{border-top:1px solid var(--border,#e2e5ea);padding:10px 12px;vertical-align:middle}.cs-t small{color:var(--text2)}",
+    ".cs-t select{padding:6px 9px;border-radius:9px;border:1px solid var(--border,#ddd);background:var(--bg);color:var(--text);font:inherit;max-width:200px}",
+    ".ct-n{display:flex;align-items:center;gap:9px}.ct-a{white-space:nowrap}.ct-a .mkt-btn{margin-left:4px}.ct-t a{color:var(--accent-ink);font-weight:600;text-decoration:none}",
+    ".tp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}",
+    ".tp-card{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-radius:16px;border:1px solid var(--border,#e2e5ea);background:var(--bg2)}",
+    ".tp-card header{display:flex;align-items:center;gap:8px}.tp-card p{margin:0;color:var(--text);font-size:13.5px;line-height:1.5;flex:1}",
+    ".tp-card footer{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--border,#e2e5ea);padding-top:8px}.tp-card footer small{color:var(--text2)}.tp-card footer span{display:flex;gap:4px}",
+    ".bc{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(300px,1fr);gap:14px;align-items:start}",
+    ".bc-l,.bc-r{border:1px solid var(--border,#e2e5ea);border-radius:18px;background:var(--bg2);padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}",
+    ".bc-f{display:flex;gap:8px;flex-wrap:wrap}.bc-f select,.bc-r select{padding:8px 10px;border-radius:10px;border:1px solid var(--border,#e2e5ea);background:var(--bg);color:var(--text);font:inherit;font-size:13.5px;max-width:100%}",
+    ".bc-sum{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--text2)}.bc-sum label{display:flex;gap:6px;align-items:center;color:var(--text)}",
+    ".bc-list{display:flex;flex-direction:column;max-height:calc(100dvh - 380px);min-height:200px;overflow-y:auto;border-top:1px solid var(--border,#e2e5ea)}",
+    ".bc-row{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid var(--border,#e2e5ea);cursor:pointer}",
+    ".bc-row small{display:flex;gap:4px;align-items:center;color:var(--text2);font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}",
+    ".bc-row.off{opacity:.55;cursor:default}",
+    ".bc-r{position:sticky;top:0}.bc-r h4{margin:0}.bc-r textarea{padding:10px 12px;border-radius:12px;border:1px solid var(--border,#e2e5ea);background:var(--bg);color:var(--text);font:inherit;font-size:14px;resize:vertical}",
+    ".bc-prev{display:flex;flex-direction:column;gap:4px}.bc-prev small{color:var(--text2)}",
+    ".bc-r .mkt-btn.pri{align-self:flex-start}",
+    ".bc-r .mkt-btn[disabled]{opacity:.5}",
+    ".bc-prog{display:flex;flex-direction:column;gap:6px}.bc-bar{height:8px;border-radius:99px;background:var(--bg3);overflow:hidden}.bc-bar i{display:block;height:100%;background:var(--accent)}",
+    ".bc-r .mkt-btn{align-self:flex-start}",
+    ".bc-r{}.bc-r i{font-style:normal}.bc-r i.bc-r{}",
+    ".bc-r.ok{}",
+    "i.bc-r{font-style:normal;font-size:11.5px;padding:2px 8px;border-radius:99px;flex:0 0 auto}i.bc-r.ok{background:color-mix(in srgb,#30a46c 15%,transparent);color:#23854f}i.bc-r.bad{background:color-mix(in srgb,#e5484d 15%,transparent);color:#c8303a}",
+    ".at-grid,.kn-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}",
+    ".at-card,.kn-card{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-radius:16px;border:1px solid var(--border,#e2e5ea);background:var(--bg2)}",
+    ".at-card header{display:flex;align-items:center;gap:8px}.at-card header b{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+    ".at-card small{color:var(--text2)}.at-card p{margin:0;font-size:13.5px}",
+    ".at-st{flex:0 0 auto;font-style:normal;font-size:11.5px;font-weight:700;padding:2px 9px;border-radius:99px;background:var(--bg3);color:var(--text2)}",
+    ".at-st.on{background:color-mix(in srgb,#30a46c 15%,transparent);color:#23854f}.at-st.none{background:color-mix(in srgb,#f76b15 14%,transparent);color:#b4500f}",
+    ".at-sw{display:inline-flex;align-items:center;gap:10px;font-size:13.5px;font-weight:600;cursor:pointer}",
+    ".at-sw input{display:none}.at-sw span{position:relative;width:40px;height:23px;border-radius:99px;background:var(--bg3);border:1px solid var(--border,#ddd);transition:background .15s}",
+    ".at-sw span::after{content:\"\";position:absolute;top:2px;left:2px;width:17px;height:17px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .15s}",
+    ".at-sw input:checked+span{background:#30a46c;border-color:#30a46c}.at-sw input:checked+span::after{transform:translateX(17px)}",
+    ".at-card .mkt-btn{align-self:flex-start}",
+    ".at-rules{padding:14px 18px;border-radius:16px;border:1px solid var(--border,#e2e5ea);background:var(--bg2)}.at-rules h4{margin:0 0 6px}.at-rules ul{margin:0;padding-left:18px;color:var(--text2);font-size:13.5px;line-height:1.7}",
+    ".kn{display:flex;flex-direction:column;gap:16px}.kn h4{margin:0 0 8px;font-size:14px}",
+    ".kn-card{flex-direction:row;align-items:center;gap:10px}.kn-card>span{display:flex;flex-direction:column;min-width:0;flex:1}.kn-card b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kn-card small{color:var(--text2);font-size:12px}",
+    ".kn-card .ib-ch{width:30px;height:30px;border-radius:9px;font-size:15px}",
+    "@media (max-width:1180px){.ib3.info-on{grid-template-columns:minmax(280px,340px) minmax(0,1fr)}.ib3.info-on .ib-info{display:none}}",
+    "@media (max-width:860px){.ib3,.ib3.info-on{grid-template-columns:1fr;height:calc(100dvh - 200px)}.ib3.conv-open .ib-l{display:none}.ib3:not(.conv-open) .ib-r{display:none}.ib-row{max-width:92%}.ib-sub{padding-left:0}.ib-keys{display:none}.ib-tools .ib-sel{height:34px}.bc{grid-template-columns:1fr}.crm-form{grid-template-columns:1fr}.mkt-tab{padding:8px 12px}}",
     "@media (max-width:1100px){.mkt-flow ol{grid-template-columns:repeat(2,1fr)!important}}",
     "@media (max-width:860px){.mkt-body{grid-template-columns:1fr}.mkt-list{position:static;max-height:none;flex-direction:row;overflow-x:auto}.mkt-card{min-width:220px}.mkt-fields,.mkt-fields.two,.mkt-fsel{grid-template-columns:1fr}.mkt-pipe{grid-template-columns:repeat(2,1fr)}.mkt-node::after{display:none}}"
   ].join("\n");

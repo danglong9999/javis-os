@@ -443,3 +443,65 @@ async def mk_inbox_accounts():
     order = {"messenger": 0, "instagram": 1, "zalo_personal": 2, "zalo": 3}
     items.sort(key=lambda x: (order.get(x["channel"], 9), x["client_name"] or "~", x["label"]))
     return {"ok": True, "accounts": items}
+
+
+# ---- Mẫu tin nhắn (tab Mẫu tin nhắn; gõ "/" trong ô trả lời Hội thoại để chèn). {ten} = tên khách. ----
+_TPL = _DIR / "templates.json"
+_MAX_TPL = 300
+_TPL_SEED = [
+    {"short": "chao", "title": "Chào khách mới", "text": "Dạ em chào {ten} ạ! Em có thể hỗ trợ anh/chị thông tin gì ạ?"},
+    {"short": "sdt", "title": "Xin số điện thoại", "text": "Dạ {ten} cho em xin số điện thoại để bên em gọi tư vấn kỹ hơn cho mình nhé ạ."},
+    {"short": "camon", "title": "Cảm ơn", "text": "Dạ em cảm ơn {ten} đã quan tâm ạ. Cần thêm thông tin gì anh/chị cứ nhắn em nhé!"},
+]
+
+
+def _tpl_load() -> list:
+    try:
+        d = json.loads(_TPL.read_text(encoding="utf-8"))
+        return d if isinstance(d, list) else []
+    except FileNotFoundError:
+        now = int(time.time())
+        return [dict(t, id="tp_" + secrets.token_hex(4), client="", created=now, updated=now) for t in _TPL_SEED]
+    except (OSError, ValueError):
+        return []
+
+
+def _tpl_save(items: list) -> None:
+    _DIR.mkdir(parents=True, exist_ok=True)
+    tmp = _TPL.with_suffix(".tmp")
+    tmp.write_text(json.dumps(items[:_MAX_TPL], ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, _TPL)
+
+
+@router.get("/star/marketing/templates")
+async def mk_templates():
+    with _LOCK:
+        return {"ok": True, "templates": _tpl_load()}
+
+
+@router.post("/star/marketing/templates")
+async def mk_template_save(request: Request):
+    """Thêm (không có id) / sửa (có id) / xoá (delete=true) một mẫu tin."""
+    b = await _body(request)
+    tid = _clip(b.get("id"), 20)
+    now = int(time.time())
+    with _LOCK:
+        items = _tpl_load()
+        if b.get("delete"):
+            items = [x for x in items if x.get("id") != tid]
+            _tpl_save(items)
+            return {"ok": True, "templates": items}
+        text = _clip(b.get("text"), 2000)
+        if not text:
+            return _err("Mẫu tin đang trống")
+        short = re.sub(r"[^0-9a-z_-]", "", _clip(b.get("short"), 30).lower())
+        it = next((x for x in items if x.get("id") == tid), None) if tid else None
+        if it is None:
+            if len(items) >= _MAX_TPL:
+                return _err(f"Tối đa {_MAX_TPL} mẫu")
+            it = {"id": "tp_" + secrets.token_hex(4), "created": now}
+            items.insert(0, it)
+        it.update({"short": short, "title": _clip(b.get("title"), 80) or text[:40], "text": text,
+                   "client": _clip(b.get("client"), 40), "updated": now})
+        _tpl_save(items)
+    return {"ok": True, "template": it, "templates": items}
