@@ -91,7 +91,7 @@
 
   function lsGet(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
   var ST_LABEL = { idle: "Chưa làm", running: "Đang làm", review: "Chờ duyệt", needs_you: "Cần bạn", done: "Đã duyệt", skipped: "Bỏ qua" };
-  var state = { tab: "noidung", ideas: [], idKind: "y_tuong", idClient: "", idDraft: "", idTimer: null, ib: { accounts: [], acc: null, items: [], conv: null, cur: null, msgs: [], draft: "", unread: 0, timer: null, q: "", chip: "all", sort: "", tag: 0, limit: 60, total: 0, tags: [], info: lsGet("mktIbInfo", window.innerWidth > 1280 ? "1" : "") === "1", cmode: "reply" }, cs: { leads: [], stats: [], q: "", view: lsGet("mktCsView", "kanban"), loaded: false }, ct: { items: [], q: "", loaded: false }, at: { bots: [], loaded: false }, kn: { ch: null, loaded: false }, bc: { acc: "", filter: "recent", tag: 0, items: [], sel: {}, text: "", loaded: false, res: {} }, tpl: [], tplLoaded: false, popBtn: null, clients: [], clientFilter: "", newClient: "", flows: [], requests: [], agents: {}, channels: { content: [], ads: [] }, newFlow: "noi_dung", draft: "",
+  var state = { tab: "noidung", ideas: [], idKind: "y_tuong", idClient: "", idDraft: "", idTimer: null, ib: { accounts: [], acc: null, items: [], conv: null, cur: null, msgs: [], draft: "", unread: 0, timer: null, q: "", chip: "all", sort: "", tag: 0, limit: 60, total: 0, tags: [], info: lsGet("mktIbInfo", window.innerWidth > 1280 ? "1" : "") === "1", cmode: "reply" }, cs: { leads: [], stats: [], q: "", view: lsGet("mktCsView", "kanban"), loaded: false }, ct: { items: [], q: "", loaded: false }, at: { bots: [], loaded: false }, kn: { ch: null, loaded: false }, bc: { acc: "", filter: "recent", tag: 0, items: [], sel: {}, text: "", loaded: false, res: {} }, tpl: [], tplLoaded: false, popBtn: null, nv: { data: null, loaded: false }, as: { on: false, staff: [], map: {} }, clients: [], clientFilter: "", newClient: "", flows: [], requests: [], agents: {}, channels: { content: [], ads: [] }, newFlow: "noi_dung", draft: "",
     adsSrc: "new", adsGoal: "tin_nhan", pp: null, boost: null,
     sched: null, schedEdit: null, media: { kind: "image" }, vsvc: [], sel: null, stage: null, view: "list", root: null, timer: null, busy: {}, props: {} };
 
@@ -123,12 +123,38 @@
   }
   function fmt(ts) { try { return ts ? new Date(ts * 1000).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : ""; } catch (e) { return ""; } }
   function nonce() { return "mk" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  // Cổng Nhân viên (plugin star-staff): cùng giao diện, mọi lời gọi đổi sang /ext/star-staff/nv/api/* (máy chủ tự kiểm quyền).
+  var STAFF = window.STAR_STAFF || null;
+  var STAFF_STUB = { "/star/marketing/state": { ok: true, flows: [], requests: [] }, "/star/marketing/channels": {}, "/ext/star-video/status": {}, "/star/marketing/ideas": { ok: true, ideas: [] } };
+  function staffRoute(url) {
+    var B = STAFF.base, i = url.indexOf("?"), p = i >= 0 ? url.slice(0, i) : url, qs = i >= 0 ? url.slice(i) : "";
+    if (STAFF_STUB[p]) return { stub: STAFF_STUB[p] };
+    if (/^\/agents/.test(p)) return { stub: {} };
+    var map = { "/star/marketing/inbox-accounts": "accounts", "/star/marketing/templates": "templates", "/ext/star-clients/list": "clients", "/ext/star-clients/leads": "leads", "/ext/star-clients/stats": "stats",
+      "/ext/star-clients/lead": "lead", "/conversations/tags": "tags", "/conversations": "list", "/ext/star-staff/olist": "list", "/ext/star-staff/assignments": "staff" };
+    if (map[p]) return { url: B + map[p] + qs };
+    var m = /^\/conversations\/(\d+)\/([\w-]+)$/.exec(p);
+    if (m && m[2] === "messages") return { url: B + "messages" + (qs ? qs + "&" : "?") + "id=" + m[1] };
+    if (m) return { url: B + "act", form: { id: m[1], action: m[2] } };
+    if (p === "/ext/star-staff/assign") return { url: B + "act", form: { action: "assign" } };
+    return { stub: { ok: false, error: "Tài khoản nhân viên không dùng được chức năng này." } };
+  }
+  function staffFail(d) { if (d && d.auth_required && STAFF) setTimeout(function () { location.reload(); }, 1500); return d; }
+  // Gửi FormData (file, Lead) qua cùng đường với api().
+  function postFD(url, fd) {
+    if (STAFF) { var R = staffRoute(url); if (R.stub) return Promise.resolve(R.stub); url = R.url; if (R.form) Object.keys(R.form).forEach(function (k) { fd.append(k, R.form[k]); }); }
+    return fetch(url, { method: "POST", body: fd, credentials: "include", headers: { Accept: "application/json" } }).then(function (r) { return r.json().catch(function () { return { ok: false, error: "HTTP " + r.status }; }); }).then(staffFail);
+  }
   function api(url, opt) {
     opt = opt || {};
+    if (STAFF) {
+      var R = staffRoute(url); if (R.stub) return Promise.resolve(R.stub); url = R.url;
+      if (R.form) { var f2 = {}; Object.keys(opt.form || {}).forEach(function (k) { f2[k] = opt.form[k]; }); Object.keys(R.form).forEach(function (k) { f2[k] = R.form[k]; }); opt = { form: f2 }; }
+    }
     var o = { credentials: "include", cache: "no-store", method: opt.method || "GET", headers: {} };
     if (opt.json) { o.method = opt.method || "POST"; o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(opt.json); }
     if (opt.form) { o.method = "POST"; var fd = new FormData(); Object.keys(opt.form).forEach(function (k) { fd.append(k, opt.form[k]); }); o.body = fd; }
-    return fetch(url, o).then(function (r) { return r.json().catch(function () { return { ok: false, error: "HTTP " + r.status }; }); });
+    return fetch(url, o).then(function (r) { return r.json().catch(function () { return { ok: false, error: "HTTP " + r.status }; }); }).then(staffFail);
   }
   function req() { return state.requests.find(function (r) { return r.id === state.sel; }) || null; }
   function flowDef(f) { return state.flows.find(function (x) { return x.key === f; }) || state.flows[0] || { key: "noi_dung", name: "", stages: [] }; }
@@ -938,6 +964,7 @@
     if (state.tab === "hangloat") bcBind(el);
     if (state.tab === "tudong") atBind(el);
     if (state.tab === "kenh") knBind(el);
+    if (state.tab === "nhanvien") nvBind(el);
     el.querySelectorAll(".mkt-sch").forEach(bindSch);
     el.querySelectorAll(".mkt-media").forEach(bindMedia);
     el.querySelectorAll("#mktPP").forEach(bindPP);
@@ -1164,9 +1191,11 @@
     { key: "noidung", name: "Sản xuất nội dung", icon: "package", flow: "noi_dung", title: "Bài viết, ảnh / video, đăng Fanpage / TikTok" },
     { key: "quangcao", name: "Quảng cáo", icon: "rocket", flow: "quang_cao", title: "Quảng cáo & Số liệu" },
     { key: "kehoach", name: "Kế hoạch", icon: "sparkles", title: "Kế hoạch & Thương hiệu" },
-    { key: "kenh", name: "Kênh kết nối", icon: "plug", title: "Fanpage, Zalo, TikTok, quảng cáo" }
+    { key: "kenh", name: "Kênh kết nối", icon: "plug", title: "Fanpage, Zalo, TikTok, quảng cáo" },
+    { key: "nhanvien", name: "Nhân viên", icon: "headset", title: "Tài khoản nhân viên chăm sóc khách, phân công, năng suất" }
   ];
-  var CRM_TABS = { tuvan: ibHtml, chamsoc: csHtml, lienhe: ctHtml, tudong: atHtml, mau: tplHtml, hangloat: bcHtml, kenh: knHtml };
+  if (STAFF) TABS = TABS.filter(function (t) { return t.key === "tuvan" || t.key === "lienhe" || t.key === "mau" || (t.key === "chamsoc" && STAFF.lead); });
+  var CRM_TABS = { tuvan: ibHtml, chamsoc: csHtml, lienhe: ctHtml, tudong: atHtml, mau: tplHtml, hangloat: bcHtml, kenh: knHtml, nhanvien: nvHtml };
   function tabLoad() {
     var t = state.tab;
     if (t === "tuvan") ibLoad();
@@ -1177,12 +1206,13 @@
     if (t === "hangloat") Promise.all([ctNeedAcc(), tplLoad(), api("/conversations/tags").then(function (d) { state.ib.tags = (d && d.tags) || state.ib.tags; })]).then(bcLoad);
     if (t === "tudong") atLoad();
     if (t === "kenh") knLoad();
+    if (t === "nhanvien") nvLoad();
   }
   function tabDef(k) { return TABS.find(function (t) { return t.key === k; }) || TABS[0]; }
   function tabFlow() { return tabDef(state.tab).flow || ""; }
   function setTab(k) {
     state.tab = tabDef(k).key;
-    try { localStorage.setItem("mktTab", state.tab); } catch (e) {}
+    try { localStorage.setItem(STAFF ? "nvTab" : "mktTab", state.tab); } catch (e) {}
     if (tabFlow()) {
       state.newFlow = tabFlow();
       var cur = req();
@@ -1321,7 +1351,7 @@
      Trái: tìm, chọn kênh, lọc nhanh, danh sách. Giữa: tin nhắn + ô trả lời (Trả lời / Ghi chú, AI gợi ý, mẫu "/", file,
      emoji). Phải: thông tin khách (SĐT, email, thẻ, ghi chú, quảng cáo nguồn, tạo Lead). Mọi việc đi qua API Hộp thư có
      sẵn của Javis (/conversations/*). */
-  var IB_CHIPS = [["all", "Tất cả"], ["unread", "Chưa đọc"], ["need_reply", "Chưa trả lời"], ["you", "Cần tôi"], ["ai", "AI đang trực"], ["phone", "Có SĐT"], ["pinned", "Gắn sao"], ["done", "Đã xong"]];
+  var IB_CHIPS = [["all", "Tất cả"], ["mine", "Của tôi"], ["none", "Chưa phân công"], ["unread", "Chưa đọc"], ["need_reply", "Chưa trả lời"], ["you", "Cần tôi"], ["ai", "AI đang trực"], ["phone", "Có SĐT"], ["pinned", "Gắn sao"], ["done", "Đã xong"]];
   var IB_CHIP_QS = { unread: "&status=unread", need_reply: "&status=need_reply", you: "&who=you", ai: "&mode=ai", phone: "&has_phone=1", pinned: "&pinned=1", done: "&status=hidden" };
   var EMOJI = "😊 😀 😁 😂 🥰 😍 😘 😉 🤗 🙏 👍 👌 👏 💪 🙌 ❤️ 💖 🔥 ✨ 🎉 🎁 📚 🎓 ✅ ☎️ 📞 📩 📍 ⏰ 📅 💯 ⭐ 🌸 🌟 😅 🤔 😢 😮 👉 👇".split(" ");
 
@@ -1350,7 +1380,7 @@
     return a ? a.label : "Tất cả kênh";
   }
   function ibLoad() {
-    return Promise.all([api("/star/marketing/inbox-accounts"), api("/conversations/tags"), tplLoad()]).then(function (r) {
+    return Promise.all([api("/star/marketing/inbox-accounts"), api("/conversations/tags"), tplLoad(), asgLoad()]).then(function (r) {
       state.ib.accounts = (r[0] && r[0].accounts) || [];
       state.ib.tags = (r[1] && r[1].tags) || [];
       if (state.ib.acc === null || state.ib.acc === undefined) {
@@ -1369,15 +1399,17 @@
     var keys = ibKeys(), seq = (state.ib.seq = (state.ib.seq || 0) + 1);
     if (!keys.length) { state.ib.items = []; state.ib.total = 0; state.ib.unread = 0; if (state.tab === "tuvan") ibPatch(); ibTick(); return Promise.resolve(); }
     var all = ibKeysOf("");
+    var asgQ = state.ib.chip === "mine" ? "&assign=mine" : state.ib.chip === "none" ? "&assign=none" : state.ib.asg ? "&assign=" + encodeURIComponent(state.ib.asg) : "";
     return Promise.all([
-      api("/conversations?" + ibQs(keys) + "&limit=" + (state.ib.limit || 60)),
+      api((asgQ ? "/ext/star-staff/olist?" : "/conversations?") + ibQs(keys) + asgQ + "&limit=" + (state.ib.limit || 60)),
+      STAFF || !state.as.on ? null : asgLoad(),
       api("/conversations?account_ids=" + encodeURIComponent(all.join(",")) + "&channels=0&brief=1&status=unread&limit=1")
     ]).then(function (r) {
       if (seq !== state.ib.seq) return;
       var d = r[0] || {};
       state.ib.items = d.items || [];
       state.ib.total = d.total != null ? d.total : state.ib.items.length;
-      state.ib.unread = r[1] && r[1].total != null ? r[1].total : state.ib.items.filter(function (c) { return c.unread_count; }).length;
+      state.ib.unread = r[2] && r[2].total != null ? r[2].total : state.ib.items.filter(function (c) { return c.unread_count; }).length;
       ibBadges();
       if (state.tab === "tuvan") ibPatch();
       return state.ib.conv ? ibMsgs() : null;
@@ -1483,7 +1515,7 @@
   function ibHtml() {
     var acc = ibAccounts();
     if (!acc.length) return '<div class="mkt-pane">' + ibHead() + '<div class="mkt-warn">Chưa có Fanpage / Zalo nào' + (state.clientFilter ? " gắn với khách hàng này" : "") + '. Kết nối ở tab <b>Kênh kết nối</b>, rồi gắn kênh cho khách ở <a href="/ext/star-clients/" target="_blank">trang Khách hàng</a>.</div></div>';
-    var chips = IB_CHIPS.map(function (c) { return '<button class="ib-chip' + ((state.ib.chip || "all") === c[0] ? " on" : "") + '" data-chip="' + c[0] + '">' + c[1] + "</button>"; }).join("");
+    var chips = IB_CHIPS.filter(function (c) { return c[0] === "mine" ? !!STAFF : c[0] === "none" ? state.as.on : true; }).map(function (c) { return '<button class="ib-chip' + ((state.ib.chip || "all") === c[0] ? " on" : "") + '" data-chip="' + c[0] + '">' + c[1] + "</button>"; }).join("");
     var tagOn = state.ib.tag ? (state.ib.tags || []).find(function (t) { return t.id === state.ib.tag; }) : null;
     return ibHead() + '<div class="ib3' + (state.ib.info ? " info-on" : "") + '"><aside class="ib-l">' +
       '<div class="ib-sbar"><label class="ib-search">' + ic("search") + '<input id="ibQ" type="search" placeholder="Tìm tên, SĐT, nội dung" value="' + esc(state.ib.q || "") + '"></label>' +
@@ -1505,7 +1537,7 @@
       return '<button class="ib-c' + (c.id === state.ib.conv ? " on" : "") + (c.unread_count ? " unread" : "") + '" data-conv="' + c.id + '">' + avatar(name, c.customer_external_id || c.id) +
         '<span class="ib-cm"><span class="ib-c1"><b>' + esc(name) + "</b><time>" + esc(ibTime(c.last_message_at)) + "</time></span>" +
         '<span class="ib-c2"><span class="ib-pv">' + esc(who + ibPreview(c).slice(0, 90)) + "</span>" + (c.unread_count ? '<i class="ib-un">' + (c.unread_count > 99 ? "99+" : c.unread_count) + "</i>" : "") + "</span>" +
-        '<span class="ib-c3">' + chanChip(c.channel || a.channel) + (multi ? '<span class="ib-acc">' + esc(a.label || c.channel_title || "") + "</span>" : "") + mode + tagChips(c.tags, 2) + (c.pinned ? '<i class="ib-pin">★</i>' : "") + "</span></span></button>";
+        '<span class="ib-c3">' + chanChip(c.channel || a.channel) + (multi ? '<span class="ib-acc">' + esc(a.label || c.channel_title || "") + "</span>" : "") + mode + (asgOf(c) ? '<i class="ib-asg">' + esc(STAFF && asgOf(c) === STAFF.id ? "Tôi" : (c.assignee_name || asgName(asgOf(c)))) + "</i>" : "") + tagChips(c.tags, 2) + (c.pinned ? '<i class="ib-pin">★</i>' : "") + "</span></span></button>";
     }).join("");
     if (!rows) return '<div class="mkt-empty-list">' + (state.ib.q || state.ib.chip && state.ib.chip !== "all" || state.ib.tag ? "Không có hội thoại khớp bộ lọc." : "Chưa có tin nhắn nào ở kênh này.") + "</div>";
     if (state.ib.items.length >= (state.ib.limit || 60) && (state.ib.limit || 60) < 500) rows += '<button class="ib-more" data-ib="more">Tải thêm hội thoại</button>';
@@ -1554,7 +1586,7 @@
       if (dl && dl !== lastDay) { sep = '<div class="ib-day"><span>' + esc(dl) + "</span></div>"; lastDay = dl; }
       var mm = ibMedia(m), txt = mm.chu;
       var body = mm.html + (txt ? '<div class="ib-t">' + esc(txt).replace(/\n/g, "<br>") + "</div>" : "");
-      var meta = mine ? (who === "ai" || who === "bot" ? '<span class="ib-who">AI</span> ' : who === "system" ? "Hệ thống · " : "") + esc(hhmm(m.created_at)) + (who === "human" || who === "owner" || who === "ai" || who === "bot" ? " ✓ Đã gửi" : "") : esc(hhmm(m.created_at));
+      var meta = mine ? (who === "ai" || who === "bot" ? '<span class="ib-who">AI</span> ' : who === "human" && m.sender_name && m.sender_name !== "Bạn" ? '<span class="ib-who">' + esc(m.sender_name) + "</span> " : who === "system" ? "Hệ thống · " : "") + esc(hhmm(m.created_at)) + (who === "human" || who === "owner" || who === "ai" || who === "bot" ? " ✓ Đã gửi" : "") : esc(hhmm(m.created_at));
       return sep + '<div class="ib-row ' + (mine ? "me" : "them") + '">' + (mine ? "" : avatar(name, seed, "sm")) + '<div class="ib-msg w-' + esc(who) + (mm.html ? " has-media" : "") + '"><div class="ib-b">' + (body || "&nbsp;") + '<small class="ib-meta">' + meta + "</small></div></div></div>";
     }).join("") || '<div class="ib-empty">Chưa có tin.</div>';
   }
@@ -1562,9 +1594,9 @@
     var c = state.ib.cur, a = ibAccOf(c), hasBot = !!(c.bot_id || a.bot_id), isAi = c.mode === "ai";
     var kind = /comment/.test(String(c.kind || c.chat_type || "")) ? "Bình luận" : c.chat_type === "group" ? "Nhóm" : "Tin nhắn";
     var st = '<label class="ib-sel st' + (c.hidden ? " done" : "") + '"><i></i><select data-ibset="status"><option value="open">Đang mở</option><option value="done"' + (c.hidden ? " selected" : "") + ">Đã xong</option></select></label>";
-    var rp = '<label class="ib-sel">' + ic("user") + '<select data-ibset="mode"><option value="human">Tôi trả lời</option><option value="ai"' + (isAi ? " selected" : "") + (hasBot ? "" : " disabled") + ">AI trả lời" + (hasBot ? "" : " (chưa có bot)") + "</option></select></label>";
+    var rp = '<label class="ib-sel">' + ic("bot") + '<select data-ibset="mode"><option value="human">Tôi trả lời</option><option value="ai"' + (isAi ? " selected" : "") + (hasBot ? "" : " disabled") + ">AI trả lời" + (hasBot ? "" : " (chưa có bot)") + "</option></select></label>";
     return '<div class="ib-head"><button class="ib-ibtn ib-back" data-ib="back" title="Về danh sách">' + ic("arrow-left") + "</button>" + avatar(custName(c), c.customer_external_id || c.id) + '<div class="ib-who-b"><b>' + esc(custName(c)) + "</b><small>" + chanChip(c.channel || a.channel) + " " + esc(a.label || c.channel_title || "") + " · " + kind + (phoneOf(c) ? " · " + esc(phoneOf(c)) : "") + "</small></div>" +
-      '<div class="ib-tools">' + st + rp +
+      '<div class="ib-tools">' + st + asgSel(c) + rp +
       '<button class="ib-ibtn" data-ib="tag" title="Gắn thẻ">' + ic("tag") + "</button>" +
       '<button class="ib-ibtn" data-ib="menu" title="Thêm">' + ic("ellipsis") + "</button>" +
       '<button class="ib-ibtn' + (c.pinned ? " on star" : "") + '" data-ib="pin" title="' + (c.pinned ? "Bỏ gắn sao" : "Gắn sao (ghim lên đầu)") + '">' + ic("star") + "</button></div></div>" +
@@ -1594,6 +1626,7 @@
     return '<div class="ii-hd">' + avatar(custName(c), c.customer_external_id || c.id, "lg") + "<b>" + esc(custName(c)) + "</b><small>" + chanChip(c.channel || a.channel) + " " + esc(a.label || "") + "</small></div>" +
       '<section><h4>Liên hệ</h4><label>Số điện thoại<input data-ct="phone" value="' + esc(phoneOf(c)) + '" placeholder="Chưa có" inputmode="tel"></label><label>Email<input data-ct="email" value="' + esc(c.email || "") + '" placeholder="Chưa có" inputmode="email"></label></section>' +
       (a.client_name ? "<section><h4>Thuộc khách hàng</h4><p>" + esc(a.client_name) + "</p></section>" : "") +
+      (state.as.on ? "<section><h4>Phụ trách</h4><p>" + esc(asgOf(c) ? (STAFF && asgOf(c) === STAFF.id ? "Bạn" : (c.assignee_name || asgName(asgOf(c)))) : "Chưa phân công") + "</p></section>" : "") +
       '<section><h4>Thẻ</h4><div class="ii-tags">' + (tags || '<span class="mkt-hint">Chưa gắn thẻ</span>') + '</div><button class="mkt-btn sm" data-ib="tag">' + ic("plus") + " Gắn thẻ</button></section>" +
       '<section><h4>Ghi chú</h4><textarea id="ibNote" rows="4" placeholder="Nhu cầu, hẹn gọi lại… (chỉ bạn thấy)">' + esc(noteOf(c)) + '</textarea><button class="mkt-btn sm" data-ib="savenote">' + ic("check") + " Lưu ghi chú</button></section>" +
       (ad ? '<section><h4>Đến từ quảng cáo</h4><p class="ii-ad">' + esc(String(ad.title || "Quảng cáo Facebook")) + "</p>" + (ibHttps(ad.url) ? '<a href="' + esc(ad.url) + '" target="_blank" rel="noopener noreferrer">' + ic("external-link") + " Xem bài quảng cáo</a>" : "") + "</section>" : "") +
@@ -1780,7 +1813,8 @@
   function ibBindTop(el) {
     el.querySelectorAll(".ib-top [data-ib]").forEach(function (b) { b.onclick = function () { ibAct(b.getAttribute("data-ib"), b); }; });
     el.querySelectorAll("[data-ibset]").forEach(function (s) { s.onchange = function () {
-      if (s.getAttribute("data-ibset") === "status") ibSetDone(s.value === "done"); else ibSetMode(s.value, s);
+      var k = s.getAttribute("data-ibset");
+      if (k === "status") ibSetDone(s.value === "done"); else if (k === "assign") ibSetAssign(s.value, s); else ibSetMode(s.value, s);
     }; });
   }
   function ibBindRight(el) {
@@ -1868,7 +1902,7 @@
     if (file.size > 25 * 1024 * 1024) { toast("File lớn hơn 25 MB, không gửi được.", true); return; }
     var fd = new FormData(); fd.append("file", file); fd.append("text", t ? t.value.trim() : "");
     toast("Đang gửi " + file.name + "…");
-    fetch("/conversations/" + id + "/send-file", { method: "POST", body: fd, credentials: "include" }).then(function (r) { return r.json(); }).then(function (d) {
+    postFD("/conversations/" + id + "/send-file", fd).then(function (d) {
       if (!d || d.ok === false) { toast((d && d.error) || "Không gửi được file", true); return; }
       if (t) { t.value = ""; state.ib.draft = ""; } toast("Đã gửi file."); ibMsgs(true);
     }).catch(function () { toast("Lỗi mạng khi gửi file", true); });
@@ -1890,7 +1924,7 @@
   function fv(m, n) { var x = m.querySelector('[name="' + n + '"]'); return x ? String(x.value || "").trim() : ""; }
   function leadPost(form) {
     var fd = new FormData(); Object.keys(form).forEach(function (k) { fd.append(k, form[k]); });
-    return fetch("/ext/star-clients/lead", { method: "POST", body: fd, credentials: "same-origin", headers: { Accept: "application/json" } }).then(function (r) { return r.json(); });
+    return postFD("/ext/star-clients/lead", fd);
   }
   function leadModal(c) {
     var a = c ? ibAccOf(c) : {}, need = "";
@@ -2035,13 +2069,13 @@
   function tplLoad() { return api("/star/marketing/templates").then(function (d) { state.tpl = (d && d.templates) || []; state.tplLoaded = true; }); }
   function tplHtml() {
     var head = crmHead("Mẫu tin nhắn", "Câu trả lời soạn sẵn. Trong ô trả lời Hội thoại gõ / (hoặc /mã) để chèn nhanh. {ten} tự đổi thành tên khách.",
-      '<button class="mkt-btn pri" data-tpl="new">' + ic("plus") + " Mẫu mới</button>");
+      STAFF ? "" : '<button class="mkt-btn pri" data-tpl="new">' + ic("plus") + " Mẫu mới</button>");
     if (!state.tplLoaded) return head + '<div class="mkt-loading">Đang tải mẫu…</div>';
     var names = {}; state.clients.forEach(function (c) { names[c.id] = c.name; });
     var list = (state.tpl || []).filter(function (t) { return !state.clientFilter || !t.client || t.client === state.clientFilter; });
     return head + '<div class="tp-grid">' + (list.map(function (t) {
       return '<article class="tp-card"><header>' + (t.short ? "<code>/" + esc(t.short) + "</code>" : "") + "<b>" + esc(t.title) + "</b></header><p>" + esc(t.text).replace(/\n/g, "<br>") + "</p>" +
-        '<footer><small>' + esc(t.client ? names[t.client] || "Một khách hàng" : "Dùng chung mọi khách hàng") + '</small><span><button class="ib-ibtn sm" data-tpl-edit="' + esc(t.id) + '" title="Sửa">' + ic("pencil") + '</button><button class="ib-ibtn sm" data-tpl-del="' + esc(t.id) + '" title="Xoá">' + ic("trash-2") + "</button></span></footer></article>";
+        '<footer><small>' + esc(t.client ? names[t.client] || "Một khách hàng" : "Dùng chung mọi khách hàng") + "</small>" + (STAFF ? "" : '<span><button class="ib-ibtn sm" data-tpl-edit="' + esc(t.id) + '" title="Sửa">' + ic("pencil") + '</button><button class="ib-ibtn sm" data-tpl-del="' + esc(t.id) + '" title="Xoá">' + ic("trash-2") + "</button></span>") + "</footer></article>";
     }).join("") || '<div class="mkt-empty-list">Chưa có mẫu nào.</div>') + "</div>";
   }
   function tplEdit(t) {
@@ -2213,6 +2247,114 @@
   }
   function knBind(el) { var b = el.querySelector("[data-kn=add]"); if (b) b.onclick = function () { goPage("channels"); }; }
 
+  /* ================= Nhân viên (chỉ chủ): tài khoản cổng /ext/star-staff/nv ================= */
+  function nvLoad() {
+    return Promise.all([ctNeedAcc(), api("/ext/star-staff/staff")]).then(function (r) { state.nv.data = r[1] || {}; state.nv.loaded = true; if (state.tab === "nhanvien") draw(); });
+  }
+  function nvAccLabels(keys) {
+    var acc = state.ib.accounts || [];
+    return (keys || []).map(function (k) { var a = acc.find(function (x) { return x.key === k; }); return a ? chanChip(a.channel) + " " + esc(a.label) : ""; }).filter(Boolean);
+  }
+  function nvHtml() {
+    var head = crmHead("Nhân viên", "Tài khoản cho nhân viên chăm sóc khách. Nhân viên đăng nhập ở cổng riêng, chỉ thấy Hội thoại, Lead, Liên hệ, Mẫu tin của kênh được giao; không vào được phần còn lại của Star.",
+      '<button class="mkt-btn pri" data-nv="new">' + ic("user-plus") + " Thêm nhân viên</button>");
+    if (!state.nv.loaded) return head + '<div class="mkt-loading">Đang tải…</div>';
+    var d = state.nv.data || {};
+    if (!d.ok) return head + '<div class="mkt-warn">Chưa mở được cổng Nhân viên: ' + esc(d.error || "plugin star-staff chưa bật") + "</div>";
+    var link = location.origin + (d.portal || "/ext/star-staff/nv"), stw = (d.stats || {}).week || {}, asg = (d.stats || {}).assigned || {};
+    var cards = (d.staff || []).map(function (s) {
+      var w = stw[s.id] || {}, on = s.active !== false, ch = nvAccLabels(s.accounts);
+      return '<article class="at-card nv-card' + (on ? "" : " off") + '"><header>' + avatar(s.name, s.username, "sm") + "<b>" + esc(s.name) + '</b><i class="at-st' + (on ? " on" : "") + '">' + (on ? "Đang hoạt động" : "Đã khoá") + "</i></header>" +
+        "<small>Tên đăng nhập: <code>" + esc(s.username) + "</code>" + (s.last_seen ? " · vào lần cuối " + esc(fmtTs(s.last_seen)) : " · chưa đăng nhập") + "</small>" +
+        '<div class="nv-ch">' + (ch.length ? ch.map(function (x) { return "<span>" + x + "</span>"; }).join("") : '<span class="need">Chưa giao kênh nào</span>') + "</div>" +
+        '<div class="nv-kpi"><span><b>' + (w.reply || 0) + "</b> tin gửi</span><span><b>" + (w.convs || 0) + "</b> hội thoại</span><span><b>" + (w.lead_add || 0) + "</b> Lead mới</span><span><b>" + (w.lead_update || 0) + "</b> cập nhật Lead</span><span><b>" + (asg[s.id] || 0) + '</b> đang phụ trách</span></div><small>Số liệu 7 ngày qua' + (s.lead === false ? " · không được sửa Lead" : "") + "</small>" +
+        '<footer class="nv-act"><button class="mkt-btn sm" data-nv-edit="' + esc(s.id) + '">' + ic("pencil") + ' Sửa</button><button class="mkt-btn sm" data-nv-lock="' + esc(s.id) + '">' + ic(on ? "lock" : "key") + (on ? " Khoá" : " Mở khoá") + '</button><button class="mkt-btn sm" data-nv-del="' + esc(s.id) + '">' + ic("trash-2") + " Xoá</button></footer></article>";
+    }).join("");
+    return head + '<div class="nv-link"><span>' + ic("link") + ' Link đăng nhập cho nhân viên: <b>' + esc(link) + '</b></span><button class="mkt-btn sm" data-nv-copy="' + esc(link) + '">' + ic("copy") + " Sao chép</button></div>" +
+      '<div class="at-grid">' + (cards || '<div class="mkt-empty-list">Chưa có nhân viên nào. Bấm "Thêm nhân viên".</div>') + "</div>" +
+      '<div class="at-rules"><h4>Nhân viên làm được gì</h4><ul><li>Xem và trả lời tin nhắn của các Fanpage / Zalo được giao (tin gửi đi ghi tên nhân viên), gửi ảnh / file, dùng AI gợi ý, mẫu tin, gắn thẻ, ghi chú, đánh dấu đã xong.</li><li>Nhận hội thoại về mình (trả lời cuộc chưa ai nhận thì tự nhận). Chỉ chủ giao được hội thoại cho người khác.</li><li>Xem, tạo và cập nhật Lead của khách hàng sở hữu các kênh đó (nếu được cho phép).</li><li>Không vào được: cài đặt, bot, cộng sự, quảng cáo, gửi hàng loạt, khoá API, máy chủ.</li><li>Đổi mật khẩu hoặc khoá thì nhân viên bị đăng xuất khỏi mọi thiết bị ngay.</li></ul></div>';
+  }
+  function nvRandPw() { var c = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789", a = new Uint32Array(12), s = ""; crypto.getRandomValues(a); for (var i = 0; i < a.length; i++) s += c[a[i] % c.length]; return s; }
+  function nvEdit(s) {
+    s = s || null;
+    var acc = state.ib.accounts || [], on = {}; ((s && s.accounts) || []).forEach(function (k) { on[k] = 1; });
+    var chk = acc.map(function (a) { return '<label class="nv-chk"><input type="checkbox" name="acc" value="' + esc(a.key) + '"' + (on[a.key] ? " checked" : "") + "><span>" + chanChip(a.channel) + " " + esc(a.label) + (a.client_name ? " <small>(" + esc(a.client_name) + ")</small>" : "") + "</span></label>"; }).join("");
+    var body = '<div class="crm-form"><label>Họ tên<input name="name" value="' + esc(s ? s.name : "") + '" placeholder="VD: Nguyễn Thu Lan"></label>' +
+      '<label>Tên đăng nhập<input name="username" value="' + esc(s ? s.username : "") + '" placeholder="VD: lan.nguyen" autocomplete="off"></label>' +
+      '<label class="full">Mật khẩu' + (s ? " mới (để trống nếu không đổi)" : " (ít nhất 8 ký tự)") + '<span class="nv-pw"><input name="password" type="text" autocomplete="new-password" placeholder="' + (s ? "Để trống = giữ mật khẩu cũ" : "") + '"><button type="button" class="mkt-btn sm" data-gen>' + ic("refresh-cw") + " Tạo ngẫu nhiên</button></span></label>" +
+      '<label class="full nv-chk"><input type="checkbox" name="lead"' + (!s || s.lead !== false ? " checked" : "") + "><span>Được xem, tạo và cập nhật Lead</span></label>" +
+      '<div class="full"><b class="nv-h">Kênh được giao</b><div class="nv-accs">' + (chk || '<span class="mkt-hint">Chưa có kênh nào.</span>') + "</div></div></div>";
+    var m = modal(s ? "Sửa nhân viên" : "Thêm nhân viên", body, s ? "Lưu" : "Tạo tài khoản", function (m) {
+      var pw = fv(m, "password"), payload = { id: s ? s.id : "", name: fv(m, "name"), username: fv(m, "username"), password: pw,
+        lead: m.querySelector('[name="lead"]').checked ? "1" : "0", accounts: [].map.call(m.querySelectorAll('[name="acc"]:checked'), function (x) { return x.value; }) };
+      if (s) payload.active = s.active === false ? "0" : "1";
+      return api("/ext/star-staff/save", { json: payload }).then(function (d) {
+        if (!d || !d.ok) { toast((d && d.error) || "Không lưu được", true); return false; }
+        nvLoad();
+        if (pw) nvShowCreds(payload.name, payload.username, pw);
+        else toast("Đã lưu.");
+        return true;
+      });
+    });
+    var g = m.querySelector("[data-gen]"); if (g) g.onclick = function () { m.querySelector('[name="password"]').value = nvRandPw(); };
+  }
+  function nvShowCreds(name, user, pw) {
+    var link = location.origin + "/ext/star-staff/nv", txt = "Đăng nhập Star (nhân viên)\nLink: " + link + "\nTên đăng nhập: " + user + "\nMật khẩu: " + pw;
+    var m = modal("Gửi cho " + name, '<p class="mkt-hint">Mật khẩu chỉ hiện lần này. Gửi riêng cho nhân viên (Zalo / tin nhắn), nhắc họ không chia sẻ.</p><pre class="nv-creds">' + esc(txt) + "</pre>", "Sao chép", function () {
+      return navigator.clipboard.writeText(txt).then(function () { toast("Đã sao chép."); return true; }, function () { toast("Không sao chép được, hãy bôi đen để chép.", true); return false; });
+    });
+    return m;
+  }
+  function nvBind(el) {
+    var n = el.querySelector("[data-nv=new]"); if (n) n.onclick = function () { nvEdit(null); };
+    var list = ((state.nv.data || {}).staff) || [], find = function (id) { return list.find(function (x) { return x.id === id; }); };
+    el.querySelectorAll("[data-nv-edit]").forEach(function (b) { b.onclick = function () { nvEdit(find(b.getAttribute("data-nv-edit"))); }; });
+    el.querySelectorAll("[data-nv-lock]").forEach(function (b) { b.onclick = function () {
+      var s = find(b.getAttribute("data-nv-lock")); if (!s) return; var on = s.active === false;
+      if (!on && !window.confirm("Khoá tài khoản " + s.name + "? Nhân viên sẽ bị đăng xuất ngay.")) return;
+      api("/ext/star-staff/save", { json: { id: s.id, name: s.name, username: s.username, accounts: s.accounts || [], lead: s.lead === false ? "0" : "1", active: on ? "1" : "0" } }).then(function (d) {
+        if (d && d.ok) { toast(on ? "Đã mở khoá." : "Đã khoá tài khoản."); nvLoad(); } else toast((d && d.error) || "Không đổi được", true);
+      });
+    }; });
+    el.querySelectorAll("[data-nv-del]").forEach(function (b) { b.onclick = function () {
+      var s = find(b.getAttribute("data-nv-del")); if (!s || !window.confirm("Xoá hẳn tài khoản " + s.name + "? Các hội thoại người này phụ trách trở về Chưa phân công. Nhật ký cũ vẫn giữ.")) return;
+      api("/ext/star-staff/delete", { form: { id: s.id } }).then(function (d) { if (d && d.ok) { toast("Đã xoá."); nvLoad(); } else toast("Không xoá được", true); });
+    }; });
+    el.querySelectorAll("[data-nv-copy]").forEach(function (b) { b.onclick = function () { navigator.clipboard.writeText(b.getAttribute("data-nv-copy")).then(function () { toast("Đã sao chép link."); }); }; });
+  }
+
+  /* ---- phân công hội thoại (chủ và nhân viên) ---- */
+  function asgLoad() {
+    return api("/ext/star-staff/assignments").then(function (d) {
+      if (!d || d.ok === false) { state.as.on = !!STAFF; return; }
+      state.as.staff = d.staff || []; if (d.assign) state.as.map = d.assign; state.as.on = !!STAFF || state.as.staff.some(function (s) { return s.active !== false; }) || Object.keys(state.as.map).length > 0;
+    }).catch(function () {});
+  }
+  function asgOf(c) { if (!c) return ""; if (c.assignee !== undefined) return c.assignee || ""; return state.as.map[String(c.id)] || ""; }
+  function asgName(id) { var s = (state.as.staff || []).find(function (x) { return x.id === id; }); return s ? s.name : id ? "Nhân viên đã xoá" : ""; }
+  function asgSel(c) {
+    if (!state.as.on) return "";
+    var cur = asgOf(c), opts = '<option value="">Chưa phân công</option>';
+    if (STAFF) {
+      opts += '<option value="' + esc(STAFF.id) + '"' + (cur === STAFF.id ? " selected" : "") + ">Tôi (" + esc(STAFF.name) + ")</option>";
+      if (cur && cur !== STAFF.id) opts += '<option value="' + esc(cur) + '" selected>' + esc(asgName(cur)) + "</option>";
+      return '<label class="ib-sel">' + ic("user") + '<select data-ibset="assign"' + (cur && cur !== STAFF.id ? " disabled title=\"Người khác đang phụ trách\"" : "") + ">" + opts + "</select></label>";
+    }
+    opts += state.as.staff.filter(function (s) { return s.active !== false || s.id === cur; }).map(function (s) { return '<option value="' + esc(s.id) + '"' + (cur === s.id ? " selected" : "") + ">" + esc(s.name) + (s.active === false ? " (đã khoá)" : "") + "</option>"; }).join("");
+    if (cur && !state.as.staff.some(function (s) { return s.id === cur; })) opts += '<option value="' + esc(cur) + '" selected>Nhân viên đã xoá</option>';
+    return '<label class="ib-sel">' + ic("user") + '<select data-ibset="assign">' + opts + "</select></label>";
+  }
+  function ibSetAssign(to, sel) {
+    var id = state.ib.conv; if (sel) sel.disabled = true;
+    return api("/ext/star-staff/assign", { form: { id: id, to: to } }).then(function (d) {
+      if (!d || !d.ok) { toast((d && d.error) || "Không phân công được", true); ibPatch(); return; }
+      state.as.map[String(id)] = to; if (!to) delete state.as.map[String(id)];
+      if (state.ib.cur) { state.ib.cur.assignee = to; }
+      var it = state.ib.items.find(function (x) { return x.id === id; }); if (it && it.assignee !== undefined) it.assignee = to;
+      toast(to ? "Đã giao cho " + (STAFF && to === STAFF.id ? "bạn" : asgName(to)) + "." : "Đã bỏ phân công."); ibPatch(); ibList();
+    }).finally(function () { if (sel) sel.disabled = false; });
+  }
+
   window.StarMarketing = { render: render };
 
   var css = document.createElement("style");
@@ -2350,6 +2492,14 @@
     ".bc-row>span:not(.ib-av){display:flex;flex-direction:column;min-width:0;flex:1}.bc-row>span.ib-av{flex:0 0 auto}.bc-f select{width:auto!important;flex:1 1 160px}",
     ":root:not([data-theme=light]) .ib-sel.st{color:#70b8ff}:root:not([data-theme=light]) .ib-sel.st.done{color:#4cc38a}:root:not([data-theme=light]) .at-st.on,:root:not([data-theme=light]) i.bc-r.ok{color:#4cc38a}:root:not([data-theme=light]) .at-st.none{color:#ff9b57}",
     ".ib-back{display:none!important}@media (max-width:860px){.ib-back{display:inline-flex!important}.ib-head{flex-wrap:wrap}.ib-who-b{flex:1 1 0}.ib-tools{width:100%;justify-content:flex-start}.ib-tools .ib-sel select{max-width:120px}.ib-hd-r [data-ib=info]{display:none}.ib-hd h2{font-size:20px}.ib-top{padding:10px 12px}.ib-thread{padding:12px}.ib-comp{margin:8px}}",
+    ".ib-asg{flex:0 0 auto;font-style:normal;padding:1px 7px;border-radius:99px;background:color-mix(in srgb,#6e56cf 14%,transparent);color:#6e56cf;font-size:11px;font-weight:600}",
+    ":root:not([data-theme=light]) .ib-asg{color:#b4a5ff}",
+    ".nv-link{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 16px;border-radius:14px;border:1px dashed var(--accent);background:var(--accent-wash);font-size:13.5px}.nv-link span{display:inline-flex;align-items:center;gap:6px;min-width:0;word-break:break-all}.nv-link svg{width:16px;height:16px}",
+    ".nv-card.off{opacity:.65}.nv-ch{display:flex;flex-wrap:wrap;gap:6px}.nv-ch span{display:inline-flex;align-items:center;gap:5px;padding:2px 9px 2px 3px;border-radius:99px;background:var(--bg3);font-size:12px}",
+    ".nv-kpi{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--text2)}.nv-kpi b{color:var(--text);font-size:15px}.nv-act{display:flex;gap:6px;flex-wrap:wrap;border-top:1px solid var(--border,#e2e5ea);padding-top:10px}",
+    ".nv-pw{display:flex;gap:6px}.nv-pw input{flex:1;min-width:0}.nv-chk{flex-direction:row!important;align-items:center;gap:8px!important;color:var(--text)!important;cursor:pointer}.nv-chk input{width:auto!important}.nv-chk span{display:inline-flex;align-items:center;gap:5px}",
+    ".nv-h{display:block;font-size:13px;color:var(--text2);margin-bottom:6px}.nv-accs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px 12px;max-height:260px;overflow-y:auto;padding:8px;border:1px solid var(--border,#e2e5ea);border-radius:10px}",
+    ".nv-creds{white-space:pre-wrap;padding:12px;border-radius:10px;background:var(--bg3);font-size:14px;user-select:all}",
     ".crm-page{display:flex;flex-direction:column;gap:14px;min-width:0}",
     ".crm-hd,.ib-hd{display:flex;justify-content:space-between;align-items:center;gap:12px 18px;flex-wrap:wrap}",
     ".crm-hd h2,.ib-hd h2{margin:0;font-size:24px;font-weight:700;letter-spacing:-.01em}",

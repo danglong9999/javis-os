@@ -1,0 +1,12 @@
+name: Cổng Nhân viên
+name_en: "Staff portal"
+slug: star-staff
+version: 1.0.0
+description: Star OS - tài khoản cho nhân viên chăm sóc khách. Nhân viên đăng nhập riêng ở /ext/star-staff/nv, chỉ thấy Hội thoại, Lead, Liên hệ, Mẫu tin của Fanpage / Zalo được giao; chủ phân công hội thoại và xem năng suất từng người.
+description_en: "Star OS - staff accounts for customer care: a separate sign-in at /ext/star-staff/nv showing only the conversations, leads, contacts and templates of the assigned Pages / Zalo; the owner assigns chats and sees each person's activity."
+author: Star OS
+enabled: true
+min_mode: safe
+page: ""
+tools: []
+hooks: []
