@@ -4080,7 +4080,7 @@ body.ni-dragging, body.ni-dragging * { cursor: ew-resize !important; user-select
   border-radius: 50%; background: var(--bg2); box-shadow: 0 0 0 2px var(--bg2); }
 .cb-kenh-chip { display: inline-flex; align-items: center; gap: 4px; }
 /* Chip kênh trên thẻ bot (0.65.9): viên thuốc có viền. Chip Telegram/Zalo Bot bấm được (sửa hoặc xoá kênh đó), chip "Thêm kênh"
-   viền đứt và mở form Sửa ở bước chọn kênh. Chip Zalo cá nhân chỉ để đọc (nó là một kết nối ở trang Kết nối). */
+   viền đứt và mở form Sửa ở bước chọn kênh. Chip Zalo cá nhân chỉ để đọc (nó là một kết nối ở trang Ứng dụng). */
 .cb-meta .cb-kenh-chip { border: 1px solid var(--hairline); border-radius: 999px; padding: 2px 8px; background: var(--bg3); }
 .cb-meta button.cb-kenh-chip { font: inherit; color: var(--text2); cursor: pointer; }
 .cb-meta button.cb-kenh-chip:hover { border-color: var(--info-line); color: var(--text); }
@@ -5471,12 +5471,41 @@ div.cb-quyen > svg { flex: none; margin-top: 2px; }
 .rs-details { margin-top: 8px; font-size: 13px; color: var(--text2); }
 .rs-details summary { cursor: pointer; }
 .rs-note { margin-top: 8px; font-size: 13px; color: var(--text2); }
-.rs-card.rs-old { padding: 8px 12px; opacity: .8; }
+/* 2026-12-14: in chat the card is ONE status line (chat-resonance.js lineHtml); an older card of the same goal is
+   hidden. The state drops under the text only when the row is too narrow (phone), the chevron stays at the right. */
+.rs-card.rs-old { display: none; }
+.rs-card.rs-one { padding: 2px 4px 2px 12px; font-size: 16px; }
+.rs-row { display: flex; align-items: center; gap: 6px; }
+.rs-row-body { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+.rs-row-main { flex: 1 1 14em; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.rs-row-ic { display: inline-flex; flex: none; color: var(--text3); }
+.rs-row-ic svg { width: 18px; height: 18px; }
+.rs-card.rs-done .rs-row-ic { color: var(--green); }
+.rs-row-name { flex: none; font-weight: 600; color: var(--text); }
+.rs-row-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text2); }
+.rs-row .rs-state { flex: none; max-width: 100%; margin-left: 0; font-size: 14px; }
+.rs-tog.rs-row-tog {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px;
+  margin-left: 0; padding: 0; border-radius: 8px; color: var(--text3); text-decoration: none;
+}
+.rs-tog.rs-row-tog:hover { color: var(--accent); background: var(--surface-2); }
+.rs-row-tog svg { width: 20px; height: 20px; }
+.rs-row-warn .rs-row-ic { color: var(--warn-ink, var(--warning, #b7791f)); }
+/* A narrow card (phone, or a chat column next to a side panel): the card measures ITSELF, not the window. The text gets
+   the whole first row, and the block name moves down next to the state. */
+.rs-card.rs-one { container-type: inline-size; }
+@container (max-width: 520px) {
+  .rs-row-body { gap: 0 8px; padding: 6px 0; }
+  .rs-row-main { display: contents; }
+  .rs-row-ic { order: 1; }
+  .rs-row-text { order: 2; flex: 1 1 calc(100% - 30px); }
+  .rs-row-name { order: 3; font-size: 14px; }
+  .rs-row .rs-state { order: 4; }
+}
 .rs-dir .rs-drop { margin-left: 6px; padding: 2px 8px; }
 /* 0.175.0: bản GỌN của thẻ khi không còn gì chờ chủ quyết. Cách hiểu tối đa hai dòng, một dòng nhịp làm tiếp, nút Xem chi tiết. */
 .rs-clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 4px; }
 .rs-gon-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
-.rs-fit-ok { font-size: 13px; color: var(--green); }
 .rs-tog {
   font: inherit; font-size: 13px; padding: 4px 0; margin-left: auto; border: 0; background: none; cursor: pointer;
   color: var(--accent); text-decoration: underline; text-underline-offset: 2px;
@@ -5665,7 +5694,7 @@ select option, select optgroup { background-color: var(--bg2); color: var(--text
 /* 0.206.0: a message sent while Javis works shows where it is (read by the running turn, or waiting to run next). */
 .msg-user .steer-note { font-size: 12px; color: var(--text3); text-align: right; margin: 3px 4px 0; }
 
-/* Facebook Messenger card on the Connections page (0.311.0) */
+/* Facebook Messenger card on the Apps page (0.311.0) */
 .msc .msc-list { display: flex; flex-direction: column; gap: 10px; margin: 10px 0 12px; max-width: 760px; }
 .msc .msc-new { max-width: 760px; margin-bottom: 12px; }
 .msc-form-head { display: flex; align-items: center; gap: 8px; font-size: 16px; margin-bottom: 8px; }
@@ -5764,7 +5793,7 @@ select option, select optgroup { background-color: var(--bg2); color: var(--text
 .step-row:not(.open) .step-header .agent-picker { display: none; }
 .st-verify .agent-picker { flex: 1; min-width: 160px; }
 
-/* GitHub inside chat (0.362.0, github-connect.js): the built-in card on Connections and the repo chip. */
+/* GitHub inside chat (0.362.0, github-connect.js): the built-in card on the Apps page and the repo chip. */
 .gh-card .gh-local { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
 /* Same 32px as the logos of the other connection cards (.ico-img), not the 18px menu icon (0.438.1). */
 .gh-card .conn-ico.gh-logo { display: inline-flex; align-items: center; justify-content: center; }

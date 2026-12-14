@@ -3594,11 +3594,11 @@ def _resonance_turn_agent(conv_sid, brain, get_session):
 # hợp P1-1: trước đó chỉ build_system_prompt có dòng này, mà phiên trợ lý lại không dùng hàm đó.
 _RESONANCE_GOAL_HINT = (
     "GOALS (Resonance is on): a job done within the turn, just do it; one-off background work, javis_task; a "
-    "reminder at a fixed time, javis_schedule. When the user hands you a result to pursue AFTER the chat turn "
+    "reminder at a fixed time, javis_schedule. When the user hands you a result to pursue AFTER the turn "
     "(doing, self-checking, fixing from feedback, maintaining, waiting for an event, keeping it open until met), "
-    "call tool javis_goal op=create; to add to an open goal, op=update. Tool not loaded: Claude Code uses ToolSearch "
-    "(mcp__javis-plugins__javis_goal), other engines javis_search_tools. Questions and advice: set NO goal. "
-    "Deliverables: submit the full text through javis_submit_deliverable."
+    "call javis_goal op=create; to add to an open goal, op=update; user says stop, pause, continue: op=cancel, "
+    "pause, resume. Tool not loaded: Claude Code uses ToolSearch (mcp__javis-plugins__javis_goal), others "
+    "javis_search_tools. Questions, advice: NO goal. Deliverables: full text via javis_submit_deliverable."
 )
 
 
@@ -3755,9 +3755,11 @@ async def _resonance_push_card(conv_sid, brain_root, decision) -> bool:
     key = f"turn:{decision.message_ref}"
     if _resonance_reported(g, key):
         return False
-    text = (localefmt.chu("Javis đã lập mục tiêu từ việc này.", "Javis set a goal from this request.")
+    # One short line (owner decision 2026-12-14): the card under it is a single status line, nothing to approve.
+    text = (localefmt.chu("Javis đã nhận việc này và làm tiếp ở nền.",
+                          "Javis took this on and keeps working in the background.")
             if decision.kind == "create_goal" else
-            localefmt.chu("Javis đã cập nhật cách hiểu mục tiêu.", "Javis updated its understanding of the goal."))
+            localefmt.chu("Javis đã cập nhật việc nền này.", "Javis updated this background work."))
     return await push_to_chat(conv_sid, text, card=resonance.goal_block(g.id, g.revision, report=key))
 
 
@@ -3914,11 +3916,17 @@ async def _resonance_tick():
     _RESONANCE_TICK_BUSY[0] = True
     try:
         store = _resonance_store()
-        await resonance.tick(store, time.time(), _resonance_deps)
-        # Dead-end blocks (background engine, budget) close by themselves after a few days, with a notice; checked at
-        # most every 10 minutes. The notice goes out through the outbox drain right below.
-        if time.time() - _RESONANCE_STUCK_CHECK[0] >= 600:
+        # Goals left waiting by the old ask-first flow (Allow click, refused product path, product approval) are
+        # reopened so this very tick handles them by itself; checked at most every 10 minutes, like the dead-end sweep.
+        sweep = time.time() - _RESONANCE_STUCK_CHECK[0] >= 600
+        if sweep:
             _RESONANCE_STUCK_CHECK[0] = time.time()
+            await asyncio.to_thread(resonance.reopen_scope_blocks, store, _resonance_deps)
+            await asyncio.to_thread(resonance.reopen_approval_waits, store, _resonance_deps)
+        await resonance.tick(store, time.time(), _resonance_deps)
+        # Dead-end blocks (background engine, budget) close by themselves after a few days, with a notice. The notice
+        # goes out through the outbox drain right below.
+        if sweep:
             await asyncio.to_thread(store.close_stuck)
         await resonance.drain_outbox(store, _resonance_notify, already=_resonance_reported)
     except Exception as e:  # noqa: BLE001
@@ -4654,7 +4662,8 @@ def _chat_next_route(mcfg, failed: str, failed_key: str = "", tried=(), failed_a
     """Where a chat turn that ran out of quota goes next (0.354.0), or {} when nothing is left.
 
     `reason="signin"` (2026-11-12): the card lost its sign-in instead (`_note_signin_lost` already marked it); the
-    route is chosen the same way and only the status line says why.
+    route is chosen the same way and only the status line says why. `reason="overload"` (2026-12-14): the provider
+    stayed busy through the engine's own retries; the next CARD is tried, never another account of the same one.
 
     The failing account is already resting (`_note_pin_limit`, `_note_api_limit`), so `_route_ready` and the
     account pickers skip it. Same card first while it still has an account that can run, then the usage order,
@@ -4678,7 +4687,9 @@ def _chat_next_route(mcfg, failed: str, failed_key: str = "", tried=(), failed_a
         print(f"[routing] claude token takeover: {type(e).__name__}: {e}", file=sys.stderr)
     same = None
     try:
-        if plan_accounts.in_use(failed) and plan_accounts.has_extra(mcfg, failed) and _route_ready(mcfg, failed):
+        if reason == "overload":
+            pass      # every account of a card reaches the same busy servers: go straight to the next card
+        elif plan_accounts.in_use(failed) and plan_accounts.has_extra(mcfg, failed) and _route_ready(mcfg, failed):
             acc = plan_accounts.pick(mcfg, failed)
             ran = failed_account or _PLAN_ACCOUNT_LAST.get(failed, plan_accounts.MAIN)
             if acc and acc["id"] != ran:
@@ -4734,6 +4745,9 @@ def _chat_next_route(mcfg, failed: str, failed_key: str = "", tried=(), failed_a
         if reason == "signin":
             vi = f"Đang dùng {_route_name(cand)} vì {_route_name(failed)} mất đăng nhập."
             en = f"Using {_route_name(cand)} because {_route_name(failed)} lost its sign-in."
+        elif reason == "overload":
+            vi = f"Đang dùng {_route_name(cand)} vì {_route_name(failed)} đang quá tải."
+            en = f"Using {_route_name(cand)} because {_route_name(failed)} is overloaded."
         else:
             vi = f"Đang dùng {_route_name(cand)} vì {_route_name(failed)} hết lượt."
             en = f"Using {_route_name(cand)} because {_route_name(failed)} is out of quota."
@@ -8252,7 +8266,7 @@ def connect_catalog():
     khu "Đã gỡ" có nút Cài lại - nên nó phải đọc từ `tat_ca()` chứ không phải `load()`.
 
     A plain `def` since 2026-11-13: it reads the catalog file twice, the connection store three times and the pack
-    ledger, which as `async def` all ran on the event loop each time the Connections page opened."""
+    ledger, which as `async def` all ran on the event loop each time the Apps page opened."""
     tat_ca = mcp_catalog.tat_ca()
     da_go = core_off.da_go("connectors")
     return {"catalog": mcp_catalog.public_catalog(), "connections": mcp_store.list_connections(),
@@ -8276,7 +8290,7 @@ def _companion_packs() -> list:
         return []
 
 
-# The Javis Gate card of the Connections page (#1726, owner 2026-11-24): the brain the Gate uses when an outside AI
+# The Javis Gate card of the Apps page (#1726, owner 2026-11-24): the brain the Gate uses when an outside AI
 # names none (claude.ai cannot send a header). The rules live in gate_brain.py; the card is dashboard/gate-brain.js.
 @app.get("/gate/brains")
 def gate_brains_get():
@@ -8683,12 +8697,16 @@ async def connect_toggle(request: Request):
 
 
 @app.get("/connect/purge-plan")
-async def connect_purge_plan(id: str = Query("")):
+async def connect_purge_plan(id: str = Query(""), together: str = Query("")):
     """Xoá kết nối này thì mất những gì. Hộp xác nhận trên giao diện vẽ từ đúng kết quả này.
 
     Tách khỏi việc xoá để lời cảnh báo không bao giờ trôi lệch khỏi việc thật sự làm: viết rời
-    hai chỗ là kiểu chắc chắn lệch sau vài tháng sửa đổi."""
-    return purge.plan_connection((id or "").strip())
+    hai chỗ là kiểu chắc chắn lệch sau vài tháng sửa đổi.
+
+    `together`: comma-separated ids of other connections deleted in the same action (several accounts ticked on the
+    Apps page), so the plan can say when they take the last copy of a key with them."""
+    leaving = [x.strip() for x in (together or "").split(",") if x.strip()][:500]
+    return purge.plan_connection((id or "").strip(), leaving)
 
 
 @app.post("/connect/delete")
@@ -8839,7 +8857,7 @@ async def connect_oauth_start(request: Request):
     # `enable`: the card's Sign in button on a connection left off while it waited for a sign-in (javis_add_mcp).
     res = await oauth_mcp.start_auth(conn_id, redirect, after={"enable": True} if data.get("enable") else None)
     # start_auth FAIL (vd Meta MCP beta allowlist từ chối DCR) mà connection chưa từng có
-    # token → XOÁ ngay, đừng để "xác chưa đăng nhập" nằm lại trên trang Kết nối như tài
+    # token → XOÁ ngay, đừng để "xác chưa đăng nhập" nằm lại trên trang Ứng dụng như tài
     # khoản thật (vụ Meta Ads xoá rồi cứ mọc lại mỗi lần bấm thử nút Kết nối).
     if not res.get("ok") and conn_id and not oauth_mcp.status(conn_id).get("connected"):
         # Kết nối TỰ THÊM (form URL) do người dùng gõ tay: xoá là mất luôn thứ họ vừa nhập.
@@ -8870,15 +8888,15 @@ async def _report_sign_in(conn_id, after):
         if val.get("ok"):
             text = localefmt.chu(
                 f"Đã đăng nhập xong '{name}': kết nối đang bật, thấy {val.get('tools', 0)} tool, "
-                f"mức quyền {c.get('perm') or 'readonly'}. Xem ở trang Kết nối.",
+                f"mức quyền {c.get('perm') or 'readonly'}. Xem ở trang Ứng dụng.",
                 f"Signed in to '{name}': the connection is on with {val.get('tools', 0)} tools, "
-                f"permission level {c.get('perm') or 'readonly'}. See the Connections page.")
+                f"permission level {c.get('perm') or 'readonly'}. See the Apps page.")
         else:
             text = localefmt.chu(
                 f"Đã đăng nhập '{name}' nhưng thử kết nối vẫn lỗi: {val.get('error') or 'không rõ lý do'}. "
-                "Xem ở trang Kết nối.",
+                "Xem ở trang Ứng dụng.",
                 f"Signed in to '{name}' but the connection test still fails: {val.get('error') or 'unknown reason'}. "
-                "See the Connections page.")
+                "See the Apps page.")
         await _notify_owner(after["chat"], text, kind="answer", label=localefmt.chu("Kết nối", "Connections"),
                             source="connect", brain=str(after.get("brain") or ""))
     except Exception as e:
@@ -8937,8 +8955,8 @@ async def connect_oauth_callback(state: str = Query(""), code: str = Query(""), 
         return RedirectResponse(url=res["retry_url"], status_code=302)
     if res.get("ok"):
         html = ("<html><body style='font-family:sans-serif;background:#111;color:#eee;text-align:center;padding-top:80px'>"
-                + localefmt.chu("<h2>✓ Đã kết nối thành công</h2><p>Đóng tab này và quay lại Javis, bấm Làm mới ở trang Kết nối.</p>",
-                                "<h2>✓ Connected successfully</h2><p>Close this tab, go back to Javis and click Refresh on the Connections page.</p>")
+                + localefmt.chu("<h2>✓ Đã kết nối thành công</h2><p>Đóng tab này và quay lại Javis, bấm Làm mới ở trang Ứng dụng.</p>",
+                                "<h2>✓ Connected successfully</h2><p>Close this tab, go back to Javis and click Refresh on the Apps page.</p>")
                 + "</body></html>")
     else:
         html = (f"<html><body style='font-family:sans-serif;background:#111;color:#eee;text-align:center;padding-top:80px'>"
@@ -9655,7 +9673,7 @@ def backup_status(brain: str = Query("brain")):
         "interval_hours": b.get("interval_hours", 6),
         "sync_images": bool(b.get("sync_images")),
         "token_set": bool(b.get("token")),
-        # Where the sync token comes from: "github" (the Connections page sign-in), "token" (pasted here) or "".
+        # Where the sync token comes from: "github" (the Apps page sign-in), "token" (pasted here) or "".
         "use_github": bool(b.get("use_github")),
         "token_source": backup_github.token_source(b),
         "ready": backup_github.ready(b),
@@ -13216,6 +13234,23 @@ def files_read(brain: str = Query("brain"), path: str = Query(...)):
             "editable": f.suffix.lower() in _TEXT_EXTS, "ext": f.suffix.lower()}
 
 
+@app.get("/files/view")
+def files_view(brain: str = Query("brain"), path: str = Query(...), sheet: int = Query(-1), offset: int = Query(0),
+               limit: int = Query(0), lang: str = Query("")):
+    """A read-only view of an Excel, Word or PDF file as JSON the dashboard draws (doc_view.py, 2026-12-14): one sheet a
+    page of rows at a time, a document as headings, paragraphs, lists and tables, a PDF as the text of its pages. The
+    path goes through the same guard as /files/raw. A file that exists but cannot be shown answers 200 with a short
+    code under "error", so the dashboard falls back to the download card with the reason."""
+    try:
+        f = _safe_serve_path(brain, path)
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    if not f.is_file():
+        return JSONResponse({"error": localefmt.chu("Không tìm thấy file", "File not found")}, status_code=404)
+    import doc_view
+    return doc_view.view(f, sheet=sheet, offset=offset, limit=limit, lang=lang)
+
+
 def _name_taken_response():
     """409 for a create or a rename whose target name already belongs to another file. `code` lets the dashboard tell
     this apart from any other failure and ask for another name."""
@@ -13408,10 +13443,30 @@ class _ZipTooBig(Exception):
     """Thư mục vượt trần _ZIP_MAX_* - dừng nén, báo người dùng chọn thư mục con."""
 
 
-def _zip_scan(src: Path, zf=None):
+def _zip_add(zf, p: Path, arcname: str, tick=None):
+    """zf.write(p, arcname), read in 1 MB pieces so tick(n) hears how many raw bytes went in (2026-12-14).
+
+    The same entry zf.write makes: the file's own time and mode (ZipInfo.from_file), the archive's compression. Only
+    the copying differs, and that is what lets the dashboard show a real percentage for one big file as well."""
+    import zipfile
+    zinfo = zipfile.ZipInfo.from_file(p, arcname)
+    zinfo.compress_type = zf.compression
+    setattr(zinfo, "compress_level" if hasattr(zinfo, "compress_level") else "_compresslevel", zf.compresslevel)
+    with open(p, "rb") as fsrc, zf.open(zinfo, "w") as fdst:
+        while True:
+            buf = fsrc.read(1024 * 1024)
+            if not buf:
+                break
+            fdst.write(buf)
+            if tick is not None:
+                tick(len(buf))
+
+
+def _zip_scan(src: Path, zf=None, tick=None):
     """Duyệt src, đếm (số file, tổng byte); nếu zf khác None thì ghi luôn vào zip đó.
     Bỏ qua symlink để không đi vòng ra ngoài trần duyệt. Ném _ZipTooBig khi vượt trần.
-    Chạy trong threadpool (I/O nặng) - KHÔNG gọi thẳng trên event loop."""
+    Chạy trong threadpool (I/O nặng) - KHÔNG gọi thẳng trên event loop.
+    tick(n): called with the raw bytes of each piece written, for the progress the dashboard shows."""
     files = total = 0
     for dirpath, dirnames, filenames in os.walk(src, followlinks=False):
         dirnames[:] = [d for d in dirnames if not os.path.islink(os.path.join(dirpath, d))]
@@ -13433,17 +13488,32 @@ def _zip_scan(src: Path, zf=None):
                 raise _ZipTooBig()
             if zf is not None:
                 try:
-                    zf.write(p, (Path(src.name) / p.relative_to(src)).as_posix())
+                    _zip_add(zf, p, (Path(src.name) / p.relative_to(src)).as_posix(), tick)
                 except (OSError, ValueError):
                     continue
     return files, total
 
 
-def _zip_dir_sync(src: Path, dst: str):
-    """Nén CẢ thư mục src vào file zip dst. Trả (số file, tổng byte thô)."""
+# token -> raw bytes zipped so far, while that .zip is being built (2026-12-14). The dashboard reads it twice a second
+# to draw a real percentage (/files/zip?progress=1). An entry lives only as long as its zipping does.
+_ZIP_DONE: dict = {}
+
+
+def _zip_dir_sync(src: Path, dst: str, token: str = ""):
+    """Nén CẢ thư mục src vào file zip dst. Trả (số file, tổng byte thô). With a token, counts the bytes in _ZIP_DONE."""
     import zipfile
+
+    def tick(n):
+        _ZIP_DONE[token] = _ZIP_DONE.get(token, 0) + n
+
     with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
-        return _zip_scan(src, zf)
+        if not token:
+            return _zip_scan(src, zf)
+        _ZIP_DONE[token] = 0
+        try:
+            return _zip_scan(src, zf, tick)
+        finally:
+            _ZIP_DONE.pop(token, None)
 
 
 def _rm_quiet(p):
@@ -13460,12 +13530,17 @@ def _zip_too_big_msg():
                          f"{_ZIP_MAX_BYTES // (1024 ** 3)}GB). Download the subfolders one by one.")
 
 
-async def zip_dir_response(brain: str, path: str, probe: bool = False):
+async def zip_dir_response(brain: str, path: str, probe: bool = False, token: str = ""):
     """Lõi thuần của /files/zip (route handler KHÔNG được gọi nhau như hàm thường, xem
     test_handler_khong_goi_truc_tiep). Trả JSON đo khi probe=True, còn lại trả file .zip.
 
     Zip dựng ra file TẠM trong threadpool (không chặn event loop) rồi gửi; file tạm xoá
-    sau khi gửi xong qua BackgroundTask."""
+    sau khi gửi xong qua BackgroundTask.
+
+    token (2026-12-14): the whole .zip is built before the first byte goes out, and a page cannot see a download
+    start. The dashboard sends a short token and shows a "zipping" note; the .zip answers with a cookie named after
+    that token, readable by the page, and the note leaves when the cookie shows up (dashboard/folder-download.js).
+    While the .zip is built, the bytes done are counted under the same token for the note's percentage."""
     import tempfile
     from starlette.background import BackgroundTask
     from starlette.concurrency import run_in_threadpool
@@ -13484,27 +13559,38 @@ async def zip_dir_response(brain: str, path: str, probe: bool = False):
         except Exception as e:
             return JSONResponse({"error": localefmt.chu(f"Không đọc được thư mục: {e}", f"Could not read the folder: {e}")}, status_code=500)
         return {"ok": True, "files": files, "bytes": total, "name": name}
+    token = token if isinstance(token, str) and _ZIP_TOKEN_RE.fullmatch(token) else ""
     fd, tmp = tempfile.mkstemp(prefix="javis-zip-", suffix=".zip")
     os.close(fd)
     try:
-        await run_in_threadpool(_zip_dir_sync, d, tmp)
+        await run_in_threadpool(_zip_dir_sync, d, tmp, token)
     except _ZipTooBig:
         _rm_quiet(tmp)
         return JSONResponse({"error": _zip_too_big_msg()}, status_code=413)
     except Exception as e:
         _rm_quiet(tmp)
         return JSONResponse({"error": localefmt.chu(f"Nén thất bại: {e}", f"Compression failed: {e}")}, status_code=500)
-    return FileResponse(tmp, media_type="application/zip", filename=name,
+    resp = FileResponse(tmp, media_type="application/zip", filename=name,
                         background=BackgroundTask(_rm_quiet, tmp))
+    if token:
+        resp.set_cookie("jvdl_" + token, "1", max_age=60, path="/", samesite="lax")   # a marker only, no secret
+    return resp
+
+
+_ZIP_TOKEN_RE = re.compile(r"[a-z0-9]{4,16}")
 
 
 @app.get("/files/zip")
-async def files_zip(brain: str = Query("brain"), path: str = Query(""), probe: int = Query(0)):
+async def files_zip(brain: str = Query("brain"), path: str = Query(""), probe: int = Query(0), t: str = Query(""),
+                    progress: int = Query(0)):
     """Tải CẢ một thư mục về máy dưới dạng .zip (File Manager + cây file: nút ⤓).
 
     probe=1 chỉ ĐO trước (số file, dung lượng) và trả JSON - dashboard hỏi trước để báo
     lỗi tử tế / xin xác nhận khi thư mục nặng, thay vì để trình duyệt tải về một trang lỗi."""
-    return await zip_dir_response(brain, path, probe=bool(probe))
+    if isinstance(progress, int) and progress:
+        # How far the .zip of token t is: raw bytes written so far, or null when no such zipping is running.
+        return {"done": _ZIP_DONE.get(t) if isinstance(t, str) else None}
+    return await zip_dir_response(brain, path, probe=bool(probe), token=t)
 
 
 # Types a browser runs script in when opened as a page (security fix, 2026-11-05 audit). A customer can send the shop's
@@ -20273,6 +20359,7 @@ async def version_info():
     # version label), at most once per six hours, in the background. No timer runs it, see pack_updates.
     try:
         import pack_updates
+        _MAIN_LOOP[0] = asyncio.get_running_loop()    # the rail's poll runs in a worker thread and needs it (on_poll)
         asyncio.create_task(pack_updates.on_open())
     except Exception as pue:
         print(f"[pack updates] {type(pue).__name__}: {pue}", file=sys.stderr)
@@ -20730,6 +20817,8 @@ async def _windows_watchdog_catch_up():
                 done = await asyncio.to_thread(windows_watchdog.sync, True)
                 if done == "installed":
                     print("[watchdog] registered: Javis restarts itself if it dies or hangs", file=sys.stderr)
+                elif done == "repaired":
+                    print("[watchdog] task pointed at an old runner, registered again", file=sys.stderr)
         except Exception as e:  # noqa: BLE001 - best effort, see windows_watchdog.py
             print(f"[watchdog] catch-up: {type(e).__name__}: {e}", file=sys.stderr)
 
@@ -29834,6 +29923,12 @@ def _tg_quota_out(out: str, prov: str, kind: str, api_key: str, mcfg, account: s
     return True
 
 
+def _tg_busy_out(out: str) -> bool:
+    """Whether a channel turn's error string says the provider is overloaded (2026-12-14), after the engine already
+    retried it in place. Nothing rests: an overload is the provider's, not an account's, and passes in minutes."""
+    return isinstance(out, str) and engine._qua_tai({"content": out})
+
+
 def _tg_signin_out(out: str, prov: str, account: str = None) -> bool:
     """Whether a channel turn's error string says its plan card lost its sign-in (2026-11-12). When it does, the card
     is marked signed out, so the next route and the next turns skip it (`_note_signin_lost`)."""
@@ -30043,6 +30138,10 @@ async def _tg_answer(text, meta=None, progress=None, channel="telegram", bot=Non
                 _why = "quota"
             elif _tg_signin_out(out, _tg_signin_card(prov, kind, api_key), account=_acc):
                 _why = "signin"
+            elif (not bot or chatbot_store.quota_fallback_on(bot)) and _tg_busy_out(out):
+                # 2026-12-14: the provider stayed overloaded through every retry (`thu_lai_khi_tam_thoi`). Same rule
+                # as quota: a customer bot moves on only when the owner allowed it to answer on the next model.
+                _why = "overload"
             else:
                 break
             _nxt = _chat_next_route(mcfg, prov, api_key if kind == "api" else "", _tried,
@@ -30838,7 +30937,7 @@ async def _bot_tra_loi_co_tool(text, *, sess, sysprompt, prov, api_key, api_mode
         else:
             canh_bao = (f"Bot đang ở mức {chatbot_store.MUC_NHAN.get(muc_quyen, muc_quyen)} nhưng "
                         f"chưa có nguồn dữ liệu nào đấu vào, nên không có công cụ nào để dùng. "
-                        f"Đấu thêm ở trang Kết nối, hoặc hạ mức bot xuống Chỉ đọc.")
+                        f"Đấu thêm ở trang Ứng dụng, hoặc hạ mức bot xuống Chỉ đọc.")
         print(f"[bot {prov} chat {chat_id}] mức '{muc_quyen}' nhưng hub không trả tool nào - "
               f"lượt này chỉ chat", file=__import__('sys').stderr)
     ket = _bot_ket(out, lich_su)
@@ -32984,7 +33083,7 @@ async def messenger_webhook(request: Request):
 
 
 # ---- Messenger setup wizard and health check (0.311.0) ----
-# The Connections page card drives these. `messenger_setup` does the Graph calls; this layer
+# The Apps page card drives these. `messenger_setup` does the Graph calls; this layer
 # stores the account and restarts the bots that use it. No response ever carries a token.
 def _ms_webhook_url(request: Request) -> str:
     base = web_security.external_base(
@@ -33993,10 +34092,10 @@ def chatbots_list(brain: str = ""):
     ], "tai_khoan": [
         # Tài khoản kênh chưa bot nào trực (0.61.0): form tạo bot cho CHỌN thay vì bắt dán token.
         # Mọi brain thấy MỌI kênh đã nối (chủ repo 27/11/2026: "phần sửa bot thêm kênh mới trong chatbot vẫn đang không
-        # nhìn thấy tất cả các kênh đã kết nối"), cùng luật với thẻ Messenger ở trang Kết nối. Tick kênh của brain khác
+        # nhìn thấy tất cả các kênh đã kết nối"), cùng luật với thẻ Messenger ở trang Ứng dụng. Tick kênh của brain khác
         # vào bot thì kênh sang brain của bot (chatbot_store._nhan_brain_cho_tk), nên hộp thư vẫn đi theo bot trả lời.
         #
-        # Cộng thêm Zalo cá nhân (0.64.80): kết nối ở trang Kết nối, không thuộc brain nào nên
+        # Cộng thêm Zalo cá nhân (0.64.80): kết nối ở trang Ứng dụng, không thuộc brain nào nên
         # brain nào cũng thấy. Thiếu dòng này thì người dùng nối Zalo xong mở "Bot mới" và
         # không thấy kênh nào để chọn (chủ repo báo 29/09).
         a for a in (channel_accounts.list_accounts() + channel_accounts.tai_khoan_ao())
@@ -36833,6 +36932,13 @@ def rail_summary(brain: str = Query("brain"), skip: str = Query("")):
         return {"chat": int(got.get("chat") or 0), "workspace": int(got.get("workspace") or 0)}
     part("chats", chats)
     part("teams", lambda: {"teams": int(_TEAM_API.unread_teams(brain))})
+    # Store packs with a newer version: a dashboard left open asks here once a minute, never `/version` again, so the
+    # six-hourly check also rides on this poll (pack_updates.on_poll: two comparisons unless a check is due).
+    try:
+        import pack_updates
+        pack_updates.on_poll(_MAIN_LOOP[0])
+    except Exception as pue:
+        print(f"[pack updates] {type(pue).__name__}: {pue}", file=sys.stderr)
     return out
 
 

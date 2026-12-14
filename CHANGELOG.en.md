@@ -8,6 +8,99 @@ English entries start at 0.66.0. Every earlier release is described in the Vietn
 
 Format: each release is a `## [x.y.z] - date` block, with changes grouped under `### Added / Fixed / Improved / Security`.
 
+## [0.727.1] - 2026-12-14
+### Fixed
+- **A bot's first reply after a restart no longer stalls the other bots and channels.** Loading the plugins (about 0.3 s) used to hold all of Javis; it now runs in the background.
+
+## [0.727.0] - 2026-12-14
+### Improved
+- **The Apps page stays tidy with many accounts.** Each service is now a list of rows: status dot, name, permission and a "..." button. A card shows the first 5 accounts, and "Show all" opens the rest.
+- **Accounts that need attention sit at the top.** An account whose sign-in expired has a "Reconnect" link right on its row.
+- **Each account shows its permission clearly.** Full access is red, Draft writes is amber, Read only is blue.
+### Added
+- **Select several accounts and act once.** From two accounts up, every row has a tick box: tick some, then change permission, pause or delete them together. Before a delete, Javis says what will be lost.
+
+## [0.726.3] - 2026-12-14
+### Fixed
+- **The A.I. reply button no longer fails at once when ChatGPT is busy.** "Our servers are currently overloaded" is now retried a few times before it shows as an error, for bots answering customers too.
+- **A bot with "Model out of quota or overloaded" on moves to the next model** when ChatGPT stays busy after the retries, instead of stopping.
+### Improved
+- **A.I. reply drafts faster.** The profile-picture hint, the documents, the customer's photo and plugins now run at the same time, so a new customer's draft no longer waits up to 12 extra seconds before the bot starts writing.
+
+## [0.726.2] - 2026-12-14
+### Improved
+- **Downloading a folder: a real percentage bar while it zips.** The "Zipping..." line at the bottom of the screen now has a progress bar and a percentage under it. The number is real: Javis counts how much has been zipped against the folder's total size, so the bar keeps moving inside one very large file too. When the zipping is done the line goes away and the download starts as before.
+
+## [0.726.1] - 2026-12-14
+### Improved
+- **The bot inbox is faster under a filter.** Filtering by bot, by account, unread, needs reply or a search used to read the inbox two or three times for one page. Each page now reads it once: with 100,000 customer conversations, "needs reply" went from about 200 ms to 130 ms and one bot's chats from 205 ms to 135 ms.
+- **An open inbox with no new message costs the machine almost nothing.** The inbox asks again every 5 seconds. While nothing has changed, the part already read is handed back instead of being read again: each request went from 85-220 ms to about 30-40 ms. A new message or any other change is read at once, with no delay.
+
+## [0.726.0] - 2026-12-14
+### Added
+- **Stop, pause and continue background work in words.** Say "pause that", "carry on" or "cancel that" and Javis does it, no button to hunt for.
+### Fixed
+- **No more getting stuck on "The output file path is not valid".** When Javis picks a place it may not write, it moves the file to the `exports/` folder by itself and carries on. Older work stuck on this, or still waiting for an Allow click, starts again on its own.
+### Improved
+- **The goal card in chat is now one line.** It says what the work is and what state it is in. The arrow opens the details. Older cards of the same work hide themselves.
+- **Nothing waits for your approval any more.** The "That's right / Not quite" buttons and the "Allow writing the file" step are gone. Javis takes the work and runs it in the background, reports done once the output exists, and says plainly which part it could not check itself. If it is not right, say so in chat or cancel.
+
+## [0.725.1] - 2026-12-14
+### Fixed
+- **A folder download now says "Zipping" for the whole wait.** After you asked for a folder, the screen said nothing until the .zip started to download. For a large folder that wait can be tens of seconds to a few minutes, and it looked like a lost tap. A phone was worse, because the button sits inside a closed menu. A line at the bottom of the screen now gives the file count and the size, and goes away when the download starts. It covers all three places that download a folder: the Files toolbar, a folder row in the list, and the menu in the folder tree.
+
+## [0.725.0] - 2026-12-14
+### Added
+- **An "Update all" button in the Javis Store.** When two or more installed packs have a new version, the banner at the top of the Store gets one more button. It lists every pack with its old and new version, marks the ones that run code, and after one confirm Javis updates them one after another.
+- **Packs that are on stay on, packs that are off stay off.** A pack that replaces another one names the replaced pack in the list. A pack whose download differs from what the store lists, or whose assistants live in another brain, is skipped on its own with the reason shown in the list, and the other packs still update.
+### Fixed
+- **The "Store has updates" notice is no longer filtered away.** With the "Updates" group set to "Important and up" the notice was filed under Filtered and counted as read. It now shows in the bell as usual. A new version that was filtered before is announced once more.
+- **A dashboard left open all day still gets the update notice.** Javis only checked when the page was reloaded. It now also checks while the page is open, still at most once every 6 hours and never when nobody has Javis open.
+
+## [0.724.4] - 2026-12-14
+### Fixed
+- **No more "Can not find script file ... javis-watchdog.vbs" box every minute on Windows.** Uninstalling Javis now also removes its watchdog task in Task Scheduler. An old task, or one pointing at a folder Javis no longer runs from, is registered again when Javis starts, and if the runner script goes missing (folder deleted, antivirus quarantine) Windows skips it quietly instead of showing an error box.
+
+## [0.724.3] - 2026-12-14
+### Improved
+- **The History column opens fast however large the chat store is.** Opening it used to walk every conversation (bot customer chats included), so it slowed down the longer Javis was in use. It now reads only the rows on screen: with 100,000 chats, one assistant's History went from about 255 ms to under 10 ms.
+- **Switching between assistants no longer shows "Loading".** A list you already viewed is kept and shown at once, then refreshed in the background.
+- **The Partners page opens faster.** The assistant list, the unread dots and each assistant's job counts all used to walk the whole chat store every time the page opened. With 100,000 chats, each request went from 100-330 ms to about 6-13 ms.
+- **The bot inbox (Chatbot page) opens fast however many customers you have.** Opening it used to count every conversation three times and sort all of them to show 40 rows. The numbers are now kept ready and the list is read in order: with 100,000 customer conversations, the first load went from about 420 ms to about 90 ms, the next page takes about 13 ms, and the bot account list went from 80 ms to 8 ms.
+- **Unread dots and sidebar counts are fast too.** Unread counts, per-project chat counts and the Archive entry no longer depend on the total number of chats.
+- **The first start after updating can take a few seconds longer** on a very large store, because the index is built once. Later starts are normal.
+
+## [0.724.2] - 2026-12-14
+### Fixed
+- **The Files page shows file names again on a phone.** The four buttons on each row (View, Rename, Download, Delete) took the whole width, so the name had no room left and you saw only sizes and buttons. A row is now the file name (a long one wraps to two lines at most), the size in small text under it, and a **⋯** button at the end that opens a menu of the actions.
+### Improved
+- **The Files page toolbar is one line on a phone.** Its seven buttons used to wrap over three lines and push the list half way down the screen. Now there is Up, the path, a **+** button (Folder, File, Upload) and a **⋯** button (go to Brain, download the folder, refresh). The list starts almost twice as high. Nothing changes on a computer.
+
+## [0.724.1] - 2026-12-14
+### Improved
+- **The heading row at the top of every page is gone.** Files, Settings, Models, Apps, Skills and the other pages no longer start with a row holding an icon, the page's name and a one-line description: a page opens straight on its content. On a phone that row took about a seventh of the screen. The page's name is still in the menu.
+
+## [0.724.0] - 2026-12-14
+### Added
+- **Excel files open inside Javis.** An .xlsx or .xlsm file is shown as a grid: the column letters, the row numbers and a frozen header row stay in view while you scroll, the sheets are a row of buttons at the bottom, and a tap on a cell shows all of its content. Numbers, percentages, money and dates follow the file's formats. Before, there was only a download button.
+- **Word files open inside Javis.** A .docx file shows its headings, paragraphs, bold and italic, lists and tables, with the text wrapping to the width of the screen.
+- **A Reading view for PDFs.** It holds only the text of each page, easy to read on a narrow screen. A phone on Android cannot show a PDF inside a page, so it opens Reading instead of a blank frame; a computer and an iPhone still open the original, with an Original / Reading switch.
+- All three are view only, and open from the Files page as well as from a file link in the chat. For an old format (.xls, .doc) or a file with a password, Javis says why and offers the download.
+### Improved
+- The viewer is fetched only when such a file is opened, so the app starts as fast as before.
+
+## [0.723.6] - 2026-12-14
+### Improved
+- **The menu keeps one group open at a time.** Opening a group folds the others, so the menu no longer grows past the window. Tap the open group again to fold it too. Javis remembers the group you opened last, and opening a page by voice or by a link unfolds the group that holds it.
+- **The scene behind a new chat no longer disappears when you start typing on a phone.** The keyboard used to hide the scene and the star. Now the scene goes only once the first message is sent. The strip of hills and the star size themselves to the room above the keyboard; on a small phone with no room they give all of it to typing.
+- **The waiting screen shown while Javis opens wears the same scene** (hills, sun or moon, stars in the dark theme) instead of a blank page. No file is added: it reuses the pictures the new-chat screen already uses.
+
+## [0.723.5] - 2026-12-14
+### Improved
+- **The Connections group no longer holds an item with the same name as the group.** The item inside it is now called **Apps** and wears a four-squares icon. The Integrations item is now called **Webhook & API**, so its name says what is inside. Only the names and the icon changed: the pages, their links and every connection you made stay as they are.
+- **Javis points to the new names.** Notices, hints and the guides that used to say "the Connections page" or "the Integrations page" now say "the Apps page" and "the Webhook & API page", so nothing sends you to a name that is no longer on the menu. Saying "open apps" lands on the right page, and the old names still work.
+- **The menu on a computer is slightly wider** (160 to 176px) so the label "Webhook & API" shows in full.
+
 ## [0.723.4] - 2026-12-14
 ### Improved
 - **The left menu is as plain as it started.** The number next to Tasks (added in 0.721.0) is gone: the Tasks entry carries no mark at all. Chat, Partners and Teams still show a red dot when something there is unread, as before.

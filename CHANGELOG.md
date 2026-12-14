@@ -6,6 +6,99 @@ Lịch sử phiên bản Javis OS. Bản mới nhất ở trên cùng. Xem ngay 
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [0.727.1] - 2026-12-14
+### Sửa lỗi
+- **Lượt trả lời đầu tiên của bot sau khi khởi động không còn làm khựng các bot và kênh khác.** Việc nạp plugin (khoảng 0,3 giây) trước đây chạy chặn cả Javis, nay chạy ở nền.
+
+## [0.727.0] - 2026-12-14
+### Cải thiện
+- **Trang Ứng dụng gọn hơn khi nối nhiều tài khoản.** Mỗi dịch vụ giờ là một danh sách dòng: chấm trạng thái, tên, quyền và nút "...". Thẻ hiện 5 tài khoản đầu, bấm "Xem tất cả" để mở hết.
+- **Tài khoản cần xử lý luôn nằm trên cùng.** Tài khoản hết phiên đăng nhập có link "Kết nối lại" ngay trên dòng, không phải dò tìm.
+- **Thấy rõ quyền của từng tài khoản.** Toàn quyền màu đỏ, Ghi nháp màu cam, Chỉ đọc màu xanh.
+### Thêm mới
+- **Chọn nhiều tài khoản để làm một lần.** Từ hai tài khoản trở lên, mỗi dòng có ô tích: tích xong thì đổi quyền, tạm dừng hoặc xoá cả loạt. Trước khi xoá, Javis nói rõ những gì sẽ mất.
+
+## [0.726.3] - 2026-12-14
+### Sửa lỗi
+- **Nút A.I. trả lời không còn báo lỗi ngay khi ChatGPT quá tải.** Câu "Our servers are currently overloaded" giờ được tự thử lại vài lần trước khi báo lỗi, cả ở bot tự trả lời khách.
+- **Bot bật "Model hết lượt hoặc quá tải" thì chuyển sang model kế tiếp** khi ChatGPT vẫn quá tải sau các lần thử, thay vì dừng hẳn.
+### Cải thiện
+- **A.I. trả lời soạn nhanh hơn.** Phần đoán cách xưng hô theo ảnh đại diện, tài liệu, ảnh khách gửi và plugin giờ chạy cùng lúc, khách mới không còn phải chờ thêm tới 12 giây trước khi bot bắt đầu viết.
+
+## [0.726.2] - 2026-12-14
+### Cải thiện
+- **Tải cả thư mục: có thanh phần trăm thật trong lúc nén.** Dòng báo "Đang nén..." ở cuối màn hình giờ có thêm thanh tiến độ và số phần trăm ngay bên dưới. Con số này là số thật: Javis đếm dung lượng đã nén xong rồi so với tổng dung lượng thư mục, nên một file rất lớn thanh vẫn nhích đều chứ không đứng yên. Khi nén xong, dòng báo tự tắt và file bắt đầu tải về như trước.
+
+## [0.726.1] - 2026-12-14
+### Cải thiện
+- **Hòm thư bot khi đang lọc nhanh hơn.** Lọc theo bot, theo tài khoản, chưa đọc, cần trả lời hay tìm kiếm trước đây phải đọc hòm thư hai đến ba lượt cho một trang. Giờ mỗi trang chỉ đọc một lượt: với 100.000 hội thoại khách, lọc "cần trả lời" từ khoảng 200 ms còn 130 ms, lọc theo bot từ 205 ms còn 135 ms.
+- **Hòm thư đang mở mà chưa có tin mới thì gần như không tốn sức máy.** Hòm thư tự hỏi lại mỗi 5 giây. Khi chưa có gì thay đổi, máy trả lại ngay phần đã đọc thay vì đọc lại từ đầu: mỗi lượt hỏi từ 85-220 ms còn khoảng 30-40 ms. Có tin mới hay bất kỳ thay đổi nào là đọc lại ngay, không chờ.
+
+## [0.726.0] - 2026-12-14
+### Thêm mới
+- **Dừng, tạm dừng, làm tiếp việc nền bằng lời nói.** Nhắn "tạm dừng việc đó", "làm tiếp đi" hay "hủy việc đó" là Javis làm theo, không cần tìm nút.
+### Sửa lỗi
+- **Hết cảnh kẹt "Đường file sản phẩm không hợp lệ".** Javis chọn sai chỗ lưu thì tự đổi sang thư mục `exports/` rồi làm tiếp. Việc cũ đang kẹt vì lỗi này, hay đang chờ bấm Cho phép, cũng tự chạy lại.
+### Cải thiện
+- **Thẻ mục tiêu trong chat chỉ còn một dòng.** Dòng đó ghi việc gì và đang ở trạng thái nào. Bấm mũi tên mới mở chi tiết. Thẻ cũ của cùng một việc tự ẩn.
+- **Không còn bước nào chờ bạn duyệt.** Bỏ nút "Đúng ý / Chưa đúng ý" và bước "Cho phép ghi file". Javis nhận việc là làm luôn ở nền, có sản phẩm là báo xong và nói rõ phần nào Javis không tự kiểm được. Chưa đúng ý thì bạn nhắn trong chat hoặc hủy.
+
+## [0.725.1] - 2026-12-14
+### Sửa lỗi
+- **Tải cả thư mục giờ có báo "Đang nén" suốt thời gian chờ.** Trước đây sau khi bấm tải thư mục, màn hình không báo gì cho tới khi file .zip bắt đầu tải về. Với thư mục lớn, quãng chờ đó có thể kéo dài vài chục giây tới vài phút, trông như bấm hụt. Trên điện thoại còn tệ hơn vì nút nằm trong menu đã đóng. Giờ cuối màn hình hiện một dòng báo có số file và dung lượng, và tự tắt khi file bắt đầu tải. Áp dụng cho cả ba chỗ tải thư mục: thanh nút trang Tệp tin, hàng thư mục trong danh sách, và menu ở cây thư mục.
+
+## [0.725.0] - 2026-12-14
+### Thêm mới
+- **Nút "Cập nhật tất cả" trong Javis Store.** Khi từ 2 gói đã cài có bản mới, băng báo ở đầu trang Store có thêm một nút. Bấm vào là thấy danh sách từng gói kèm số bản cũ và bản mới, gói nào có chạy mã đều ghi rõ, xác nhận một lần là Javis cập nhật lần lượt hết.
+- **Gói đang bật vẫn bật, gói đang tắt vẫn tắt.** Gói thay cho một gói khác thì danh sách ghi rõ tên gói bị thay. Gói nào tải về khác với thông tin kho công bố, hoặc có trợ lý nằm ở bộ não khác, thì Javis bỏ qua riêng gói đó và nói lý do ngay trong danh sách, các gói còn lại vẫn cập nhật.
+### Sửa lỗi
+- **Thông báo "Store có bản mới" không còn bị lọc mất.** Trước đây nếu nhóm "Cập nhật" đặt ở mức "Đáng chú ý trở lên" thì thông báo này bị xếp vào mục đã lọc và coi như đã đọc. Giờ nó hiện ở chuông như bình thường. Bản mới nào từng bị lọc sẽ được báo lại một lần.
+- **Để dashboard mở cả ngày vẫn nhận được thông báo bản mới.** Trước đây Javis chỉ kiểm lúc tải lại trang. Giờ nó kiểm cả khi trang đang mở, vẫn tối đa 6 giờ một lần và không chạy gì khi không ai mở Javis.
+
+## [0.724.4] - 2026-12-14
+### Sửa lỗi
+- **Hết cửa sổ "Can not find script file ... javis-watchdog.vbs" bật lên mỗi phút trên Windows.** Gỡ Javis giờ xoá luôn tác vụ canh server trong Task Scheduler. Tác vụ cũ hoặc đang trỏ vào thư mục cũ được Javis tự đăng ký lại khi khởi động, và nếu tệp chạy bị mất (xoá thư mục, phần mềm diệt virus cách ly) thì Windows lặng lẽ bỏ qua thay vì hiện hộp lỗi.
+
+## [0.724.3] - 2026-12-14
+### Cải thiện
+- **Cột Lịch sử mở nhanh dù kho chat lớn cỡ nào.** Trước đây mỗi lần mở, máy phải rà toàn bộ cuộc trò chuyện (kể cả chat của khách với bot) nên càng dùng lâu càng chậm. Giờ máy chỉ đọc đúng số dòng đang hiện: kho 100.000 cuộc chat, cột Lịch sử của một cộng sự từ khoảng 255 ms còn dưới 10 ms.
+- **Chuyển qua lại giữa các cộng sự không còn chữ "Đang tải".** Danh sách đã xem được giữ lại và hiện ngay, rồi tự làm mới ở phía sau.
+- **Trang Cộng sự mở nhanh hơn.** Danh sách cộng sự, chấm chưa đọc và số việc của từng cộng sự trước đây đều rà cả kho chat mỗi lần mở trang. Với kho 100.000 cuộc chat, mỗi lượt từ 100-330 ms còn khoảng 6-13 ms.
+- **Hòm thư bot (trang Chatbot) mở nhanh dù có bao nhiêu khách.** Trước đây mỗi lần mở, máy đếm lại toàn bộ hội thoại ba lượt và xếp lại tất cả chỉ để hiện 40 dòng. Giờ các con số được giữ sẵn và danh sách đọc theo đúng thứ tự: kho 100.000 hội thoại khách, lần mở đầu từ khoảng 420 ms còn khoảng 90 ms, kéo xuống trang kế khoảng 13 ms, danh sách tài khoản bot từ 80 ms còn 8 ms.
+- **Chấm chưa đọc và số đếm ở thanh bên cũng nhanh theo.** Số chat chưa đọc, số chat trong từng dự án và mục Lưu trữ không còn phụ thuộc tổng số chat.
+- **Lần khởi động đầu sau khi cập nhật có thể lâu hơn vài giây** với kho rất lớn, vì máy dựng chỉ mục một lần. Các lần sau như bình thường.
+
+## [0.724.2] - 2026-12-14
+### Sửa lỗi
+- **Trang Tệp tin trên điện thoại hiện lại tên file.** Trước đây bốn nút ở mỗi hàng (Xem, Đổi tên, Tải, Xoá) chiếm hết chiều ngang nên tên file không còn chỗ, chỉ thấy dung lượng và nút. Giờ mỗi hàng là tên file (dài thì xuống tối đa hai dòng), dung lượng ghi nhỏ bên dưới, và một nút **⋯** ở cuối hàng để mở menu các thao tác.
+### Cải thiện
+- **Thanh nút của trang Tệp tin trên điện thoại gọn về một dòng.** Bảy nút trước đây xếp thành ba dòng nên danh sách file bị đẩy xuống nửa màn hình. Giờ chỉ còn nút Lên, đường dẫn, nút **+** (Thư mục, File, Tải lên) và nút **⋯** (về Brain, tải cả thư mục, làm mới). Danh sách file bắt đầu cao hơn gần một nửa. Trên máy tính không đổi gì.
+
+## [0.724.1] - 2026-12-14
+### Cải thiện
+- **Bỏ hàng tiêu đề ở đầu mỗi trang.** Trang Tệp tin, Cài đặt, Model, Ứng dụng, Kỹ năng và các trang còn lại không còn hàng ghi biểu tượng, tên trang và một dòng mô tả nữa: mở trang là thấy ngay nội dung. Trên điện thoại hàng đó chiếm khoảng một phần bảy màn hình. Tên trang vẫn xem được ở menu.
+
+## [0.724.0] - 2026-12-14
+### Thêm mới
+- **Xem file Excel ngay trong Javis.** File .xlsx và .xlsm mở thành bảng: chữ cái cột, số hàng và hàng tiêu đề đã cố định luôn đứng yên khi cuộn, các sheet nằm ở hàng nút phía dưới, chạm vào một ô là đọc được hết nội dung ô đó. Số, phần trăm, tiền và ngày hiện theo định dạng của file. Trước đây chỉ có nút tải về.
+- **Xem file Word ngay trong Javis.** File .docx hiện tiêu đề, đoạn văn, chữ đậm nghiêng, danh sách và bảng, chữ tự xuống dòng theo bề ngang màn hình.
+- **PDF có thêm Bản đọc.** Bản đọc chỉ gồm chữ của từng trang, dễ đọc trên màn hình hẹp. Điện thoại Android không xem được PDF trong trang nên mở thẳng Bản đọc thay vì khung trống; máy tính và iPhone vẫn mở bản gốc như trước và có nút chuyển Bản gốc / Bản đọc.
+- Cả ba đều chỉ để xem, mở được từ trang Tệp tin lẫn từ link file trong khung chat. File đời cũ (.xls, .doc) hoặc có mật khẩu thì Javis nói rõ lý do và để sẵn nút tải về.
+### Cải thiện
+- Phần xem file chỉ tải về khi bạn mở một file như vậy, nên tốc độ mở ứng dụng không đổi.
+
+## [0.723.6] - 2026-12-14
+### Cải thiện
+- **Menu chỉ mở một nhóm mỗi lúc.** Bấm mở một nhóm thì các nhóm khác tự thu lại, nên menu không còn dài quá màn hình. Bấm lại vào nhóm đang mở để thu nốt. Javis nhớ nhóm bạn mở lần cuối; mở một trang bằng giọng nói hay đường link thì nhóm chứa trang đó tự bung ra.
+- **Nền phong cảnh ở màn chat mới không còn biến mất khi bạn bắt đầu gõ trên điện thoại.** Trước đây bàn phím vừa bật là nền và ngôi sao bị ẩn. Nay nền chỉ tắt khi bạn gửi tin đầu tiên. Dải núi và ngôi sao tự co theo khoảng trống phía trên bàn phím; điện thoại nhỏ không đủ chỗ thì nhường hết cho ô gõ.
+- **Màn chờ lúc mở Javis có cùng nền phong cảnh** (núi, mặt trời hoặc mặt trăng, sao trời ở nền tối) thay cho trang trống. Không thêm tệp nào: dùng lại đúng mấy hình màn chat mới vẫn dùng.
+
+## [0.723.5] - 2026-12-14
+### Cải thiện
+- **Menu nhóm Kết nối không còn hai chữ "Kết nối" chồng nhau.** Mục "Kết nối" bên trong nhóm nay tên là **Ứng dụng**, mang biểu tượng bốn ô vuông. Mục "Tích hợp" nay tên là **Webhook & API**, đọc tên là biết bên trong có gì. Chỉ đổi tên và biểu tượng: trang, đường link và mọi kết nối đã đấu giữ nguyên.
+- **Javis chỉ đường theo tên mới.** Thông báo, lời nhắc và tài liệu trước đây ghi "trang Kết nối" hay "trang Tích hợp" nay ghi "trang Ứng dụng" và "trang Webhook & API", nên bạn không bị chỉ tới một cái tên không còn trên menu. Nói "mở ứng dụng" là tới đúng trang, tên cũ vẫn dùng được.
+- **Thanh menu trên máy tính rộng thêm một chút** (160 lên 176px) để chữ "Webhook & API" hiện đủ, không bị cắt.
+
 ## [0.723.4] - 2026-12-14
 ### Cải thiện
 - **Menu trái gọn lại như ban đầu.** Con số cạnh mục Nhiệm vụ (thêm ở 0.721.0) đã được bỏ: mục Nhiệm vụ không còn dấu báo nào. Chat, Cộng sự và Team vẫn hiện chấm đỏ khi có tin chưa đọc, như trước.

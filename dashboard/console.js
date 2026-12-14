@@ -54,7 +54,8 @@
     coding: "code-xml",
     models: "cpu",
     channels: "send",
-    mcp: "plug",
+    // 2026-12-14 (owner): the page is named Apps, so it wears the app grid, not the plug.
+    mcp: "layout-grid",
     plugins: "toolbox",
     packs: "package",
     logs: "scroll-text",
@@ -139,11 +140,17 @@
     { id: "ket_noi", get label() { return t("nav.group.ket_noi"); },     icon: GICON.ket_noi,     ids: ["mcp", "packs", "channels", "logins", "webhooks"] },
     { id: "he_thong", get label() { return t("nav.group.he_thong"); },    icon: GICON.he_thong,    ids: ["models", "settings", "account"], foot: true },
   ];
-  // Each group folds on its own (2026-12-13; before, one at a time). A fold by hand is saved by group id.
-  const RAIL_OPEN_KEY = "javis_rail_open";
-  const RAIL_OPEN_DEFAULT = ["viec", "bo_nao"];
+  // 2026-12-14 (owner): one group open at a time. Opening a group folds the others, so the menu never grows longer than
+  // the window. The saved value is the id of the open group ("" when the owner folded them all); the key is new because
+  // the value of the day before (one true/false per group) means something else.
+  const RAIL_OPEN_KEY = "javis_rail_open_one";
+  const RAIL_OPEN_DEFAULT = "viec";
   function railOpenSaved() {
-    try { return JSON.parse(localStorage.getItem(RAIL_OPEN_KEY)) || {}; } catch (e) { return {}; }
+    try {
+      const v = localStorage.getItem(RAIL_OPEN_KEY);
+      if (v === null) return RAIL_OPEN_DEFAULT;
+      return RAIL_GROUPS.some(g => g.id === v) ? v : "";
+    } catch (e) { return RAIL_OPEN_DEFAULT; }
   }
   const railGroupByLabel = (label) => RAIL_GROUPS.find(g => g.label === label);
   const RAIL_BY_ID = Object.fromEntries(RAIL_ITEMS.map(i => [i.id, i]));
@@ -212,10 +219,6 @@
     get label() {
       const rieng = t(`page.${id}.title`);
       return rieng === `page.${id}.title` ? t(`page.${id}.label`) : rieng;
-    },
-    get sub() {
-      const v = t(`page.${id}.sub`);
-      return v === `page.${id}.sub` ? "" : v;
     },
   }]));
 
@@ -432,7 +435,8 @@
       if (resolved === "chat" || resolved === "workspace") id = resolved;
     } catch (e) {}
     const store = Alpine.store("nav");
-    store.openGroup = groupLabelOf(id) || groupLabelOf("home");   // Chat stands alone: keep the Brain group open
+    // The menu shows where the owner lands. Chat stands alone, so it keeps the group that was open last.
+    const landGroup = groupLabelOf(id); if (landGroup) store.openGroup = landGroup;
     navigateTo(id);
   }
   function navigateTo(id) {
@@ -652,7 +656,7 @@
     browser: ["browser"],
     // 2026-12-13: three more files that only their own page draws left the start-up code: login-vault.js (Cookies),
     // code-term.js (Terminal) and backup-link.js (the sync box of the Self-learning page). mcp-form-parse.js joined
-    // "packs", which the Connections page already waits for.
+    // "packs", which the Apps page already waits for.
     logins: ["logins"], terminal: ["terminal"], learn: ["learn"],
     // 2026-12-13: the Settings page, the Mascot page and the Usage and Updates pages are drawn by console-settings.js.
     settings: ["settings"], pet: ["settings"], logs: ["settings"],
@@ -890,7 +894,7 @@
       : [{ nhan: TEN_CUA_BAN[id] || window.t("store.tab_mine"), chon: true }];
     // Lớp RIÊNG `tab-kho`, KHÔNG dùng lại `.cat-chip`.
     //
-    // Trang Kết nối gán lại `onclick` cho MỌI `.cat-chip` trong trang để lọc danh mục dịch vụ
+    // Trang Ứng dụng gán lại `onclick` cho MỌI `.cat-chip` trong trang để lọc danh mục dịch vụ
     // (`el.querySelectorAll(".cat-chip")`). Hàng tab này nằm cùng trong `el`, nên dùng chung
     // lớp là handler của tab bị đè mất sạch: bấm tab chỉ thấy viên thuốc sáng lên rồi lưới
     // danh mục lọc lại, còn khối hiển thị thì không đổi. Mất nửa tiếng mới lần ra, vì trông
@@ -1024,20 +1028,9 @@
   const _dlFileUrl = (rel) => `/files/raw?brain=${encodeURIComponent(fbrain())}&path=${encodeURIComponent(rel)}&dl=1`;
   const _dlZipUrl = (rel) => `/files/zip?brain=${encodeURIComponent(fbrain())}&path=${encodeURIComponent(rel)}`;
   const _dlFile = (rel) => _dlGo(_dlFileUrl(rel));
-  // Tải CẢ thư mục: hỏi /files/zip?probe=1 để ĐO trước (số file + dung lượng) rồi mới nén.
-  // Nhờ vậy thư mục quá lớn báo được bằng lời, và thư mục nặng thì xin xác nhận trước khi chờ.
-  async function _dlFolder(rel, name) {
-    let d = {};
-    try {
-      const r = await fetch(_dlZipUrl(rel) + "&probe=1");
-      d = await r.json().catch(() => ({}));
-    } catch (e) { alert(window.t("cs.dl_read_err") + e.message); return; }
-    if (d.error) { alert(d.error); return; }
-    if (!d.files) { alert(window.t("cs.dl_empty", { ten: name })); return; }
-    const mb = (d.bytes || 0) / 1048576;
-    if (mb > 200 && !confirm(window.t("cs.dl_confirm", { ten: name, so: d.files, mb: mb.toFixed(0) }))) return;
-    _dlGo(_dlZipUrl(rel));
-  }
+  // Download a WHOLE folder as a .zip. The measuring first (/files/zip?probe=1), the note while the server zips and the
+  // wait for the download to start live in folder-download.js (lazy group "folderdl", 2026-12-14).
+  const _dlFolder = (rel, name) => _goiNhom("folderdl", () => window.JavisFolderDownload.start({ url: _dlZipUrl(rel), name, go: _dlGo }));
 
   // ============================================
   // Trang Tệp tin (File Manager)
@@ -1059,23 +1052,6 @@
   function _injectExtraCss() {
     if (_fmCss) return; _fmCss = true;
     const css = `
-    .fm-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
-    .fm-crumb{flex:1;min-width:160px;font-size:15px;color:var(--text3)}
-    .fm-crumb a{color:var(--link-ink);cursor:pointer;text-decoration:none} .fm-crumb a:hover{text-decoration:underline}
-    .fm-actions{display:flex;gap:6px;flex-wrap:wrap}
-    .fm-search-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
-    .fm-search{flex:1 1 360px;max-width:700px;margin:0;padding:8px 11px;border-radius:10px}
-    .fm-search input{font-size:14px}
-    .fm-search-modes{margin:0;flex:none}
-    .fm-search-meta{min-width:130px;color:var(--text3);font-size:12px}
-    .fm-search-row{cursor:pointer}
-    .fm-search-main{flex:1;min-width:0}
-    .fm-search-name{display:flex;align-items:center;gap:8px;color:var(--text);font-size:15px}
-    .fm-search-path,.fm-search-snip{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .fm-search-path{margin-top:2px;color:var(--text3);font-size:12px}
-    .fm-search-snip{margin-top:3px;color:var(--text3);font-size:12px}
-    .fm-search-kind{flex:none;color:var(--text3);font-size:11px;border:1px solid var(--hairline);border-radius:99px;padding:2px 7px}
-    .fm-search-row .fm-row-act{opacity:1}
     .fm-uplabel{cursor:pointer}
     .fm-list{display:flex;flex-direction:column;border:1px solid var(--hairline);border-radius:10px;overflow:hidden}
     .fm-row{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--surface-2);cursor:default}
@@ -1085,10 +1061,6 @@
     .fm-row.fm-target{box-shadow:inset 3px 0 0 var(--link-ink);background:rgba(120,180,255,.10);animation:fmFlash 1.7s ease}
     @keyframes fmFlash{0%,45%{background:rgba(120,180,255,.42)}100%{background:rgba(120,180,255,.10)}}
     .fm-size{color:var(--text3);font-size:13px;min-width:60px;text-align:right}
-    .fm-row-act{display:flex;gap:5px;opacity:.6;transition:.15s} .fm-row:hover .fm-row-act,.fm-row:focus-within .fm-row-act{opacity:1}
-    @media(hover:none){.fm-row-act{opacity:1}}
-    .fm-row-act button{background:var(--surface-2);border:1px solid var(--hairline);color:var(--text3);cursor:pointer;font-size:13px;padding:3px 9px;border-radius:6px;white-space:nowrap} .fm-row-act button:hover{color:var(--text-hi);border-color:rgba(120,180,255,.5)}
-    .fm-row-act button.danger:hover{color:var(--red);border-color:rgba(255,120,120,.5)}
     /* Mở file trong trang Tệp tin: trình sửa DÍNH vào đúng khung của trang, không popup nữa.
        Cùng một node #noteEditor mà trang Trò chuyện vẫn mượn - một trình sửa, một trải nghiệm. */
     .fm-edit{display:none;position:relative;min-height:0}
@@ -1188,6 +1160,7 @@
     if (document.getElementById("fmEdit")) _fmRoiTrang();
     document.body.classList.add("on-files");
     _pageLeave = _fmRoiTrang;
+    const more = `<button class="s-btn-ghost fm-more" aria-label="${window.t("cs.vt_more")}">⋯</button>`;
     el.innerHTML = `<div class="fm-page">
       <div class="cview-section fm-browse">
       <div class="fm-search-tools">
@@ -1206,12 +1179,16 @@
         <div class="fm-crumb" id="fmCrumb"></div>
         <div class="fm-actions">
           <button class="s-btn-ghost" id="fmUp">↑ ${window.t("cs.fm_up")}</button>
-          <button class="s-btn-ghost" id="fmHome" title="${window.t("cs.fm_home_title")}">${ic("house")} Brain</button>
+          <span class="fm-grp">
           <button class="s-btn-ghost" id="fmNewDir">+ ${window.t("cs.fm_new_dir")}</button>
           <button class="s-btn-ghost" id="fmNewFile">+ File</button>
           <label class="s-btn-ghost fm-uplabel">⤒ ${window.t("cs.fm_upload")}<input type="file" id="fmUpload" hidden multiple></label>
+          </span><button class="s-btn-ghost fm-more" aria-label="${window.t("ws.new_item")}">+</button>
+          <span class="fm-grp">
+          <button class="s-btn-ghost" id="fmHome" title="${window.t("cs.fm_home_title")}">${ic("house")} Brain</button>
           <button class="s-btn-ghost" id="fmZipCur" title="${window.t("cs.fm_zip_title")}">⤓ ${window.t("cs.fm_zip_btn")}</button>
-          <button class="s-btn-ghost" id="fmRefresh">↻</button>
+          <button class="s-btn-ghost" id="fmRefresh">↻<i> ${window.t("store.refresh")}</i></button>
+          </span>${more}
         </div>
       </div>
       <div id="fmFix"></div>
@@ -1221,6 +1198,16 @@
       <div class="fm-edit" id="fmEdit"></div>
     </div>`;
     const listEl = el.querySelector("#fmList"), crumbEl = el.querySelector("#fmCrumb");
+    // 2026-12-14, phone: a row's buttons, and each toolbar group, are hidden (console.css) and open as one menu from
+    // the "more" button right after them, so a file's name has the row and the toolbar is one line.
+    const FM_ICON = { fmNewDir: "folder-plus", fmNewFile: "file-text", fmHome: "house", fmZipCur: "download", fmRefresh: "refresh-cw",
+      edit: "square-pen", view: "eye", open: "external-link", ren: "pencil", dl: "download", zip: "download", del: "trash-2", loc: "folder-open" };
+    el.firstChild.onclick = (e) => {
+      const b = e.target.closest(".fm-more");
+      if (b) _vtMenu(b, [...b.previousElementSibling.querySelectorAll("button,label")].map(x => ({
+        icon: FM_ICON[x.id || x.dataset.act] || "file-up", label: x.textContent.replace(/^[^\p{L}]+/u, "").trim(),
+        danger: x.classList.contains("danger"), run: () => x.click() })));
+    };
     const searchInput = el.querySelector("#fmSearch"), searchClear = el.querySelector("#fmSearchClear");
     const searchMeta = el.querySelector("#fmSearchMeta"), missEl = el.querySelector("#fmMiss");
     const fixEl = el.querySelector("#fmFix");
@@ -1371,6 +1358,8 @@
       parts.forEach(p => { acc = acc ? acc + "/" + p : p; html += ` / <a data-p="${esc(acc)}">${esc(p)}</a>`; });
       crumbEl.innerHTML = html;
       crumbEl.querySelectorAll("a").forEach(a => a.onclick = () => load(a.dataset.p));
+      crumbEl.scrollLeft = 9e9;   // phone: one line, the folder you are in stays in view
+      crumbEl.classList.toggle("cut", crumbEl.scrollLeft > 0);
     }
     function setSearchMode(mode) {
       if (searchTimer) clearTimeout(searchTimer);
@@ -1428,7 +1417,7 @@
       const div = document.createElement("div"); div.className = "fm-row fm-search-row";
       const target = { name: it.name, ext: it.ext || "", type: "file", size: 0 };
       const editable = TEXT_EDIT_EXTS.includes(target.ext);
-      const viewable = IMG_EXTS.includes(target.ext) || target.ext === ".pdf";
+      const viewable = IMG_EXTS.includes(target.ext) || target.ext === ".pdf" || VT_DOC_EXTS.includes(target.ext);
       const match = it.match === "content"
         ? `${window.t("cs.fm_in_content")}${it.line ? " · " + window.t("cs.fm_line", { so: it.line }) : ""}`
         : window.t("cs.fm_match_name");
@@ -1439,7 +1428,7 @@
           ${it.snippet ? `<span class="fm-search-snip">${esc(it.snippet)}</span>` : ""}
         </span>
         <span class="fm-search-kind">${esc(match)}</span>
-        <span class="fm-row-act"><button data-act="open">${window.t("cs.fm_open")}</button><button data-act="dl" title="${window.t("cs.fm_dl_title")}">⤓ ${window.t("cs.fm_dl")}</button><button data-act="loc">${window.t("cs.fm_loc")}</button></span>`;
+        <span class="fm-row-act"><button data-act="open">${window.t("cs.fm_open")}</button><button data-act="dl" title="${window.t("cs.fm_dl_title")}">⤓ ${window.t("cs.fm_dl")}</button><button data-act="loc">${window.t("cs.fm_loc")}</button></span>${more}`;
       const openHit = () => {
         if (editable || viewable) moTrongTrang(it.path, target);
         else window.open(rawUrl(it.path), "_blank");
@@ -1461,7 +1450,7 @@
       const div = document.createElement("div"); div.className = "fm-row" + (it.type === "dir" ? " is-dir" : "");
       const rel = cur ? cur + "/" + it.name : it.name;
       const editable = it.type === "file" && TEXT_EDIT_EXTS.includes(it.ext);
-      const viewable = it.type === "file" && (IMG_EXTS.includes(it.ext) || it.ext === ".pdf");
+      const viewable = it.type === "file" && (IMG_EXTS.includes(it.ext) || it.ext === ".pdf" || VT_DOC_EXTS.includes(it.ext));
       let acts = "";
       if (editable) acts += `<button data-act="edit" title="${window.t("cs.fm_edit_title")}">${window.t("common.edit")}</button>`;
       else if (viewable) acts += `<button data-act="view" title="${window.t("cs.fm_view_title")}">${window.t("cs.fm_view")}</button>`;
@@ -1475,7 +1464,7 @@
       div.innerHTML = `<span class="fm-ico">${it.type === "dir" ? ic("folder") : _fileIcon(it.ext)}</span>
         <span class="fm-name">${esc(it.name)}</span>
         <span class="fm-size">${it.type === "dir" ? "" : _humanSize(it.size)}</span>
-        <span class="fm-row-act">${acts}</span>`;
+        <span class="fm-row-act">${acts}</span>${more}`;
       // Click TÊN: thư mục → mở vào; ảnh/pdf/text → xem trước; file khác → mở tab mới.
       const nameGo = it.type === "dir" ? () => load(rel)
         : (editable || viewable) ? () => moTrongTrang(rel, it)
@@ -1536,12 +1525,7 @@
     el.querySelector("#fmUp").onclick = () => { if (upTarget !== null && upTarget !== undefined) load(upTarget); };
     el.querySelector("#fmHome").onclick = () => load(undefined);   // undefined = về brain (điểm vào mặc định)
     el.querySelector("#fmRefresh").onclick = () => load(cur);
-    el.querySelector("#fmZipCur").onclick = async (e) => {
-      const b = e.currentTarget, old = b.textContent;
-      b.textContent = window.t("cs.fm_zipping"); b.disabled = true;
-      try { await _dlFolder(cur, cur.split("/").pop() || "brain"); }
-      finally { b.textContent = old; b.disabled = false; }
-    };
+    el.querySelector("#fmZipCur").onclick = () => _dlFolder(cur, cur.split("/").pop() || "brain");
     el.querySelector("#fmNewDir").onclick = async () => {
       const done = await _askFileName({ title: window.t("cs.fm_new_dir_title"), saveLabel: window.t("cs.fm_create_do") }, (n) => {
         const fd = new FormData(); fd.append("brain", fbrain()); fd.append("path", cur); fd.append("name", n);
@@ -1609,7 +1593,7 @@
   // button also stays on its own beside it (owner: "bị thiếu nút cài file zip rồi"). Phone: the left column becomes a
   // row of chips, "+" floats in the corner and the drawer slides up from the bottom.
   // ============================================
-  // The left-column choice survives leaving the page and coming back. The Connections page sets it to "machine" when it
+  // The left-column choice survives leaving the page and coming back. The Apps page sets it to "machine" when it
   // sends someone here because Playwright has no browser (nhacCongCuThieu).
   let _plView = "all";
   // Polls /tools/optional only while a download runs, so the progress line moves.
@@ -5600,7 +5584,7 @@
         : String(e) };
     } finally { if (timer) clearTimeout(timer); }
   }
-  // ==== Trang Kết nối: kho connector + đa tài khoản (qua MCP hub) ====
+  // ==== Trang Ứng dụng: kho connector + đa tài khoản (qua MCP hub) ====
   const PERM_META = {
     readonly: { key: "cs.cn_perm_readonly", color: "var(--link-ink)" },
     safe: { key: "cs.cn_perm_safe", color: "var(--warn-ink)" },
@@ -5656,7 +5640,7 @@
     window.JavisNapCham.goi("oauthpaste", () => window.JavisOauthPaste.open(() => { if (el) renderConnect(el); }));
     return true;
   }
-  // Shared from the start, not only once the Connections page has been opened: the brain backup box on the
+  // Shared from the start, not only once the Apps page has been opened: the brain backup box on the
   // Self-learning page (backup-link.js) opens the GitHub sign-in and its repo picker in this same dialog.
   window.JavisConnModal = { open: connModal, head: mHead, close: closeConnModal };
   function permChip(p) {
@@ -5676,64 +5660,21 @@
     }
     return Icons.has(src) ? ic(src) : esc(src);
   }
-  function connChip(c) {
-    return '<button class="conn-chip' + (c.enabled ? "" : " off") + '" data-conn="' + c.id + '">'
-      + '<span class="cdot' + (c.enabled ? " on" : "") + '">●</span> ' + esc(c.label || c.name || "?")
-      + (c.is_default ? ' <span class="cstar">' + ic("star", { cls: "ic-fill" }) + '</span>' : "") + " " + permChip(c.perm) + '</button>';
-  }
+  // The view state of the account rows of the Apps page (connect-accounts.js draws them). It lives here
+  // because the list is redrawn after each health check, each search keystroke and each tick.
+  const _accView = { open: {}, picked: {}, health: {}, loaded: false, q: "" };
 
-  // ── Connection health: chip dots from /connect/health + Reconnect button. `checked_at` is Unix seconds. ──
-  function _lucNao(ts) {
-    const s = Math.max(0, Math.floor(Date.now() / 1000 - Number(ts || 0)));
-    if (s < 60) return window.t("noti.ago_now");
-    if (s < 3600) return window.t("noti.ago_min", { count: Math.floor(s / 60) });
-    if (s < 86400) return window.t("noti.ago_hour", { count: Math.floor(s / 3600) });
-    return window.t("noti.ago_day", { count: Math.floor(s / 86400) });
-  }
-
+  // ── Connection health: /connect/health feeds the account rows (dots, Reconnect). ──
   let _healthTimer = null;
-  async function refreshConnHealth(el, conns, byId) {
+  // Fetches /connect/health into the row view, then lets the page redraw its account rows: dots, the accounts to fix
+  // (sorted first, with Reconnect on the row) and each card's count line all come from the state reading in connect-accounts.js.
+  async function refreshConnHealth(el, redraw) {
     if (!document.body.contains(el)) { clearInterval(_healthTimer); _healthTimer = null; return; }
     let h = {};
     try { h = (await (await fetch("/connect/health")).json()).health || {}; } catch (e) { return; }
-    el.querySelectorAll(".conn-chip[data-conn]").forEach(chip => {
-      const dot = chip.querySelector(".cdot");
-      if (!dot) return;
-      if (chip.classList.contains("off")) { chip.title = window.t("cs.cn_h_off"); return; }
-      const rec = h[chip.dataset.conn];
-      dot.classList.remove("hok", "herr", "hunk");
-      if (!rec) { dot.classList.add("hunk"); chip.title = window.t("cs.cn_h_unchecked"); return; }
-      let when = rec.checked_at ? " · " + window.t("cs.cn_h_checked") + " " + _lucNao(rec.checked_at) : "";
-      if (rec.expiry_note) when += " · " + rec.expiry_note;   // a sign-in Javis cannot renew (#1926, oauth_expiry.py)
-      if (rec.ok) {
-        dot.classList.add("hok");
-        chip.title = window.t("cs.cn_h_ok", { so: rec.tools || 0 }) + when;
-      } else if (rec.kind === "starting") {
-        // Still in its first start (often an npx download): not an error yet, so amber, not red.
-        dot.classList.add("hunk");
-        chip.title = (rec.message || window.t("cs.cn_h_unchecked")) + when;
-      } else {
-        dot.classList.add("herr");
-        chip.title = (rec.message || window.t("app.err_cap")) + when;
-      }
-    });
-    // Connection chết vì HẾT PHIÊN ĐĂNG NHẬP → nút sửa ngay trên card, khỏi mò vào menu
-    el.querySelectorAll(".conn-fix").forEach(b => b.remove());
-    (conns || []).forEach(c => {
-      const rec = h[c.id];
-      // A link connection the owner added and that answers 401 gets Sign in, also while it is off: chat leaves it off
-      // until the first sign-in (javis_add_mcp), and an expired chat link must not strand it there.
-      const own = (c.connector_id || "custom") === "custom" && !!c.url && rec && !rec.ok && rec.kind === "auth";
-      if (!rec || !(c.enabled || own) || !((!rec.ok && rec.kind === "auth") || rec.expires_soon)) return;
-      const chip = el.querySelector('.conn-chip[data-conn="' + c.id + '"]');
-      if (!chip) return;
-      const fix = document.createElement("button");
-      fix.className = "conn-chip conn-fix";
-      fix.innerHTML = own ? ic("log-in") + " " + esc(window.t("cs.cn_sign_in")) + " " + esc(c.label || "")
-        : ic("repeat") + " " + esc(window.t("cs.cn_reconnect")) + " " + esc(c.label || "");
-      fix.onclick = () => own ? signInOwn(el, c) : reconnectAccount(el, c, byId[c.connector_id]);
-      chip.after(fix);
-    });
+    _accView.health = h;
+    _accView.loaded = true;
+    if (redraw) redraw();
   }
 
   // Sign in on a link connection the owner added (card button): browser sign-in when the server offers MCP OAuth, its
@@ -5843,23 +5784,6 @@
       window.addEventListener("focus", () => renderConnect(el), { once: true });
     };
   }
-  function connectorCard(con, conns) {
-    const chips = conns.map(connChip).join("")
-      + '<button class="conn-chip add" data-addacc="' + esc(con.id) + '">＋ ' + esc(window.t("cs.cn_add_account")) + '</button>';
-    // Catalog descriptions run up to ~320 chars: two clamped lines, the full text in (i) (0.214.0).
-    const dai = (con.description || "").length > 100;
-    return '<div class="prov-card conn-card">'
-      + '<div class="prov-head"><span class="conn-ico">' + iconInner(con) + '</span>'
-      + '<div class="prov-info"><div class="prov-name">' + esc(con.name || con.id) + (dai ? infoBtn() : "") + '</div>'
-      + '<div class="prov-status j-clamp2">' + esc(con.description || "") + '</div>'
-      + (dai ? infoBody(esc(con.description)) : "")
-      + (con.guide_url ? '<a class="cat-doc" href="' + esc(safeHref(con.guide_url))
-          + '" target="_blank" rel="noopener">' + esc(window.t("cs.cn_guide_github")) + ' ↗</a>' : "")
-      + '</div></div>'
-      + '<div class="conn-accounts">' + chips + '</div>'
-      + '</div>';
-  }
-
   // Tên danh mục trong catalog là tiếng Việt và là KHOÁ lọc (`data-cat`), nên chỉ dịch lúc vẽ
   // chip/nhãn; xem `JavisI18n.catLabel`. Không có bộ dịch (test chạy tách file) thì giữ nguyên.
   function nhanDanhMuc(x) {
@@ -6322,20 +6246,25 @@
     };
   }
 
+  // `c` is one account, or the list ticked on a card (the bulk bar): the same box, each account saved in turn.
   function openPermPicker(el, c, con) {
+    const list = Array.isArray(c) ? c : [c];
+    const who = list.length > 1 ? window.t("cs.cn_account_n", { so: list.length }) : (list[0].label || "");
     const DESC = { readonly: "cs.cn_pd_readonly", safe: "cs.cn_pd_safe", full: "cs.cn_pd_full" };
     const opts = ["readonly", "safe", "full"].map(p =>
       '<button class="conn-menu-btn" data-p="' + p + '">' + permChip(p) + ' <span class="mp-note">' + esc(window.t(DESC[p])) + '</span></button>').join("");
-    const m = connModal(mHead(esc(window.t("cs.cn_perm_head")) + " " + esc(c.label || "")) + '<div class="conn-menu">' + opts + '</div>'
+    const m = connModal(mHead(esc(window.t("cs.cn_perm_head")) + " " + esc(who)) + '<div class="conn-menu">' + opts + '</div>'
       + '<div class="mp-foot"><button class="mp-btn" data-act="close">' + esc(window.t("common.cancel")) + '</button></div>');
     m.querySelectorAll("[data-p]").forEach(b => b.onclick = async () => {
       const p = b.dataset.p;
-      if (p === "full") return openFullAck(el, c, con);
-      await postJson("/connect/update", { id: c.id, perm: p });
+      if (p === "full") return openFullAck(el, list, con);
+      for (const x of list) await postJson("/connect/update", { id: x.id, perm: p });
+      if (Array.isArray(c)) list.forEach(x => delete _accView.picked[x.id]);   // came from the bulk bar
       closeConnModal(); renderConnect(el);
     });
   }
   function openFullAck(el, c, con) {
+    const list = Array.isArray(c) ? c : [c];
     const text = (con && con.risk) ? con.risk : window.t("cs.cn_full_risk");
     const m = connModal(mHead(WARN_ICON + " " + esc(window.t("cs.cn_full_head")))
       + '<div class="conn-form"><div class="conn-risk">' + esc(text) + '</div>'
@@ -6343,17 +6272,19 @@
       + '<div class="mp-foot"><button class="mp-btn" data-act="close">' + esc(window.t("common.cancel")) + '</button><button class="mp-btn primary" id="ackGo" disabled>' + esc(window.t("cs.cn_full_btn")) + '</button></div>');
     m.querySelector("#ackChk").onchange = (e) => { m.querySelector("#ackGo").disabled = !e.target.checked; };
     m.querySelector("#ackGo").onclick = async () => {
-      await postJson("/connect/update", { id: c.id, perm: "full" });
+      for (const x of list) await postJson("/connect/update", { id: x.id, perm: "full" });
+      if (Array.isArray(c)) list.forEach(x => delete _accView.picked[x.id]);   // came from the bulk bar
       closeConnModal(); renderConnect(el);
     };
   }
-
   function openAccountMenu(el, c, con, ctx) {
     // A custom API connection (catalog `internal` http_api) shows its API map first: api-map-menu.js, loaded with
     // this page's lazy group "packs".
     const apiMap = window.JavisApiMap ? window.JavisApiMap.html(con) : "";
+    // The row's status sentence (what the health check said, and when). A phone has no tooltip to read it from.
+    const status = window.JavisConnAccounts.title(c, _accView.health[c.id], _accView.loaded);
     const m = connModal(mHead(esc(c.label || window.t("cs.cn_account_fallback")))
-      + '<div class="conn-menu">' + apiMap
+      + '<div class="conn-menu">' + (status ? '<div class="mp-note acc-menu-st">' + esc(status) + '</div>' : "") + apiMap
       + ((c.connector_id || "custom") === "custom"
           ? '<button class="conn-menu-btn" data-m="edit">' + ic("settings") + ' ' + esc(window.t("cs.mf_menu_edit")) + '</button>' : "")
       + '<button class="conn-menu-btn" data-m="test">' + ic("rotate-cw") + ' ' + esc(window.t("cs.cn_menu_test")) + '</button>'
@@ -6602,12 +6533,18 @@
             + '<div class="amb-off-list" hidden>' + off.map(s => ambientCard(s, kind)).join("") + '</div>'
           : "");
   }
-  // Tab đang mở của trang Kết nối. Để NGOÀI renderConnect vì trang tự vẽ lại sau mỗi lần
+  // Tab đang mở của trang Ứng dụng. Để NGOÀI renderConnect vì trang tự vẽ lại sau mỗi lần
   // đấu, ngắt hay gỡ dịch vụ - giữ trong hàm thì mỗi thao tác lại quăng người dùng về tab đầu.
   let _mcpTab = "danoi";
 
   async function renderConnect(el) {
     el.innerHTML = `<div class="pg-loading pg-page">${esc(t("common.loading"))}</div>`;
+    // 2026-12-14: the account rows are drawn by connect-accounts.js (lazy group "packs"). The page has waited for
+    // that group before it is drawn; a redraw from elsewhere (the window gets focus after a sign-in) waits here.
+    if (!window.JavisConnAccounts && window.JavisNapCham) await window.JavisNapCham.cho("packs");
+    const A = window.JavisConnAccounts;
+    // The file did not arrive (nap-cham.js reports a failed file as done): say so, like the other lazy pages.
+    if (!A) { el.innerHTML = placeholder("mcp", window.t("cs.mod_not_ready", { ten: "connect-accounts.js" })); return; }
     let d;
     try { d = await (await fetch("/connect/catalog")).json(); } catch (e) { el.innerHTML = placeholder("mcp", window.t("cs.cn_load_err")); return; }
     const conns = d.connections || [];
@@ -6636,8 +6573,12 @@
     }
     const groups = {};
     conns.forEach(c => { const k = c.connector_id || "custom"; (groups[k] = groups[k] || []).push(c); });
-    const connectedHtml = Object.keys(groups).map(cid =>
-      connectorCard(byId[cid] || { id: cid, name: cid, icon: "plug" }, groups[cid])).join("");
+    // Ticks of accounts that no longer exist go; the query starts empty with the search box.
+    const view = _accView;
+    Object.keys(view.picked).forEach(id => { if (!conns.some(c => c.id === id)) delete view.picked[id]; });
+    view.q = "";
+    const conOf = (cid) => byId[cid] || { id: cid, name: cid, icon: "plug" };
+    const connectedHtml = A.cards(groups, conOf, view);
     const cats = Array.from(new Set(cat.map(c => c.category || "Khác")));
     const removed = d.removed || [];
     const orphans = d.orphans || [];
@@ -6819,19 +6760,22 @@
       else alert((r && r.error) || window.t("cs.cn_reinstall_err"));
     });
     // Sức khoẻ kết nối: tô ngay khi mở trang + làm tươi mỗi 60s (tự dừng khi rời trang)
-    clearInterval(_healthTimer);
-    refreshConnHealth(el, conns, byId);
-    _healthTimer = setInterval(() => refreshConnHealth(el, conns, byId), 60000);
     const isFirst = conns.length === 0;
     const ctx = { conns: conns, byId: byId };   // cho flow biết tài khoản sẵn có (dùng lại key, đếm đã nối)
+    // The account rows (connect-accounts.js) are wired once on the list; the page lends its own actions.
+    const rows = A.wire(document.getElementById("connList"), {
+      el: el, view: view, conns: conns, groups: groups, byId: byId, conOf: conOf, ctx: ctx,
+      add: openAddFlow, menu: openAccountMenu, signIn: signInOwn, reconnect: reconnectAccount, perm: openPermPicker,
+      reload: () => renderConnect(el),
+    });
+    const drawAccounts = rows.draw;
+    // Health: painted when the page opens, refreshed every 60s (stops when the page is left).
+    clearInterval(_healthTimer);
+    refreshConnHealth(el, rows.onHealth);
+    _healthTimer = setInterval(() => refreshConnHealth(el, rows.onHealth), 60000);
     el.querySelectorAll("[data-connect]").forEach(b => b.onclick = () => openAddFlow(el, byId[b.dataset.connect], isFirst, ctx));
-    el.querySelectorAll("[data-addacc]").forEach(b => b.onclick = () => openAddFlow(el, byId[b.dataset.addacc], false, ctx));
     el.querySelectorAll("[data-groupopen]").forEach(b => b.onclick = () =>
       openGroupPicker(el, b.dataset.groupopen, cat.filter(c => c.group === b.dataset.groupopen), ctx, isFirst));
-    el.querySelectorAll("[data-conn]").forEach(b => b.onclick = () => {
-      const c = conns.find(x => x.id === b.dataset.conn);
-      if (c) openAccountMenu(el, c, byId[c.connector_id], ctx);
-    });
     const applyFilter = () => {
       const q = (document.getElementById("catQ").value || "").toLowerCase();
       const onChip = el.querySelector(".cat-chip.on");
@@ -6845,15 +6789,16 @@
     document.getElementById("catQ").oninput = applyFilter;
     // Search on the Connected tab: service name, account labels and the built-in sources that
     // are loaded. Typing opens the built-in section so a match there is not hidden in a fold.
+    // The service cards (#connList .conn-card) are redrawn for the query: a service that matches stays whole, any
+    // other shows only its matching accounts, with or without accents. Ticks do not outlive the query they were
+    // made under, and a ticked row is always drawn (accPlan), so a bulk action never reaches a row that is not
+    // on screen.
     function filterConnected() {
       const qEl = document.getElementById("connQ");
       const q = qEl ? qEl.value.trim().toLowerCase() : "";
-      let hits = 0;
-      el.querySelectorAll("#connList .conn-card").forEach(card => {
-        const okQ = !q || card.textContent.toLowerCase().includes(q);
-        card.style.display = okQ ? "" : "none";
-        if (okQ) hits++;
-      });
+      if (A.fold(q) !== A.fold(view.q)) view.picked = {};
+      view.q = q;
+      let hits = drawAccounts();
       el.querySelectorAll("#ambWrap .amb-card").forEach(card => {
         const okQ = !q || (card.textContent + " " + (card.title || "")).toLowerCase().includes(q);
         card.style.display = okQ ? "" : "none";
@@ -6932,7 +6877,7 @@
   // `npx ...`) là tự điền; key nhập theo từng dòng tên + giá trị; lưu xong kiểm tra luôn.
   // Phần đọc cấu hình nằm ở mcp-form-parse.js (thuần, có test node).
   function openMcpForm(el, server) {
-    // mcp-form-parse.js loads with the lazy group "packs" (2026-12-13). The Connections page has waited for it before
+    // mcp-form-parse.js loads with the lazy group "packs" (2026-12-13). The Apps page has waited for it before
     // any button here exists; this is the net for a call that comes another way.
     if (!window.JavisMcpParse && window.JavisNapCham && !window.JavisNapCham.daXong("packs")) {
       window.JavisNapCham.cho("packs").then(() => { if (window.JavisMcpParse) openMcpForm(el, server); });
@@ -8102,7 +8047,7 @@
   }
 
   // ---- Token API (CLI, scripts) ----
-  // 2026-11-09 (owner): moved from the Account page to the Integrations page ("Tích hợp"), tab Token API. A token is a door for
+  // 2026-11-09 (owner): moved from the Account page to the Webhook & API page, tab Token API. A token is a door for
   // another program (the `javis` CLI, a script, cron) to call Javis, like a webhook, not part of the owner's own sign-in.
   function renderTokenPanel(box) {
     if (!box) return;
@@ -8613,7 +8558,6 @@
   function _injectChatCss() {
     if (document.getElementById("cp-css")) return;
     const css = `
-    body.on-chat .cview-head{ display:none; }
     body.on-chat .cview-body{ padding:0; overflow:hidden; }
     /* Ẩn hẳn THÂN HUD (metrics/graph/panels) khi ở tab chat. cview fade-in 200ms của Alpine
        + canvas WebGL bị đẩy lớp compositing có thể để lộ HUD phía sau (loé orb) lúc mở tab. Giữ
@@ -9146,10 +9090,10 @@
     Alpine.store("nav", {
       active: "home",
       items: RAIL_ITEMS,
-      opened: railOpenSaved(),   // { group id: true|false }
-      // "openGroup = label" (a page opened) reveals its group for this visit, never against a fold made by hand.
+      opened: railOpenSaved(),   // id of the one open group, "" when every group is folded
+      // "openGroup = label" (a page opened) reveals its group, which folds the others like a tap on its header does.
       get openGroup() { return ""; },
-      set openGroup(label) { const g = railGroupByLabel(label); if (g && !(g.id in this.opened)) this.opened[g.id] = true; },
+      set openGroup(label) { const g = railGroupByLabel(label); if (g && this.opened !== g.id) this.setOpen(g.id); },
       collapsed: (() => { try { return localStorage.getItem("javis_rail_collapsed") === "1"; } catch (e) { return false; } })(),
       collapseIcon: COLLAPSE_ICON,
       // Alpine không biết từ điển i18n đổi (nó là object thuần), nên phải có một biến
@@ -9165,14 +9109,18 @@
       get meta() { void this.i18nTick; return VIEW_META[this.active] || VIEW_META.home; },
       isOpen(label) {
         const g = railGroupByLabel(label);
-        return !!g && (g.id in this.opened ? !!this.opened[g.id] : RAIL_OPEN_DEFAULT.includes(g.id));
+        return !!g && this.opened === g.id;
       },
       toggleGroup(label, force) {
         const g = railGroupByLabel(label);
         if (!g) return;
-        this.opened[g.id] = force === undefined ? !this.isOpen(label) : !!force;
-        const o = railOpenSaved(); o[g.id] = this.opened[g.id];
-        try { localStorage.setItem(RAIL_OPEN_KEY, JSON.stringify(o)); } catch (e) {}
+        const open = force === undefined ? !this.isOpen(label) : !!force;
+        if (open) { if (this.opened !== g.id) this.setOpen(g.id); }
+        else if (this.opened === g.id) this.setOpen("");
+      },
+      setOpen(id) {
+        this.opened = id;
+        try { localStorage.setItem(RAIL_OPEN_KEY, id); } catch (e) {}
       },
       toggleCollapsed() {   // thu/mở sidebar: thu → chỉ còn icon; mở → đầy chữ. Nhớ lựa chọn qua localStorage.
         this.collapsed = !this.collapsed;
@@ -9194,6 +9142,8 @@
   // ============================================================
   const VT_IMG_EXTS = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico"];
   const VT_FRAME_EXTS = [".pdf"];   // trình duyệt tự hiện được -> xem tại chỗ, không mời tải về
+  // 2026-12-14: viewed inside Javis (doc-view.js), no longer a download card.
+  const VT_DOC_EXTS = [".xlsx", ".xlsm", ".docx"];
   const VT_TEXT_EXTS = [".md", ".txt", ".json", ".yaml", ".yml", ".csv", ".js", ".ts", ".py",
     ".html", ".css", ".toml", ".ini", ".log", ".sh", ".bat", ".xml", ".svg", ".env"];
   let _vtHome = "";            // đường dẫn (theo trần duyệt) của gốc brain
@@ -10345,11 +10295,20 @@
     // 0.332.0 (owner, phone): Safari on an iPhone grows a PDF iframe to the whole document, so scrolling
     // through it carried the toolbar (and its close button) off the top with no way back. The PDF now
     // scrolls inside its own box, and on a phone a round close button floats over it (.pdf-float-close).
-    if (VT_FRAME_EXTS.includes(ext)) {
-      body.innerHTML = `<div class="ne-pdf"><iframe class="ne-frame" src="${_vtRaw(rel)}"></iframe></div>` +
-        `<button type="button" class="pdf-float-close" title="${esc(window.t("cs.ne_close"))}" aria-label="${esc(window.t("cs.ne_close"))}">${X_ICON}</button>`;
-      body.querySelector(".pdf-float-close").onclick = closeNote;
-      _neCommonBtns(actions, rel, it); _vtMarkActive(null); return;
+    // 2026-12-14 (owner): Excel, Word and PDF are drawn by doc-view.js (lazy group "docview"): a grid, a reading page,
+    // and for a PDF the browser's own viewer in its scrolling box (0.332.0) or, where a browser has none, its text.
+    if (VT_DOC_EXTS.includes(ext) || VT_FRAME_EXTS.includes(ext)) {
+      const draw = (mode) => {
+        actions.innerHTML = ""; body.className = "ne-body";
+        body.innerHTML = `<div class="dv"><div class="vt-info" style="padding:16px">${esc(window.t("cs.ne_opening"))}</div></div>`;
+        const host = body.firstChild;
+        _neCommonBtns(actions, rel, it); _vtMarkActive(null);
+        _goiNhom("docview", () => host.isConnected && window.JavisDocView.open({ host, body, actions, mode, draw, rel, ext,
+          brain: fbrain(), name: it.name || rel, icon: _fileIcon(ext), rawUrl: _vtRaw(rel), dlUrl: _vtRaw(rel, 1),
+          close: closeNote, closeIcon: X_ICON, missing: () => _neRenderMissing(body, actions, rel, it) }))
+          .catch(() => { if (host.isConnected) { actions.innerHTML = ""; _neRenderDownload(body, actions, rel, it); } });
+      };
+      draw(""); return;
     }
     if (VT_TEXT_EXTS.includes(ext)) {
       body.innerHTML = `<div class="vt-info" style="padding:16px">${esc(window.t("cs.ne_opening"))}</div>`;
@@ -10795,6 +10754,8 @@
     esc, infoBtn, infoBody, WARN_ICON, OK_ICON, SAVE_ICON, UPD_WAIT_MS, UPD_LONG_MS, AC_TAB_KEY,
     toast, saveSetting, navigateTo, freshSettings, parkQuickSet, recomputeGraph, renderPage, fbrain,
     uiLangChoices, uiLangForServer, _taiLaiKhiSan, _updCause, _goiNhom, _injectExtraCss,
+    // 2026-12-14: what connect-accounts.js (the account rows of the Apps page) borrows.
+    X_ICON, PERM_META, iconInner, safeHref, connModal, mHead, closeConnModal, postJson,
     renderGen: () => _renderGen,
     setSettings: (v) => { _settings = v; },
     setGraphEnabled: (v) => { graphEnabled = v; },
