@@ -1444,7 +1444,7 @@
   function ibPatch(toBottom) {
     var root = state.root, box = root && root.querySelector(".ib3");
     if (!box) { ibKeepDraft(); draw(); return; }
-    var cnt = box.querySelector(".ib-cnt-n"); if (cnt) cnt.textContent = (state.ib.total || 0).toLocaleString("vi-VN") + " hội thoại";
+    var cnt = box.querySelector(".mk-cnt-n"); if (cnt) cnt.textContent = (state.ib.total || 0).toLocaleString("vi-VN") + " hội thoại";
     var l = box.querySelector(".ib-list"), h = ibListHtml();
     if (l && l.getAttribute("data-h") !== h) { var st = l.scrollTop; l.innerHTML = h; l.setAttribute("data-h", h); l.scrollTop = st; ibBindList(box); }
     var r = box.querySelector(".ib-r");
@@ -1509,8 +1509,8 @@
   function custName(c) { return (c && (c.customer_name || c.title)) || "Khách"; }
   function phoneOf(c) { return (c && (c.contact || c.customer_phone || c.phone)) || ""; }
   function tagChips(tags, max) {
-    tags = tags || []; var more = tags.length > max ? '<i class="ib-tg more">+' + (tags.length - max) + "</i>" : "";
-    return tags.slice(0, max).map(function (t) { return '<i class="ib-tg" style="--tc:' + esc(t.color || "#888") + '">' + esc(t.name) + "</i>"; }).join("") + more;
+    tags = tags || []; var more = tags.length > max ? '<i class="mk-tg more">+' + (tags.length - max) + "</i>" : "";
+    return tags.slice(0, max).map(function (t) { return '<i class="mk-tg" style="--tc:' + esc(t.color || "#888") + '">' + esc(t.name) + "</i>"; }).join("") + more;
   }
 
   function ibHead() {
@@ -1528,7 +1528,7 @@
       '<button class="ib-ibtn' + (state.ib.acc ? " on" : "") + '" data-ib="acc" title="Chọn kênh: ' + esc(ibAccLabel(state.ib.acc)) + '">' + ic("layers") + "</button>" +
       '<button class="ib-ibtn' + (state.ib.tag ? " on" : "") + '" data-ib="filter" title="Lọc theo thẻ">' + ic("sliders-horizontal") + "</button></div>" +
       '<div class="ib-chips">' + chips + "</div>" +
-      '<div class="ib-cnt"><span><span class="ib-cnt-n">' + (state.ib.total || 0).toLocaleString("vi-VN") + " hội thoại</span> · " + esc(ibAccLabel(state.ib.acc)) + (tagOn ? " · #" + esc(tagOn.name) : "") + "</span>" +
+      '<div class="mk-cnt"><span><span class="mk-cnt-n">' + (state.ib.total || 0).toLocaleString("vi-VN") + " hội thoại</span> · " + esc(ibAccLabel(state.ib.acc)) + (tagOn ? " · #" + esc(tagOn.name) : "") + "</span>" +
       '<select id="ibSort"><option value="">Mới nhất</option><option value="waiting"' + (state.ib.sort === "waiting" ? " selected" : "") + ">Chờ lâu nhất</option></select></div>" +
       '<div class="ib-list">' + ibListHtml() + "</div></aside>" +
       '<section class="ib-r" data-conv="' + esc(state.ib.conv || "") + '">' + ibRightHtml() + "</section>" +
@@ -1543,7 +1543,7 @@
       return '<button class="ib-c' + (c.id === state.ib.conv ? " on" : "") + (c.unread_count ? " unread" : "") + '" data-conv="' + c.id + '">' + avatar(name, c.customer_external_id || c.id) +
         '<span class="ib-cm"><span class="ib-c1"><b>' + esc(name) + "</b><time>" + esc(ibTime(c.last_message_at)) + "</time></span>" +
         '<span class="ib-c2"><span class="ib-pv">' + esc(who + ibPreview(c).slice(0, 90)) + "</span>" + (c.unread_count ? '<i class="ib-un">' + (c.unread_count > 99 ? "99+" : c.unread_count) + "</i>" : "") + "</span>" +
-        '<span class="ib-c3">' + chanChip(c.channel || a.channel) + (multi ? '<span class="ib-acc">' + esc(a.label || c.channel_title || "") + "</span>" : "") + mode + (asgOf(c) ? '<i class="ib-asg">' + esc(STAFF && asgOf(c) === STAFF.id ? "Tôi" : (c.assignee_name || asgName(asgOf(c)))) + "</i>" : "") + tagChips(c.tags, 2) + (c.pinned ? '<i class="ib-pin">★</i>' : "") + "</span></span></button>";
+        '<span class="ib-c3">' + chanChip(c.channel || a.channel) + (multi ? '<span class="mk-acc">' + esc(a.label || c.channel_title || "") + "</span>" : "") + mode + (asgOf(c) ? '<i class="ib-asg">' + esc(STAFF && asgOf(c) === STAFF.id ? "Tôi" : (c.assignee_name || asgName(asgOf(c)))) + "</i>" : "") + tagChips(c.tags, 2) + (c.pinned ? '<i class="ib-pin">★</i>' : "") + "</span></span></button>";
     }).join("");
     if (!rows) return '<div class="mkt-empty-list">' + (state.ib.q || state.ib.chip && state.ib.chip !== "all" || state.ib.tag ? "Không có hội thoại khớp bộ lọc." : "Chưa có tin nhắn nào ở kênh này.") + "</div>";
     if (state.ib.items.length >= (state.ib.limit || 60) && (state.ib.limit || 60) < 500) rows += '<button class="ib-more" data-ib="more">Tải thêm hội thoại</button>';
@@ -1628,7 +1628,7 @@
   function ibInfoHtml() {
     var c = state.ib.cur; if (!c || !state.ib.conv) return '<div class="ib-empty">Chọn hội thoại để xem thông tin khách.</div>';
     var a = ibAccOf(c), ad = (c.metadata || {}).ad;
-    var tags = (c.tags || []).map(function (t) { return '<i class="ib-tg" style="--tc:' + esc(t.color || "#888") + '">' + esc(t.name) + '<b data-untag="' + t.id + '" title="Gỡ thẻ">×</b></i>'; }).join("");
+    var tags = (c.tags || []).map(function (t) { return '<i class="mk-tg" style="--tc:' + esc(t.color || "#888") + '">' + esc(t.name) + '<b data-untag="' + t.id + '" title="Gỡ thẻ">×</b></i>'; }).join("");
     return '<div class="ii-hd">' + avatar(custName(c), c.customer_external_id || c.id, "lg") + "<b>" + esc(custName(c)) + "</b><small>" + chanChip(c.channel || a.channel) + " " + esc(a.label || "") + "</small></div>" +
       '<section><h4>Liên hệ</h4><label>Số điện thoại<input data-ct="phone" value="' + esc(phoneOf(c)) + '" placeholder="Chưa có" inputmode="tel"></label><label>Email<input data-ct="email" value="' + esc(c.email || "") + '" placeholder="Chưa có" inputmode="email"></label></section>' +
       (a.client_name ? "<section><h4>Thuộc khách hàng</h4><p>" + esc(a.client_name) + "</p></section>" : "") +
@@ -1668,7 +1668,7 @@
   function popFilter(btn) {
     var tags = state.ib.tags || [];
     var html = '<div class="pp-h">Lọc theo thẻ</div><button class="pp-i' + (!state.ib.tag ? " on" : "") + '" data-t="0"><span>Mọi thẻ</span></button><div class="pp-scroll">' +
-      tags.map(function (t) { return '<button class="pp-i' + (state.ib.tag === t.id ? " on" : "") + '" data-t="' + t.id + '"><span><i class="ib-dot" style="--tc:' + esc(t.color || "#888") + '"></i>' + esc(t.name) + "</span><small>" + (t.count || 0) + "</small></button>"; }).join("") + "</div>" +
+      tags.map(function (t) { return '<button class="pp-i' + (state.ib.tag === t.id ? " on" : "") + '" data-t="' + t.id + '"><span><i class="mk-dot" style="--tc:' + esc(t.color || "#888") + '"></i>' + esc(t.name) + "</span><small>" + (t.count || 0) + "</small></button>"; }).join("") + "</div>" +
       (tags.length ? "" : '<p class="pp-note">Chưa có thẻ. Mở một hội thoại và bấm nút Gắn thẻ để tạo.</p>');
     popOpen(btn, html, function (p) { p.querySelectorAll("[data-t]").forEach(function (b) { b.onclick = function () { state.ib.tag = +b.getAttribute("data-t") || 0; state.ib.limit = 60; popClose(); draw(); ibList(); }; }); });
   }
@@ -1677,7 +1677,7 @@
     var c = state.ib.cur; if (!c) return;
     var on = {}; (c.tags || []).forEach(function (t) { on[t.id] = 1; });
     var html = '<div class="pp-h">Gắn thẻ cho ' + esc(custName(c)) + '</div><div class="pp-scroll">' + (state.ib.tags || []).map(function (t) {
-      return '<button class="pp-i' + (on[t.id] ? " on" : "") + '" data-tg="' + t.id + '"><span><i class="ib-dot" style="--tc:' + esc(t.color || "#888") + '"></i>' + esc(t.name) + "</span><small>" + (on[t.id] ? "✓" : "") + "</small></button>";
+      return '<button class="pp-i' + (on[t.id] ? " on" : "") + '" data-tg="' + t.id + '"><span><i class="mk-dot" style="--tc:' + esc(t.color || "#888") + '"></i>' + esc(t.name) + "</span><small>" + (on[t.id] ? "✓" : "") + "</small></button>";
     }).join("") + '</div><div class="pp-new"><input placeholder="Tên thẻ mới (VD: Quan tâm học phí)" maxlength="40"><button class="mkt-btn sm pri">Tạo</button></div>';
     popOpen(btn, html, function (p) {
       p.querySelectorAll("[data-tg]").forEach(function (b) { b.onclick = function () { var id = +b.getAttribute("data-tg"); ibSetTag(id, !on[id]).then(function () { popClose(); }); }; });
@@ -2242,8 +2242,8 @@
       '<a class="mkt-btn" href="/ext/star-clients/" target="_blank">' + ic("link") + ' Gắn kênh cho khách hàng</a><button class="mkt-btn pri" data-kn="add">' + ic("plus") + " Kết nối kênh mới</button>");
     if (!state.kn.loaded) return head + '<div class="mkt-loading">Đang tải…</div>';
     var acc = ibAccounts(), ch = state.kn.ch || {};
-    var card = function (icon, name, sub, ok, extra) { return '<article class="kn-card">' + icon + '<span><b>' + esc(name) + "</b><small>" + esc(sub) + "</small></span>" + '<i class="at-st' + (ok ? " on" : "") + '">' + (ok ? "Đã kết nối" : "Chưa đăng nhập") + "</i>" + (extra || "") + "</article>"; };
-    var grp = function (title, html) { return html ? "<section><h4>" + title + '</h4><div class="kn-grid">' + html + "</div></section>" : ""; };
+    var card = function (icon, name, sub, ok, extra) { return '<article class="mk-kncard">' + icon + '<span><b>' + esc(name) + "</b><small>" + esc(sub) + "</small></span>" + '<i class="at-st' + (ok ? " on" : "") + '">' + (ok ? "Đã kết nối" : "Chưa đăng nhập") + "</i>" + (extra || "") + "</article>"; };
+    var grp = function (title, html) { return html ? "<section><h4>" + title + '</h4><div class="mk-kngrid">' + html + "</div></section>" : ""; };
     var fb = acc.filter(function (a) { return a.channel === "messenger"; }).map(function (a) { return card(chanChip("messenger"), a.label, (a.client_name || "Chưa gắn khách hàng") + (a.bot_id ? " · có bot trực" : ""), true); }).join("");
     var zl = acc.filter(function (a) { return /^zalo/.test(a.channel); }).map(function (a) { return card(chanChip(a.channel), a.label, (a.client_name || "Chưa gắn khách hàng") + (a.bot_id ? " · có bot trực" : ""), true); }).join("");
     var other = acc.filter(function (a) { return a.channel !== "messenger" && !/^zalo/.test(a.channel); }).map(function (a) { return card(chanChip(a.channel), a.label, a.client_name || a.channel, true); }).join("");
@@ -2552,9 +2552,9 @@
     ".ib-chip{flex:0 0 auto;padding:6px 13px;border-radius:999px;border:1px solid var(--border,#e2e5ea);background:var(--bg2);color:var(--text);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}",
     ".ib-chip:hover{border-color:var(--accent)}",
     ".ib-chip.on{background:var(--text);border-color:var(--text);color:var(--bg2)}",
-    ".ib-cnt{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 14px 10px;border-bottom:1px solid var(--border,#e2e5ea);color:var(--text2);font-size:12.5px}",
-    ".ib-cnt>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
-    ".ib-cnt select{border:0;background:transparent;color:var(--text);font:inherit;font-size:13px;font-weight:600;cursor:pointer}",
+    ".mk-cnt{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 14px 10px;border-bottom:1px solid var(--border,#e2e5ea);color:var(--text2);font-size:12.5px}",
+    ".mk-cnt>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+    ".mk-cnt select{flex:none;width:auto;max-width:48%;height:auto;min-height:0;margin:0;padding:2px 2px 2px 6px;border:0;border-radius:8px;background:transparent;box-shadow:none;color:var(--text);font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-align:right}",
     ".ib-list{flex:1;overflow-y:auto;overflow-x:hidden;padding:6px}",
     ".ib-c{display:flex;gap:11px;align-items:flex-start;width:100%;padding:11px 10px;border:0;border-radius:13px;background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer}",
     ".ib-c:hover{background:var(--bg3)}",
@@ -2567,14 +2567,14 @@
     ".ib-c.unread .ib-c1 b{font-weight:800}.ib-c.unread .ib-pv{color:var(--text);font-weight:600}",
     ".ib-un{flex:0 0 auto;min-width:20px;height:20px;padding:0 6px;border-radius:99px;background:#e5484d;color:#fff;font-style:normal;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}",
     ".ib-c3{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;white-space:nowrap;font-size:12px;color:var(--text2)}",
-    ".ib-acc{min-width:0;overflow:hidden;text-overflow:ellipsis}",
+    ".mk-acc{min-width:0;overflow:hidden;text-overflow:ellipsis}",
     ".ib-ch{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:5px;font-style:normal;font-weight:800;font-size:11px;color:#fff;background:#8d8d8d;font-family:system-ui,sans-serif}",
     ".ch-fb{background:#1877f2}.ch-zl{background:#0068ff}.ch-ig{background:#d6249f;font-size:9px}.ch-tg{background:#229ed9;font-size:9px}.ch-tk{background:#111}.ch-ad{background:#6e56cf;font-size:9px;width:22px}",
     ".ib-md{flex:0 0 auto;font-style:normal;padding:1px 7px;border-radius:99px;background:var(--bg3);color:var(--text2);font-size:11px}",
     ".ib-md.md-ai{background:var(--accent-wash);color:var(--accent-ink)}",
-    ".ib-tg{flex:0 0 auto;display:inline-flex;align-items:center;gap:3px;font-style:normal;padding:1px 8px;border-radius:99px;font-size:11px;font-weight:600;color:var(--tc);background:color-mix(in srgb,var(--tc) 14%,transparent)}",
-    ".ib-tg.more{--tc:var(--text2)}.ib-tg b{cursor:pointer;font-weight:700;opacity:.7}.ib-tg b:hover{opacity:1}",
-    ".ib-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--tc);margin-right:7px}",
+    ".mk-tg{flex:0 0 auto;display:inline-flex;align-items:center;gap:3px;font-style:normal;padding:1px 8px;border-radius:99px;font-size:11px;font-weight:600;color:var(--tc);background:color-mix(in srgb,var(--tc) 14%,transparent)}",
+    ".mk-tg.more{--tc:var(--text2)}.mk-tg b{cursor:pointer;font-weight:700;opacity:.7}.mk-tg b:hover{opacity:1}",
+    ".mk-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--tc);margin-right:7px}",
     ".ib-pin{font-style:normal;color:#f5a524}",
     ".ib-more{display:block;width:calc(100% - 12px);margin:8px 6px;padding:9px;border-radius:10px;border:1px dashed var(--border,#ddd);background:transparent;color:var(--text2);font:inherit;cursor:pointer}",
     ".ib-av{--h:200;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;background:hsl(var(--h) 52% 44%);color:#fff;font-weight:700;font-size:14.5px;letter-spacing:.02em}",
@@ -2716,8 +2716,8 @@
     ".bc-r{}.bc-r i{font-style:normal}.bc-r i.bc-r{}",
     ".bc-r.ok{}",
     "i.bc-r{font-style:normal;font-size:11.5px;padding:2px 8px;border-radius:99px;flex:0 0 auto}i.bc-r.ok{background:color-mix(in srgb,#30a46c 15%,transparent);color:#23854f}i.bc-r.bad{background:color-mix(in srgb,#e5484d 15%,transparent);color:#c8303a}",
-    ".at-grid,.kn-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}",
-    ".at-card,.kn-card{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-radius:16px;border:1px solid var(--border,#e2e5ea);background:var(--bg2)}",
+    ".at-grid,.mk-kngrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}",
+    ".at-card,.mk-kncard{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-radius:16px;border:1px solid var(--border,#e2e5ea);background:var(--bg2)}",
     ".at-card header{display:flex;align-items:center;gap:8px}.at-card header b{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
     ".at-card small{color:var(--text2)}.at-card p{margin:0;font-size:13.5px}",
     ".at-st{flex:0 0 auto;font-style:normal;font-size:11.5px;font-weight:700;padding:2px 9px;border-radius:99px;background:var(--bg3);color:var(--text2)}",
@@ -2729,8 +2729,8 @@
     ".at-card .mkt-btn{align-self:flex-start}",
     ".at-rules{padding:14px 18px;border-radius:16px;border:1px solid var(--border,#e2e5ea);background:var(--bg2)}.at-rules h4{margin:0 0 6px}.at-rules ul{margin:0;padding-left:18px;color:var(--text2);font-size:13.5px;line-height:1.7}",
     ".kn{display:flex;flex-direction:column;gap:16px}.kn h4{margin:0 0 8px;font-size:14px}",
-    ".kn-card{flex-direction:row;align-items:center;gap:10px}.kn-card>span{display:flex;flex-direction:column;min-width:0;flex:1}.kn-card b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kn-card small{color:var(--text2);font-size:12px}",
-    ".kn-card .ib-ch{width:30px;height:30px;border-radius:9px;font-size:15px}",
+    ".mk-kncard{flex-direction:row;align-items:center;gap:10px}.mk-kncard>span{display:flex;flex-direction:column;min-width:0;flex:1}.mk-kncard b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mk-kncard small{color:var(--text2);font-size:12px}",
+    ".mk-kncard .ib-ch{width:30px;height:30px;border-radius:9px;font-size:15px}",
     "@media (max-width:1180px){.ib3.info-on{grid-template-columns:minmax(280px,340px) minmax(0,1fr)}.ib3.info-on .ib-info{display:none}}",
     "@media (max-width:860px){.ib3,.ib3.info-on{grid-template-columns:1fr;height:calc(100dvh - 200px)}.ib3.conv-open .ib-l{display:none}.ib3:not(.conv-open) .ib-r{display:none}.ib-row{max-width:92%}.ib-sub{padding-left:0}.ib-keys{display:none}.ib-tools .ib-sel{height:34px}.bc{grid-template-columns:1fr}.crm-form{grid-template-columns:1fr}.mkt-tab{padding:8px 12px}}",
     "@media (max-width:1100px){.mkt-flow ol{grid-template-columns:repeat(2,1fr)!important}}",
