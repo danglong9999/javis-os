@@ -6,6 +6,113 @@ Lịch sử phiên bản Javis OS. Bản mới nhất ở trên cùng. Xem ngay 
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [0.731.8] - 2026-12-14
+### Sửa lỗi
+- **Tin gửi qua Javis Gate lại chạy với quyền của chủ.** Từ bản 0.731.3, trên máy có đặt mật khẩu hoặc mở qua tên miền, lượt chat mà ChatGPT hay Claude gửi vào Javis qua Javis Gate bị coi là của người lạ, nên các công cụ chỉ dành cho chủ (thêm việc của mình, giao việc cho Team, tự nâng cấp) bị từ chối trong lượt đó. Nay các lượt này lại là của chủ như trước.
+
+## [0.731.7] - 2026-12-14
+### Bảo mật
+- **Bot trả lời khách ở mức Chỉ đọc, Đọc tài liệu hay Được ghi không còn chạy trên Antigravity CLI.** CLI này luôn nạp cấu hình MCP dùng chung của máy (có hub của chủ) và công cụ đọc file, chạy lệnh riêng, nên khách lạ có thể chạm tới hub của chủ, còn câu trả lời thì hay rỗng. Bot ở các mức này dùng model Antigravity giờ báo rõ cho chủ cách đổi model; bot đã bật "trả lời bằng model kế tiếp" thì tự chuyển sang model đó.
+### Sửa lỗi
+- **Bot Zalo nhận ra mình bị tag ngay cả sau khi khởi động lại.** Trước đây bot mới, hoặc bot vừa khởi động lại mà chưa nói gì trong nhóm, coi một tin tag chính nó là tin gửi người khác rồi im. Giờ bot đọc tài khoản Zalo của chính nó từ thư mục phiên đăng nhập.
+- **Lượt Antigravity rỗng báo đúng nguyên nhân.** Khi CLI đã dùng công cụ mà không viết câu trả lời, Javis nói đúng như vậy thay vì bảo nâng cấp CLI.
+
+## [0.731.6] - 2026-12-14
+### Cải thiện
+- Mỗi tài khoản có hộp chuông riêng. Thông báo, số chưa đọc, đánh dấu đã đọc và xoá chỉ tác động lên thông báo của chính tài khoản đang đăng nhập. Máy chỉ có một chủ thì mọi thứ vẫn như cũ.
+- Thông báo đẩy về điện thoại chỉ reo trên thiết bị của đúng tài khoản nhận. Thiết bị đăng ký lúc chưa bật đăng nhập vẫn là của chủ.
+- Kết quả việc chạy nền của một tài khoản khác chủ chỉ về lại đúng người đó: khung chat của họ, kênh ngoài họ đã hỏi, và hộp chuông của họ. Không vào Javis Core, không gửi sang Telegram của chủ.
+### Bảo mật
+- Một tài khoản không đọc, không đánh dấu, không xoá được thông báo của tài khoản khác, kể cả khi biết mã của thông báo đó. Cũng không gỡ được thiết bị nhận thông báo của người khác.
+
+## [0.731.5] - 2026-12-14
+### Bảo mật
+- **Tắt hoặc gỡ phần quản lý người dùng thì chỉ còn chủ máy dùng được Javis**: tài khoản của người khác không đăng nhập được, phiên và mã truy cập API đang có của họ bị từ chối, việc họ đã xếp hàng không chạy. Không có gì bị xoá: bật lại thì mọi thứ chạy tiếp như cũ.
+- **Khoá một tài khoản thì việc đang xếp hàng của người đó cũng đứng lại**, việc của chủ máy và của người khác vẫn chạy.
+
+## [0.731.4] - 2026-12-14
+### Cải thiện
+- **Nền cho việc nhiều người dùng chung một máy Javis**: lõi giờ lưu được tài khoản của người khác ngoài chủ máy, mỗi người đăng nhập bằng tên và mật khẩu riêng trên cùng màn đăng nhập. Javis chưa có màn tạo tài khoản, phần đó thuộc gói cài thêm ra sau, nên máy một người không thay đổi gì.
+### Bảo mật
+- **Máy có người thứ hai thì luôn bắt đăng nhập**: kể cả khi mở ngay trên chính máy đó, và chủ máy không tắt đăng nhập được cho tới khi xoá các tài khoản kia.
+- **Khoá hoặc xoá một tài khoản là có hiệu lực ngay**: các thiết bị đang đăng nhập của người đó bị đăng xuất, mã truy cập API của họ bị từ chối. Dữ liệu họ tạo vẫn còn.
+- **Thiết bị của ai người đó quản**: thẻ Bảo mật chỉ liệt kê và đăng xuất thiết bị của chính tài khoản đang xem. Chủ máy đổi mật khẩu chỉ đăng xuất thiết bị của chủ máy.
+
+## [0.731.3] - 2026-12-14
+### Cải thiện
+- **Mỗi cuộc trò chuyện, việc Kanban, thông báo và link chia sẻ giờ ghi rõ tài khoản nào tạo ra nó.** Dữ liệu bạn đang có vẫn nguyên như cũ và vẫn là của bạn. Javis hôm nay chỉ có một tài khoản nên bạn không thấy gì khác, đây là nền để sau này dữ liệu của người nào về đúng người đó.
+- **Việc chạy nền chạy dưới tên người đã giao nó.** Kết quả và thông báo của việc đó thuộc về đúng người giao.
+
+## [0.731.2] - 2026-12-14
+### Cải thiện
+- **Phần lõi mà plugin dựa vào giờ có một con số riêng.** Plugin ghi được trong `plugin.yaml` là nó cần số nào (`requires_api`). Plugin viết cho bản Javis mới hơn sẽ không được nạp, và thẻ của nó nói rõ là cần cập nhật Javis, thay vì nạp lên rồi lỗi giữa chừng.
+- **Sửa lõi không còn lặng lẽ làm hỏng gói đã cài.** Javis có bộ kiểm tra tự báo khi một thứ plugin đang dùng bị bỏ hoặc đổi tên.
+
+## [0.731.1] - 2026-12-14
+### Bảo mật
+- **Mỗi đường API giờ khai rõ ai được dùng.** Javis có một bảng ghi từng đường là chỉ dành cho chủ, cho thành viên, hay công khai. Đường nào chưa khai thì mặc định chỉ chủ dùng được.
+- **Một chỗ duy nhất trả lời câu hỏi "người này có được làm việc này không".** Chủ thì luôn được. Người chưa đăng nhập chỉ vào được đường công khai. Hôm nay Javis vẫn chỉ có một tài khoản là bạn nên bạn không thấy gì khác, đây là nền để sau này thêm người dùng mà không ai vượt quyền.
+
+## [0.731.0] - 2026-12-14
+### Thêm mới
+- **Hệ thống → Tài nguyên máy** hiển thị tải máy chạy Javis, tiến trình và biểu đồ trong tối đa 30 ngày. Chủ máy có thể đặt ngưỡng cảnh báo và chọn dọn cache đồ thị hoặc giao diện cũ hơn 7 ngày sau khi xem dung lượng.
+
+## [0.730.5] - 2026-12-14
+### Cải thiện
+- **Nối Cloudflare gọn trong một khối.** Bấm Kết nối là thấy ngay nút Đăng nhập Cloudflare, đủ cho hầu hết mọi việc. API key thành một dòng phụ bên dưới, ghi rõ chỉ cần khi deploy bằng Wrangler.
+### Sửa lỗi
+- **Nhãn "đã nối 1" không còn bị ngắt làm hai dòng** trong bảng nối.
+
+## [0.730.4] - 2026-12-14
+### Cải thiện
+- **Javis ghi lại khi một thư mục ngoài danh sách Brain được dùng làm Brain.** Bình thường Brain là thư mục nằm ngay trong thư mục chứa các Brain, nhưng Javis vẫn nhận cả thư mục ở chỗ khác. Giờ mỗi lần như vậy được ghi một dòng vào file `brain_outside.jsonl` trong thư mục dữ liệu của Javis (chỉ có đường dẫn, không có nội dung file). Chưa có gì bị chặn, mọi thứ chạy như cũ.
+
+## [0.730.3] - 2026-12-14
+### Sửa lỗi
+- **Nội bộ: bài test về đối tượng bot được trả lời không còn đỏ ngẫu nhiên khi máy bận.** Bài test chờ một khoảng cố định rồi kiểm tra ngay, nên lúc máy chậm câu trả lời của bot về trễ và làm đỏ cả bước sau. Giờ nó chờ đúng lúc bot xử lý xong từng tin. Bot trong ứng dụng không đổi gì.
+
+## [0.730.2] - 2026-12-14
+### Cải thiện
+- **Thông báo lỗi dễ nhìn hơn.** Trước đây lỗi hiện thành một khối đỏ to, chữ canh giữa, đè lên ô chat. Giờ nó là một thẻ tối gọn: biểu tượng cảnh báo bên trái, câu chữ đọc từ trái sang, nút đóng bên phải. Khi ô chat nằm ở chân màn hình, thông báo nằm ngay phía trên chứ không che chỗ bạn đang gõ.
+- **Thông báo thường gọn theo chữ.** Câu dài phải xuống dòng thì khung co lại vừa bằng dòng dài nhất, không còn là một thanh rộng với mấy chữ lọt thỏm ở giữa.
+
+## [0.730.1] - 2026-12-14
+### Cải thiện
+- **Javis biết rõ ai đứng sau mỗi yêu cầu và mỗi lượt chat.** Mỗi phiên đăng nhập, mỗi token và mỗi lượt chat trên dashboard giờ mang tên tài khoản của nó. Hôm nay Javis vẫn chỉ có một tài khoản là bạn nên bạn không thấy gì khác, đây là nền để sau này thêm người dùng mà không lẫn quyền.
+- **Không rõ là ai thì không được coi là chủ.** Chỗ nào chưa xác định được người gọi, Javis coi là chưa đăng nhập thay vì mặc định là bạn.
+
+## [0.730.0] - 2026-12-14
+### Thêm mới
+- **Tìm Fanpage trong hộp Fanpage đã kết nối.** Có từ 5 trang trở lên thì hộp có ô tìm kiếm ở trên cùng, gõ tên trang (không dấu cũng được), Page ID, tên Instagram hoặc tên bot là lọc ra ngay.
+### Cải thiện
+- **Nút trên mỗi Fanpage thành biểu tượng.** Kiểm tra, Sửa tự động, Đổi token và Gỡ kết nối giờ là bốn nút biểu tượng gọn trên một hàng; rê chuột (hoặc trình đọc màn hình) vẫn đọc được tên từng nút.
+### Sửa lỗi
+- **Các hộp ở trang Ứng dụng không còn tràn ra ngoài màn hình điện thoại.** Trước đây hộp rộng hơn màn hình nên bị cắt mất mép trái và phải.
+
+## [0.729.3] - 2026-12-14
+### Cải thiện
+- **Thống kê việc mở nhanh hơn khoảng 4 lần ở khoảng 7 ngày.** Thử với 200.000 việc: từ khoảng 0,5 giây còn khoảng 0,1 giây. Khoảng 30 ngày nhanh hơn khoảng 1,5 lần; khoảng 90 ngày trở lên gần như chưa đổi.
+- **Số việc trên thẻ từng trợ lý tải nhanh hơn khoảng 3 lần** khi có nhiều nhóm (thử với 300 nhóm: từ hơn 1 giây còn khoảng 0,35 giây). Nhóm không có việc đang mở không còn làm chậm phần này.
+- **Tab Việc của từng trợ lý mở nhanh hơn khoảng 2 lần** ở trợ lý tham gia hơn 100 nhóm.
+- **Tìm trong chat nhóm không ra kết quả nhanh hơn khoảng 2 lần** (nhóm 100.000 tin: từ 0,7 giây còn khoảng 0,35 giây).
+- **Hàng đợi và chi tiết việc của nhóm mở nhanh hơn 3-5 lần** ở nhóm có lịch sử dài.
+- **File `Javis/kanban.json` giờ luôn chứa việc đang làm.** Khi bảng có hơn 5.000 việc, file này trước đây chỉ giữ các việc cũ nhất; giờ giữ mọi việc chưa lưu trữ trước, phần còn lại là việc lưu trữ gần nhất. Mỗi lần ghi cũng nhẹ hơn khoảng 30%.
+
+## [0.729.2] - 2026-12-14
+### Sửa lỗi
+- **Một số thông báo ngắn trước đây không bao giờ hiện, giờ đã hiện.** Có bảy chỗ trong app gọi một hàm thông báo chưa từng tồn tại, nên bạn bấm xong mà không thấy gì: bật hoặc tắt "tự xếp chat vào dự án", cảnh báo khi thêm tài khoản model mà tài khoản chưa chạy được, lỗi khi đổi tên file trùng tên, lời nhắc "sửa note trên điện thoại đã tắt". Giờ các chỗ đó dùng chung thông báo sẵn có của app.
+### Cải thiện
+- **Thông báo dài đọc được trên điện thoại.** Trước đây thông báo chỉ rộng nửa màn hình, câu dài bị bẻ thành cột hẹp và bị góc bo tròn cắt chữ. Giờ nó rộng theo chữ, tối đa gần hết màn hình, và ở lại lâu hơn khi câu dài để kịp đọc.
+
+## [0.729.1] - 2026-12-14
+### Bảo mật
+- **Mã phiên đăng nhập không còn nằm nguyên văn trên đĩa.** Javis giờ chỉ lưu bản băm của mã phiên, nên ai đọc được file phiên cũng không dùng nó để đăng nhập thành bạn được.
+- **Bạn không bị đăng xuất khi cập nhật.** File phiên cũ tự chuyển sang dạng mới ngay lúc Javis khởi động. Nếu hạ về một bản cũ hơn thì mọi thiết bị phải đăng nhập lại một lần.
+
+## [0.729.0] - 2026-12-14
+### Thêm mới
+- **Giờ trực của bot có ô Múi giờ.** Mặc định là Theo hệ thống, tức múi giờ trong Cài đặt, và tự đổi theo khi bạn đổi ở đó. Bot bán cho khách ở nơi khác thì chọn múi giờ của khách, vd Asia/Tokyo, để 08:00 là 08:00 giờ bên đó.
+
 ## [0.728.1] - 2026-12-14
 ### Cải thiện
 - **Mở app nhẹ hơn: trang Mô hình và trang Ứng dụng chỉ nạp khi cần.** Trước đây mã của hai trang này luôn được tải và đọc ngay lúc mở app, dù phần lớn lần mở bạn không vào đó. Giờ chúng nằm ở file riêng, được nạp khi bạn mở trang, hoặc nạp ngầm sau khi app đã mở xong. Phần mã phải đọc lúc mở app giảm khoảng 274 KB (9%). Hai trang vẫn hoạt động y như cũ.

@@ -31,7 +31,9 @@ from typing import Any, Callable, Iterable, List, Optional
 from fastapi import APIRouter, Form, Query
 
 from claude_cli import claude_engine, cancel_all, _empty_mcp_file
+import access
 import aux_engine
+import identity
 import job_scorecard
 import channel_context
 import localefmt          # giờ hiển thị theo múi giờ người dùng, không phải giờ máy chủ
@@ -73,6 +75,14 @@ _TEN_GOI = {
     "antigravity-cli": "Google Antigravity",
     "gemini-cli": "Google",
 }
+
+
+def _account_may_run(stored_user) -> bool:
+    """May a queued job of this account start now. `stored_user` is the job's `user_id` column, "" for the owner.
+    A job of an account that is locked, removed, or left without a permission provider stays queued (access.py),
+    and so does one whose stored value is not an account id at all."""
+    stored_user = str(stored_user or "").strip()
+    return access.account_open(stored_user) if stored_user else True
 
 
 def _ten_goi_het_luot(engine: str) -> str:
@@ -272,18 +282,24 @@ def _report_buttons(fn, raw: str) -> dict:
     return {"buttons": btns}
 
 
-def _report_extra(fn, brain, dedup, level: str = "") -> dict:
+def _report_extra(fn, brain, dedup, level: str = "", user=None) -> dict:
     """`brain` and `dedup` for the report hook when it takes them (0.186.0); test fakes that only take the old
     arguments keep working. `level` "urgent" (2026-11-19) marks a report that waits on the owner (approval, review,
-    blocked), the only kind that still reaches the bell once plain answers became a red dot on the chat."""
+    blocked), the only kind that still reaches the bell once plain answers became a red dot on the chat.
+
+    `user` is the job's stored `user_id` column ("" for the owner). A hook that has a `user_id` parameter gets the
+    account the job belongs to, so the report goes to whoever queued the job. It is passed by name, not left to
+    "whoever is acting now": the worker that reports may have been started from someone else's request."""
     import inspect
     try:
-        ps = inspect.signature(fn).parameters.values()
+        ps = list(inspect.signature(fn).parameters.values())
     except (TypeError, ValueError):
         return {}
     if not any(p.name == "brain" or p.kind is p.VAR_KEYWORD for p in ps):
         return {}
     out = {"brain": str(brain or "")}
+    if user is not None and any(p.name == "user_id" for p in ps):
+        out["user_id"] = identity.created_by(user)
     if dedup:
         out["dedup"] = dedup
     if level:
@@ -344,6 +360,9 @@ class TasksDeps:
 
 
 class TasksFeature:
+    # How many jobs the JSON mirror of a board holds at most (TaskStore.mirror_tasks).
+    MIRROR_LIMIT = 5000
+
     def __init__(self, deps: TasksDeps):
         self.deps = deps
         state_dir = Path(deps.state_dir or Path(__file__).parent)
@@ -418,20 +437,18 @@ class TasksFeature:
 
     def _snapshot_locked(self, root: str) -> None:
         try:
-            tasks = self.store.list_tasks(root, include_archived=True, limit=5000)
+            tasks = self.store.mirror_tasks(root, self.MIRROR_LIMIT)
             # MỘT truy vấn cho mọi task thay vì một truy vấn mỗi task (N+1). Với bảng đầy
             # tới trần 5000 thì đây là 5000 lượt round-trip sqlite biến thành 10 lượt.
-            events = self.store.list_events_bulk([t["id"] for t in tasks], 20)
+            # 2026-12-14: only the three fields a log line prints are read (event_lines_bulk).
+            events = self.store.event_lines_bulk([t["id"] for t in tasks], 20)
             for task in tasks:
                 task["log"] = [
                     {
-                        "ts": time.strftime(
-                            "%Y-%m-%d %H:%M",
-                            time.localtime(float(event.get("created_at") or 0)),
-                        ),
-                        "msg": event.get("message") or event.get("event_type") or "",
+                        "ts": time.strftime("%Y-%m-%d %H:%M", time.localtime(float(created_at or 0))),
+                        "msg": message or event_type or "",
                     }
-                    for event in events.get(task["id"], [])
+                    for created_at, message, event_type in events.get(task["id"], [])
                 ]
                 task.pop("normalized_title", None)
             # 2026-12-14: one job per line, each through the C encoder. `indent=2` sends the whole board through the
@@ -612,7 +629,7 @@ class TasksFeature:
             self._housekeep(root, active)
             if self.store.board_mode(root) != "auto":
                 continue
-            task = self.store.next_candidate(root)
+            task = self.store.next_candidate(root, allow=_account_may_run)
             if task:
                 candidates.append(task)
         return candidates
@@ -650,7 +667,8 @@ class TasksFeature:
         worker_id = f"worker:{os.getpid()}:{uuid.uuid4().hex[:8]}"
 
         def _claim() -> Optional[dict]:
-            if not self.store.get_task(task_id):
+            task = self.store.get_task(task_id)
+            if not task or not _account_may_run(task.get("user_id")):
                 return None
             provider = str(aux_engine.read_spec().get("provider") or "")
             return self.store.claim(task_id, worker_id, LEASE_SECONDS, engine_provider=provider)
@@ -750,8 +768,11 @@ class TasksFeature:
                 final_task = await asyncio.to_thread(self.store.ask, tid, worker_id, self._cau_hoi_ghi_ngoai(treo),
                                             extra_meta={"once_pending": True})
                 return
-            tok = turn_context.bind(turn_context.make(
-                "kanban", chat_id=str(task.get("chat_id") or ""), job=job))
+            # The job runs as the account that queued it (identity.py): what it creates and the notice of its
+            # result belong to that account.
+            tok = turn_context.bind(identity.stamp_turn(
+                turn_context.make("kanban", chat_id=str(task.get("chat_id") or ""), job=job),
+                identity.user(identity.created_by(task.get("user_id")), "system"), str(task.get("brain_root") or "")))
             t_run = time.monotonic()
             try:
                 # #1165: a memory this job writes while a chat turn runs is not stamped with that chat as its source.
@@ -1792,7 +1813,11 @@ Return ONLY one line of JSON, no markdown:
         """
         # One bucket per recipient AND source brain (0.186.0): an empty chat id means "this brain's Javis Core", and
         # two brains' blocked jobs must not merge into one message.
+        # And per account: a blocked job of another account is told to that account, never merged into the owner's.
+        # The owner's bucket keeps its two-part key.
         chat_id = str(task.get("chat_id") or "") + _BUCKET_SEP + str(task.get("brain_root") or "")
+        if str(task.get("user_id") or ""):
+            chat_id += _BUCKET_SEP + str(task.get("user_id"))
         try:
             cho = [t["title"] for t in await asyncio.to_thread(self.store.waiting_on, str(task.get("id") or ""))]
         except Exception:
@@ -1831,6 +1856,7 @@ Return ONLY one line of JSON, no markdown:
         xin = [it for it in items if it.get("kind") == "capability"]
         ky_thuat = [it for it in items if it.get("kind") != "capability"]
         cid, _, root = chat_id.partition(_BUCKET_SEP)
+        root, _, who = root.partition(_BUCKET_SEP)
         for nhom, kieu in ((xin, "permission"), (ky_thuat, "technical")):
             if not nhom:
                 continue
@@ -1838,7 +1864,7 @@ Return ONLY one line of JSON, no markdown:
             try:
                 await self.deps.report(
                     cid, channel_context.strip_control_blocks("\n\n".join(parts)), quiet=(kieu == "technical"),
-                    **_report_extra(self.deps.report, root, "", "urgent" if kieu == "permission" else ""))
+                    **_report_extra(self.deps.report, root, "", "urgent" if kieu == "permission" else "", user=who))
             except Exception as e:
                 print(f"[kanban] báo gộp việc kẹt lỗi: {type(e).__name__}: {e}", file=sys.stderr)
 
@@ -1989,7 +2015,8 @@ Return ONLY one line of JSON, no markdown:
                     f"Type your answer in the box just below, or reply in chat (job id {tid}).")])),
                 **_report_extra(self.deps.report, task.get("brain_root"),
                                 f"ask:{tid}:{len((task.get('metadata') or {}).get('qa') or [])}:"
-                                f"{hashlib.sha1(hoi.encode('utf-8')).hexdigest()[:12]}"),
+                                f"{hashlib.sha1(hoi.encode('utf-8')).hexdigest()[:12]}",
+                                user=task.get("user_id")),
             )
         except Exception as e:
             print(f"[kanban] báo câu hỏi của việc {tid} lỗi: {type(e).__name__}: {e}", file=sys.stderr)
@@ -2042,7 +2069,8 @@ Return ONLY one line of JSON, no markdown:
                 viec={"kind": "task", "status": "kiem", "title": title, "id": tid},
                 web=channel_context.strip_control_blocks("\n\n".join(x for x in full[1:] if x)),
                 **_report_extra(self.deps.report, task.get("brain_root"),
-                                f"acceptance:{tid}:{task.get('updated_at') or ''}", "urgent"),
+                                f"acceptance:{tid}:{task.get('updated_at') or ''}", "urgent",
+                                user=task.get("user_id")),
             )
         except Exception as e:
             print(f"[kanban] báo nghiệm thu trượt của việc {tid} lỗi: {type(e).__name__}: {e}", file=sys.stderr)
@@ -2174,7 +2202,8 @@ Return ONLY one line of JSON, no markdown:
                 **_report_buttons(self.deps.report, "\n\n".join(parts)),
                 **_report_extra(self.deps.report, task.get("brain_root"),
                                 f"task:{task.get('id', '')}:{status}:{task.get('current_run_id') or task.get('updated_at') or ''}",
-                                "urgent" if status in ("review", "blocked") else ""),
+                                "urgent" if status in ("review", "blocked") else "",
+                                user=task.get("user_id")),
             )
         except Exception as e:
             # KHÔNG nuốt im: đây là đường DUY NHẤT để kết quả việc nền quay về với người dùng,

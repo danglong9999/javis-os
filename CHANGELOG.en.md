@@ -8,6 +8,113 @@ English entries start at 0.66.0. Every earlier release is described in the Vietn
 
 Format: each release is a `## [x.y.z] - date` block, with changes grouped under `### Added / Fixed / Improved / Security`.
 
+## [0.731.8] - 2026-12-14
+### Fixed
+- **Chats sent through Javis Gate run as the owner's again.** Since 0.731.3, on an install with a password or reached through a domain, a chat turn that ChatGPT or Claude sent into Javis through Javis Gate was treated as a stranger's, so owner-only tools (your own tasks, handing a Team a job, self-improvement) were refused in that turn. These turns are the owner's again, as before.
+
+## [0.731.7] - 2026-12-14
+### Security
+- **Read-only, Read-docs and Can-write customer bots no longer run on Antigravity CLI.** This CLI always loads the machine's shared MCP config (with the owner's hub) and its own file and terminal tools, so a stranger could reach the owner's hub, and answers often came back empty. Such a bot on an Antigravity model now tells the owner how to switch models; a bot allowed to "answer on the next model" moves to that model by itself.
+### Fixed
+- **Zalo bots recognise their own tag after a restart.** A new bot, or one just restarted that had not spoken in the group yet, took a tag of itself for a tag of someone else and stayed silent. The bot now reads its own Zalo account from its sign-in folder.
+- **An empty Antigravity turn names the right cause.** When the CLI used tools but wrote no answer, Javis says so instead of asking to upgrade the CLI.
+
+## [0.731.6] - 2026-12-14
+### Improved
+- Each account has its own bell. Notices, the unread count, mark as read and delete only touch the notices of the account that is signed in. An install with one owner behaves exactly as before.
+- A push notification rings only on the devices of the account it is for. A device registered before sign-in was turned on stays the owner's.
+- The result of background work for an account other than the owner goes back to that person only: their chat, the outside channel they asked from, and their bell. Never into Javis Core, never to the owner's Telegram.
+### Security
+- One account cannot read, mark or delete another account's notices, even with the id of the notice. Nor can it remove another person's notification device.
+
+## [0.731.5] - 2026-12-14
+### Security
+- **With user management turned off or removed, only the owner can use Javis**: other people's accounts cannot sign in, their existing sessions and API tokens are refused, and the work they queued does not start. Nothing is deleted: turn it back on and everything carries on.
+- **Locking an account also holds that person's queued work**, while the owner's and everyone else's keeps running.
+
+## [0.731.4] - 2026-12-14
+### Improved
+- **Groundwork for several people sharing one Javis**: the core can now keep accounts besides the owner's, each signing in with its own name and password on the same sign-in screen. Javis has no screen that creates an account yet, that belongs to an add-on coming later, so a single-user install is unchanged.
+### Security
+- **An install with a second person always asks for sign-in**: also when opened on the machine itself, and the owner cannot turn sign-in off until those accounts are removed.
+- **Locking or removing an account takes effect at once**: that person's signed-in devices are signed out and their API tokens are refused. What they created stays.
+- **Each account manages its own devices**: the Security tab lists and signs out only the devices of the account looking at it. The owner changing their password signs out the owner's devices only.
+
+## [0.731.3] - 2026-12-14
+### Improved
+- **Every chat, Kanban job, notice and share link now records which account made it.** The data you already have is untouched and still yours. Javis has one account today, so nothing looks different; this is the base for each person's data going to that person later.
+- **Background work runs under the account that queued it.** Its result and its notice belong to the account that asked.
+
+## [0.731.2] - 2026-12-14
+### Improved
+- **The part of Javis that plugins rely on now has its own number.** A plugin can state in `plugin.yaml` which number it needs (`requires_api`). A plugin written for a newer Javis is not loaded, and its card says Javis needs an update, instead of loading and failing halfway.
+- **A change to Javis can no longer quietly break an installed pack.** A check now reports when something a plugin uses is removed or renamed.
+
+## [0.731.1] - 2026-12-14
+### Security
+- **Every route now declares who may use it.** Javis keeps a table that marks each route as owner only, for members, or public. A route that is not declared is owner only by default.
+- **One place answers "may this account do this".** The owner always may. A caller who is not signed in reaches only public routes. Javis still has one account today, yours, so nothing looks different; this is the base for adding more users later without anyone getting past their permissions.
+
+## [0.731.0] - 2026-12-14
+### Added
+- **System → Resources** shows CPU, memory, disk, network activity and processes on the Javis host with up to 30 days of history. Owners can set alert thresholds and preview and remove graph or dashboard caches older than seven days.
+
+## [0.730.5] - 2026-12-14
+### Improved
+- **Cloudflare connects from one block.** Press Connect and the Sign in with Cloudflare button is right there, enough for almost everything. The API key is now one line below it, saying it is only needed to deploy with Wrangler.
+### Fixed
+- **The "1 linked" badge no longer breaks over two lines** in the connect popup.
+
+## [0.730.4] - 2026-12-14
+### Improved
+- **Javis records when a folder outside the brain list is used as a brain.** A brain normally sits directly inside the brains folder, but Javis also accepts a folder kept elsewhere. Each such use now writes one line to `brain_outside.jsonl` in Javis's data folder (paths only, never file contents). Nothing is blocked yet and everything runs as before.
+
+## [0.730.3] - 2026-12-14
+### Fixed
+- **Internal: the test of who a bot may answer no longer fails at random on a busy machine.** It waited a fixed time and then checked, so on a slow machine the bot's reply arrived late and failed the next step too. It now waits until the bot has finished each message. The bot in the app is unchanged.
+
+## [0.730.2] - 2026-12-14
+### Improved
+- **An error notice is easier on the eye.** An error used to be a large red block with centred text that covered the chat box. It is now a compact dark card: a warning mark on the left, the sentence read from the left, a close button on the right. When the chat box sits at the foot of the screen the notice sits just above it instead of covering what you type.
+- **A plain notice is as wide as its words.** When a sentence wraps, the box shrinks to its longest line instead of staying a wide bar with a few words in the middle.
+
+## [0.730.1] - 2026-12-14
+### Improved
+- **Javis knows who is behind every request and chat turn.** Each sign-in session, each token and each dashboard chat turn now carries the name of its account. Javis still has one account today, yours, so nothing looks different; this is the base for adding more users later without mixing up permissions.
+- **An unknown caller is never treated as the owner.** Where Javis cannot tell who is calling, it treats the caller as not signed in instead of assuming it is you.
+
+## [0.730.0] - 2026-12-14
+### Added
+- **Search in the connected Pages dialog.** With 5 or more Pages the dialog has a search box at the top: type a Page name (Vietnamese marks optional), Page ID, Instagram username or bot name to filter at once.
+### Improved
+- **Page actions are icon buttons.** Check, Repair, Renew token and Disconnect are now four compact icon buttons on one row; hovering (or a screen reader) still gives each name.
+### Fixed
+- **Dialogs on the Apps page no longer spill past a phone screen.** They used to be wider than the screen, cutting off both edges.
+
+## [0.729.3] - 2026-12-14
+### Improved
+- **Task stats open about 4 times faster for a 7-day range.** Tested with 200,000 jobs: from about 0.5 seconds to about 0.1. A 30-day range is about 1.5 times faster; 90 days and longer is nearly unchanged.
+- **Job counts on each assistant's card load about 3 times faster** with many teams (tested with 300 teams: from over 1 second to about 0.35). Teams with no open job no longer slow this down.
+- **Each assistant's Jobs tab opens about 2 times faster** for an assistant in more than 100 teams.
+- **A team chat search with no result is about 2 times faster** (a team with 100,000 messages: from 0.7 seconds to about 0.35).
+- **A team's queue and job detail open 3-5 times faster** in a team with a long history.
+- **The file `Javis/kanban.json` now always holds the work in hand.** On a board with more than 5,000 jobs it used to keep only the oldest ones; it now keeps every job not archived first, then the most recently archived ones. Each write is also about 30% lighter.
+
+## [0.729.2] - 2026-12-14
+### Fixed
+- **Some short notices never appeared, and now do.** Seven places in the app called a notice helper that did not exist, so nothing showed after the tap: turning "auto-file chats into projects" on or off, the warning when a model account was added but does not run yet, the error when a file is renamed to a name already taken, and the "editing notes on a phone is off" reminder. They now use the notice the app already had.
+### Improved
+- **A long notice is readable on a phone.** The notice used to be at most half the screen wide, so a sentence wrapped into a narrow column and the round corners cut the text. It is now as wide as its words, up to nearly the full screen, and stays longer when the sentence is long.
+
+## [0.729.1] - 2026-12-14
+### Security
+- **Sign-in tokens no longer sit on disk as they are.** Javis now stores only a hash of each session token, so reading the session file is not enough to sign in as you.
+- **Updating does not sign you out.** The old session file is converted as soon as Javis starts. Going back to an older version signs every device out once.
+
+## [0.729.0] - 2026-12-14
+### Added
+- **Bot active hours have a Timezone box.** It defaults to Follow the system, the timezone in Settings, and follows it when you change it there. A bot whose customers live elsewhere can use their timezone, e.g. Asia/Tokyo, so 08:00 means 08:00 there.
+
 ## [0.728.1] - 2026-12-14
 ### Improved
 - **The app opens lighter: the Models page and the Apps page load only when needed.** Their code used to be downloaded and read every time the app opened, although most visits never go there. They now live in their own files, loaded when you open the page, or in the background once the app is up. The code read at start-up is about 274 KB (9%) smaller. Both pages work as before.

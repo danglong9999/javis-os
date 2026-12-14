@@ -181,6 +181,10 @@ import usage_parsers as up_parsers   # bảng giá + khớp model, dùng chung v
 import usage_saving   # tiết kiệm đối chứng ngược, mốc sự kiện, dự báo, ngân sách
 import context_runtime   # Phase 0-8: trace + Registry/Resolver/Compiler + canary paths
 import turn_context      # who is talking in this turn, for tool hooks (`turn` in pre/post_tool_call)
+import identity          # which account a request or a dashboard turn belongs to
+import accounts          # the accounts of this install besides the owner's
+import brain_scope       # records a folder outside the brain list being used as a brain
+import access            # the one question "may this account do this", and the class of every route
 import capability_registry   # Phase 2: registry dẫn xuất, không phải nguồn sự thật
 import capability_resolver   # Phase 3: resolver deterministic chỉ chạy shadow
 import context_compiler      # Phase 4: capsule + quota preflight + quality gate shadow
@@ -359,6 +363,9 @@ if (os.getenv("JAVIS_DEV_CORS", "") or "").strip().lower() in ("1", "true", "yes
 _AUTH_PUBLIC_PREFIX = ("/static/", "/s/", "/hooks/")
 # /brand-logo: hiện trên màn đăng nhập (trước session). /tls-check: Caddy gọi (không đăng nhập được).
 _AUTH_PUBLIC_EXACT = ("/", "/favicon.ico", "/health", "/auth/status", "/auth/login", "/auth/setup",
+                      # /auth/logout: ending a session only takes access away, so every account can do it, also one
+                      # the permission provider grants nothing (access.py). With no session it ends nothing.
+                      "/auth/logout",
                       # /robots.txt (2026-11-09): crawlers must read it with no session, see bot_shield.py.
                       "/robots.txt",
                       "/brand-logo", "/brand-theme.css", "/tls-check",
@@ -473,7 +480,12 @@ async def _auth_guard(request: Request, call_next):
     Khi chạy public (0.0.0.0) lần đầu chưa có mật khẩu → vẫn chặn để ÉP tạo tài khoản trước
     (setup_required), tránh hở dashboard điều khiển Claude full quyền ra Internet."""
     renewed = ""
-    if cfgmod.gate_active() or _network_request(request):
+    # Who is asking, for every route (identity.of(request)). Nobody until this guard has recognised a session, a token
+    # or a local caller of an install with no sign-in; a route must never read "no principal" as the owner.
+    identity.put(request, identity.NOBODY)
+    if not (cfgmod.gate_active() or _network_request(request)):
+        identity.put(request, identity.owner("local"))
+    else:
         path = duong_dan_router(request)   # KHÔNG phải request.url.path - xem duong_dan_router
         public = (path in _AUTH_PUBLIC_EXACT
                   or any(path.startswith(p) for p in _AUTH_PUBLIC_PREFIX)
@@ -485,7 +497,11 @@ async def _auth_guard(request: Request, call_next):
                   # khi đúng tiền tố, để request thường không phải đi tra danh sách plugin.
                   or ((path.startswith("/ext/") or path.startswith("/.well-known/"))
                       and plugins_host.http_cong_khai(path, request.method)))
-        if not public and not cfgmod.valid_session(request.cookies.get("javis_session", "")):
+        _session_user = cfgmod.session_user(request.cookies.get("javis_session", ""))
+        if _session_user:
+            # Also on a public path: a signed-in browser is still that account there.
+            identity.put(request, identity.user(_session_user, "session"))
+        if not public and not _session_user:
             # Client ngoài trình duyệt (CLI, script, cron) không có cookie. Nhánh token là
             # đường DUY NHẤT của chúng - xem docs/dev/2026-08-cli-spec.md. Đặt SAU nhánh
             # cookie để dashboard không phải đọc file token mỗi request.
@@ -493,7 +509,14 @@ async def _auth_guard(request: Request, call_next):
                 return JSONResponse({"error": "unauthorized", "auth_required": True,
                                      "setup_required": not cfgmod.auth_enabled()},
                                     status_code=401)
-        elif not public:
+        # An account that is not the owner gets only what the class of this route allows (access.py). The owner
+        # never reaches this, and a path the guard lets through without sign-in is not asked about either.
+        _who = identity.of(request)
+        if not public and _who.known and not _who.is_owner:
+            _need = access.request_class(app, request.method, path)
+            if not access.allowed(_who, _need, kind="route", method=request.method.upper(), path=path):
+                return JSONResponse({"error": "forbidden", "blocked": "access", "need": _need}, status_code=403)
+        if not public and _session_user:
             try:
                 # "last active" in the device list of Account > Security
                 cfgmod.touch_session(request.cookies.get("javis_session", ""), security_log.client_ip(request))
@@ -502,7 +525,13 @@ async def _auth_guard(request: Request, call_next):
                     renewed = request.cookies.get("javis_session", "")
             except Exception:  # noqa: BLE001
                 pass
-    resp = await call_next(request)
+    # For the code this request runs, which has no `request` at hand: the stores record who made a row from it
+    # (identity.acting_user). The endpoint runs in a task started here, so it sees the value.
+    _who_token = identity.bind_connection(identity.of(request))
+    try:
+        resp = await call_next(request)
+    finally:
+        identity.reset_connection(_who_token)
     # Re-issue the 30-day cookie for a renewed session. Checked after call_next: this request may be /auth/logout,
     # which ends the session, and the cookie must not come back then.
     if renewed and cfgmod.valid_session(renewed):
@@ -534,6 +563,7 @@ def _token_ok(request, path: str) -> bool:
     if entry:
         # Who called, for routes that keep per-caller state (POST /chat/jobs, #1021).
         request.state.api_token_id = str(entry.get("id") or "")
+        identity.put(request, identity.user(cfgmod.token_user(entry), "token"))
         return True
     cfgmod.note_token_failure(ip, raw)
     return False
@@ -649,7 +679,8 @@ app.add_middleware(_NenTinh, minimum_size=1024)
 # The http middlewares below never see websocket scopes, and the WS routes only check a session when a
 # password is set, so without this a web page could open /ws/terminal on a default local install.
 app.add_middleware(web_security.WebSocketGuard, gate_active=lambda: cfgmod.gate_active(),
-                   network_request=lambda connection: _network_request(connection))
+                   network_request=lambda connection: _network_request(connection),
+                   permit=lambda connection: _socket_permitted(connection))
 
 
 @app.middleware("http")
@@ -1984,13 +2015,16 @@ def _sec(request, event: str, **kw) -> None:
         print(f"[security_log] {event}: {type(e).__name__}: {e}", file=sys.stderr)
 
 
-def _new_login_session(request, user: str = "", how: str = "", remember: bool = True) -> str:
-    """A session for a successful sign-in, recorded with its device; a network never seen before is an alert."""
+def _new_login_session(request, user: str = "", how: str = "", remember: bool = True, account: str = "") -> str:
+    """A session for a successful sign-in, recorded with its device; a network never seen before is an alert.
+    `account` is the id of the account signing in when it is not the owner's (accounts.py). The alert about a new
+    network is the owner's: another account signing in from somewhere new is logged as an ordinary sign-in."""
     ip, ua = security_log.request_meta(request)
-    tok = cfgmod.new_session(ip, ua, remember=remember)
+    tok = cfgmod.new_session(ip, ua, remember=remember, user=account)
     try:
-        new_net = security_log.note_login_network(ip)
-        security_log.record("login_new_network" if new_net else "login_ok", ip=ip, ua=ua, user=user, detail=how)
+        new_net = (not account) and security_log.note_login_network(ip)
+        security_log.record("login_new_network" if new_net else "login_ok", ip=ip, ua=ua, user=user,
+                            detail=f"{how} account={account}" if account else how)
     except Exception as e:  # noqa: BLE001
         print(f"[security_log] login: {type(e).__name__}: {e}", file=sys.stderr)
     return tok
@@ -2033,7 +2067,24 @@ async def auth_status(request: Request):
             # install.sh có thể ghi JAVIS_SETUP_2FA=1 vào .env khi người cài chọn bật 2FA.
             # Đây chỉ là LỜI NHẮC cho giao diện mở sẵn màn bật, không phải một cơ chế bảo mật.
             "totp_suggested": (_env_bat("JAVIS_SETUP_2FA") and not cfgmod.totp_enabled(cfg)),
-            "username": (cfg.get("auth", {}).get("username", "") if authed else "")}
+            # The account of this browser: "owner", the id of another account (accounts.py), or "" when not signed
+            # in. A local install with no sign-in is the owner's.
+            "user": _status_user(request, authed),
+            "username": _status_username(request, cfg, authed)}
+
+
+def _status_user(request, authed) -> str:
+    if not authed:
+        return ""
+    return cfgmod.session_user(request.cookies.get("javis_session", "")) or identity.OWNER_ID
+
+
+def _status_username(request, cfg, authed) -> str:
+    """The sign-in name to show: the owner's, or the id of another account for its own browser."""
+    user = _status_user(request, authed)
+    if not user:
+        return ""
+    return cfg.get("auth", {}).get("username", "") if user == identity.OWNER_ID else user
 
 
 @app.post("/auth/setup")
@@ -2159,6 +2210,22 @@ async def auth_login(request: Request, username: str = Form(...), password: str 
         cfg = cfgmod.read_settings()
     if not cfgmod.auth_enabled(cfg):
         return {"ok": True, "note": localefmt.chu("auth chưa bật", "auth is not enabled")}
+    # An account besides the owner's (accounts.py) signs in with its id and its own password. The owner's name is
+    # tried first, so the owner's sign-in, 2FA included, is exactly what it was.
+    if not cfgmod.username_matches(username, cfg) and (_account := accounts.sign_in(username, password)):
+        _LOGIN_FAILS.pop(ip, None)
+        if not access.account_open(_account):
+            # The right password, but nothing can say what this account may do: the plugin that manages accounts is
+            # off or gone. It opens again by itself when the plugin is back.
+            _sec(request, "login_fail", user=username, detail="account paused: no permission provider")
+            return JSONResponse({"ok": False, "paused": True, "error": localefmt.chu(
+                "Tài khoản này đang tạm dừng. Hãy báo chủ máy Javis bật lại phần quản lý người dùng.",
+                "This account is paused. Ask the owner of this Javis to turn user management back on.")},
+                status_code=403)
+        keep = str(remember or "").strip().lower() not in ("0", "false", "no", "off")
+        return _session_cookie(JSONResponse({"ok": True}),
+                               _new_login_session(request, username.strip(), "password", keep, account=_account),
+                               request, remember=keep)
     if not cfgmod.username_matches(username, cfg) or not cfgmod.verify_password(password, cfg):
         _sec(request, "login_fail", user=username,
              detail="unknown username" if not cfgmod.username_matches(username, cfg) else "wrong password")
@@ -2372,6 +2439,11 @@ async def auth_password(request: Request, current_password: str = Form(""),
         return JSONResponse({"ok": False, "error": localefmt.chu("Mật khẩu tối thiểu 8 ký tự", "Password must be at least 8 characters")}, status_code=400)
     if not password and not ten:
         return JSONResponse({"ok": False, "error": localefmt.chu("Không có gì để đổi.", "Nothing to change.")}, status_code=400)
+    if ten and accounts.get(ten.casefold()):
+        # Sign-in tries the owner's name first, so taking this name would shut that account out.
+        return JSONResponse({"ok": False, "error": localefmt.chu(
+            "Tên đăng nhập này đang là của một tài khoản khác trên máy. Hãy chọn tên khác.",
+            "Another account on this Javis already uses this sign-in name. Pick a different one.")}, status_code=400)
     # GHI ĐÈ TỪNG KHOÁ, không thay cả object `auth`: 2FA cũng nằm trong đó, gán đè nguyên cục
     # là lặng lẽ tắt xác thực 2 lớp của người ta ngay lúc họ vừa đổi mật khẩu.
     a = dict(cfg.get("auth") or {})
@@ -2394,7 +2466,7 @@ async def auth_password(request: Request, current_password: str = Form(""),
     # The new session keeps this device's "Keep me signed in" choice: changing the password on a borrowed device must
     # not turn its sign-in into a 30-day one.
     keep = cfgmod.session_remembered(request.cookies.get("javis_session", ""))
-    cfgmod.clear_sessions()
+    cfgmod.clear_sessions(user=identity.OWNER_ID)   # the owner's devices; other accounts have their own passwords
     return _session_cookie(JSONResponse({"ok": True, "username": a.get("username", "")}),
                            cfgmod.new_session(*security_log.request_meta(request), remember=keep), request,
                            remember=keep)
@@ -2532,6 +2604,12 @@ async def auth_disable(request: Request, password: str = Form(""), code: str = F
     """
     if (loi := _doi_phien_that(request)) is not None:
         return loi
+    if accounts.exist():
+        # With another account on the install, a Javis without sign-in would let each of them in as the owner.
+        return JSONResponse({"ok": False, "error": localefmt.chu(
+            "Máy này còn tài khoản của người khác nên không tắt đăng nhập được. Xoá các tài khoản đó trước.",
+            "This Javis has accounts for other people, so login cannot be turned off. Remove those accounts "
+            "first.")}, status_code=403)
     if cfgmod.require_login() or not _direct_local_request(request):
         return JSONResponse({"ok": False, "error": localefmt.chu(
             "Không tắt được đăng nhập trên máy mở ra ngoài (VPS, Docker, tunnel). Chỉ tắt được khi "
@@ -2580,6 +2658,13 @@ async def auth_disable(request: Request, password: str = Form(""), code: str = F
 
 # ---- Security tab of the Account page (2026-11-09) ----
 # Session-only like /auth/2fa/*: a leaked API token must not list or end the owner's devices.
+def _account_of(request) -> str:
+    """The account whose devices the Security tab lists and signs out: the one asking, the owner when unknown (an
+    install with no sign-in). Devices of other accounts are never listed or ended from here."""
+    who = identity.of(request)
+    return who.user_id if who.known else identity.OWNER_ID
+
+
 @app.get("/auth/security")
 async def auth_security(request: Request, limit: int = 100):
     """Everything the Security tab shows: account state, devices signed in, and the security log."""
@@ -2602,7 +2687,7 @@ async def auth_security(request: Request, limit: int = 100):
             "env_password_set": bool(cfgmod.clean_password(os.getenv("JAVIS_ADMIN_PASSWORD", ""))),
             "reset_2fa_env_set": bool(str(os.getenv("JAVIS_RESET_2FA", "") or "").strip()),
             "tokens": len(cfgmod.list_api_tokens()),
-            "sessions": cfgmod.list_sessions(tok),
+            "sessions": cfgmod.list_sessions(tok, user=_account_of(request)),
             "last_login": last_ok,
             "fails_7d": fails_7d,
             "outside_change": outside,
@@ -2617,8 +2702,8 @@ async def auth_sessions_revoke(request: Request, id: str = Form(""), others: str
         return loi
     tok = request.cookies.get("javis_session", "")
     if others:
-        n = max(0, len(cfgmod.SESSIONS) - (1 if tok in cfgmod.SESSIONS else 0))
-        cfgmod.clear_sessions(keep=tok)
+        n = cfgmod.other_session_count(tok, user=_account_of(request))
+        cfgmod.clear_sessions(keep=tok, user=_account_of(request))
         _sec(request, "sessions_revoked", detail=f"all other devices ({n})")
         return {"ok": True, "ended": n}
     if not id:
@@ -2628,7 +2713,7 @@ async def auth_sessions_revoke(request: Request, id: str = Form(""), others: str
         return JSONResponse({"ok": False, "error": localefmt.chu("Đây là thiết bị đang dùng: bấm Đăng xuất.",
                                                                  "This is the device you are using: use Log out.")},
                             status_code=400)
-    ok = cfgmod.drop_session_by_id(id)
+    ok = cfgmod.drop_session_by_id(id, user=_account_of(request))
     if ok:
         _sec(request, "sessions_revoked", detail=f"one device ({id[:8]})")
     return {"ok": ok, "ended": 1 if ok else 0}
@@ -4693,6 +4778,8 @@ def _chat_next_route(mcfg, failed: str, failed_key: str = "", tried=(), failed_a
     `reason="signin"` (2026-11-12): the card lost its sign-in instead (`_note_signin_lost` already marked it); the
     route is chosen the same way and only the status line says why. `reason="overload"` (2026-12-14): the provider
     stayed busy through the engine's own retries; the next CARD is tried, never another account of the same one.
+    `reason="unsupported"` (issue #2314): a customer bot's model runs on a CLI that cannot answer customers
+    (`BOT_UNSAFE_CLI`); the next card, as for overload.
 
     The failing account is already resting (`_note_pin_limit`, `_note_api_limit`), so `_route_ready` and the
     account pickers skip it. Same card first while it still has an account that can run, then the usage order,
@@ -4716,8 +4803,8 @@ def _chat_next_route(mcfg, failed: str, failed_key: str = "", tried=(), failed_a
         print(f"[routing] claude token takeover: {type(e).__name__}: {e}", file=sys.stderr)
     same = None
     try:
-        if reason == "overload":
-            pass      # every account of a card reaches the same busy servers: go straight to the next card
+        if reason in ("overload", "unsupported"):
+            pass      # every account of a card reaches the same busy servers (or the same refusal): next card
         elif plan_accounts.in_use(failed) and plan_accounts.has_extra(mcfg, failed) and _route_ready(mcfg, failed):
             acc = plan_accounts.pick(mcfg, failed)
             ran = failed_account or _PLAN_ACCOUNT_LAST.get(failed, plan_accounts.MAIN)
@@ -4777,6 +4864,9 @@ def _chat_next_route(mcfg, failed: str, failed_key: str = "", tried=(), failed_a
         elif reason == "overload":
             vi = f"Đang dùng {_route_name(cand)} vì {_route_name(failed)} đang quá tải."
             en = f"Using {_route_name(cand)} because {_route_name(failed)} is overloaded."
+        elif reason == "unsupported":
+            vi = f"Đang dùng {_route_name(cand)} vì {_route_name(failed)} chưa dùng được cho bot trả lời khách."
+            en = f"Using {_route_name(cand)} because {_route_name(failed)} cannot answer customers yet."
         else:
             vi = f"Đang dùng {_route_name(cand)} vì {_route_name(failed)} hết lượt."
             en = f"Using {_route_name(cand)} because {_route_name(failed)} is out of quota."
@@ -10497,6 +10587,7 @@ def _brain_paths_changed() -> None:
     _DEFAULT_BRAIN_DIR.drop()
     _BRAIN_IS_DIR.drop()
     kept.forget_resolved()
+    brain_scope.forget()
 
 
 brain_ident.set_default_dir(_default_brain_dir)
@@ -10505,6 +10596,10 @@ brain_ident.set_default_dir(_default_brain_dir)
 def _brain_root(brain: str) -> str:
     if not brain or brain == "brain":
         return str(_default_brain_dir())
+    # Step 1 of 2 (brain_scope.py): a folder outside the brain list is still accepted, and recorded.
+    if _BRAIN_IS_DIR.get(brain) and not brain_scope.listed(brain, BRAINS_DIR):
+        brain_scope.note(brain, BRAINS_DIR, "chat:" + sys._getframe(1).f_code.co_name,
+                         identity.turn_user(turn_context.current()))
     return brain if _BRAIN_IS_DIR.get(brain) else str(_default_brain_dir())
 
 
@@ -17426,8 +17521,11 @@ def huy_viec_nen_giong(conv_sid: str) -> int:
 
 async def _bo_vao_hom_thu(owner_chat, text, *, kind="answer", label="", source="",
                           quiet=False, brain="", dedup="", routing="", level="", group="", decision=None, viec=None,
-                          push_if_away=False, title="", summary="", push_body=None, channel=""):
+                          push_if_away=False, title="", summary="", push_body=None, channel="", user_id=None):
     """Để lại MỘT mẩu thư cho mọi kết quả chạy nền, rồi rung chuông đẩy nếu có đăng ký.
+
+    `user_id`: the account the notice is for. Left out, `inbox.add` takes whoever is acting (the owner for a system
+    notice). The item lands in that account's bell and the push rings that account's devices, nobody else's.
 
     Vì sao đặt ở đây chứ không ở từng nơi sinh việc: `_notify_owner` là CỬA DUY NHẤT mà
     loop, việc Kanban và nhắc hẹn đều đi qua để nói chuyện lại với người dùng. Móc một chỗ
@@ -17489,13 +17587,15 @@ async def _bo_vao_hom_thu(owner_chat, text, *, kind="answer", label="", source="
                          summary=summary or notice_text.summary(text, title or inbox._title_from_text(text)),
                          read=bool(quiet), channel=kenh, brain=brain, dedup=dedup, routing=routing,
                          group=dec.get("group") or "", level=dec.get("level") or "", sig=dec.get("sig") or "",
-                         filtered=filtered, why=dec.get("why") or "", hidden=hidden)
+                         filtered=filtered, why=dec.get("why") or "", hidden=hidden, user_id=user_id)
     except Exception as e:
         print(f"[inbox] bỏ thư lỗi: {type(e).__name__}: {e}", file=sys.stderr)
         return None
     if item.get("duplicate"):
         return item   # the same report was already filed: no second bell, no second push
-    if (filtered and not hidden and not muted and dec.get("level") == "important"
+    to_owner = inbox.recipient(item) == identity.OWNER_ID
+    # The digest is the owner's (push_policy.py): a notice for another account is not counted in it.
+    if (to_owner and filtered and not hidden and not muted and dec.get("level") == "important"
             and dec.get("why") in ("mode", "repeat", "budget") and dec.get("group") != "answer"):
         # Worth a look but not a buzz (owner, 2026-11-23): counted in the next digest push (push_policy.py).
         try:
@@ -17545,11 +17645,12 @@ async def _bo_vao_hom_thu(owner_chat, text, *, kind="answer", label="", source="
         # không được phép giữ chân cái đã xong. Hòm thư đã ghi rồi - push chỉ là chuông cửa.
         # Giữ tham chiếu tới task, không thì bộ dọn rác có thể nuốt nó giữa chừng.
         nid = ""
-        if webpush.so_sub() and not (push_if_away and push_presence.watching(sid)):
+        # What the owner opens or ignores teaches the owner's filter (push_policy.py); another account's taps do not.
+        if to_owner and webpush.so_sub() and not (push_if_away and push_presence.watching(sid)):
             nid = push_policy.record_push(f"{dec.get('group') or 'other'}|{dec.get('sig') or ''}", "bell",
                                           label=item["title"], level=dec.get("level") or "")
         t = asyncio.create_task(
-            webpush.gui_het(title, body, url, tag=f"javis-{item['id']}", phien_hop_le=_phien_con_hieu_luc(), nid=nid,
+            webpush.gui_het(title, body, url, tag=f"javis-{item['id']}", nid=nid, **_push_to(inbox.recipient(item)),
                             **({"quiet_if_visible": True, "session_id": sid} if push_if_away else {})))
         _PUSH_TASKS.add(t)
         t.add_done_callback(_PUSH_TASKS.discard)
@@ -17681,10 +17782,52 @@ def _report_route(owner_chat, brain, kind, quiet=False, filtered=False) -> dict:
     return {"chat": "", "external": "", "brain": "", "routing": "no_target"}
 
 
+def _notice_recipient(user_id, kind) -> str:
+    """The account one report is for. Named explicitly, else whoever is acting now; the owner when nobody is (the
+    server on its own: a reminder, a loop, start-up) and always for a system notice, which is about the install."""
+    if user_id is not None:
+        return identity.created_by(user_id)
+    if kind == "system":
+        return identity.OWNER_ID
+    return identity.created_by(identity.acting_user())
+
+
+def _account_report_route(owner_chat, brain, user) -> dict:
+    """Where a report for an account that is not the owner goes. The same shape as `_report_route`, with one rule:
+    nothing of it reaches the owner.
+
+    - `web:<sid>` of a chat that still exists and belongs to that account: that chat.
+    - an outside channel that asked (a Telegram id, `zalo:`...): that channel.
+    - anything else, a chat of someone else included: the account's bell only. No Javis Core copy and no Telegram
+      of the owner, which is where an untargeted report of the owner's own work goes.
+    """
+    cid = str(owner_chat or "").strip()
+    bk = ""
+    if brain:
+        try:
+            bk = _brain_key(brain)
+        except Exception:
+            bk = ""
+    if cid.startswith(WEB_CHAT_PREFIX):
+        sid = cid[len(WEB_CHAT_PREFIX):]
+        try:
+            row = get_store().get_session(sid) if sid else None
+            mine = bool(row) and get_store().session_user(sid) == user
+        except Exception:
+            row, mine = None, False
+        return {"chat": sid if mine else "", "external": "", "brain": bk or str((row or {}).get("brain") or "")}
+    return {"chat": "", "external": cid, "brain": bk}
+
+
 async def _notify_owner(owner_chat, text, *, kind="answer", label="", source="",
                         quiet=False, ngan="", viec=None, web="", card="", brain="", dedup="",
-                        level="", group="", title="", summary="", in_chat=True, buttons=None) -> tuple:
+                        level="", group="", title="", summary="", in_chat=True, buttons=None,
+                        user_id=None) -> tuple:
     """Báo cáo cho NGƯỜI YÊU CẦU loop/task (mặc định của Javis). Quy tắc:
+      - `user_id`: the account the report is for; left out, whoever is acting (a background job reports as the
+        account that queued it, see TaskRunner._report). A report for an account that is not the owner goes to
+        that account only: its own chat, the outside channel that asked, and its bell. It is never copied into
+        Javis Core or sent to the owner's Telegram (`_account_report_route`). A system notice is the owner's.
       - owner_chat dạng "web:<sid>" → đẩy thẳng vào ĐÚNG khung chat web đã giao việc.
       - owner_chat dạng "zalo:<id>" → gửi qua bot Zalo cho ĐÚNG người đó.
       - owner_chat là chat_id Telegram trong whitelist → gửi ĐÚNG người đó.
@@ -17739,13 +17882,17 @@ async def _notify_owner(owner_chat, text, *, kind="answer", label="", source="",
     # go whatever the bell decides; the filter only decides whether the bell rings. Before, a scheduled job's report was
     # "urgent" in the bell on every run, so an hourly job rang 24 times a day.
     scheduled = source in _OWNER_SCHEDULED
-    route = _report_route(owner_chat, brain, kind, quiet=quiet if scheduled else (quiet or filtered),
-                          filtered=False if scheduled else filtered)
+    to = _notice_recipient(user_id, kind)
+    if to == identity.OWNER_ID:
+        route = _report_route(owner_chat, brain, kind, quiet=quiet if scheduled else (quiet or filtered),
+                              filtered=False if scheduled else filtered)
+    else:
+        route = _account_report_route(owner_chat, brain, to)
     chat = route.get("chat") or ""
     vao_hom = await _bo_vao_hom_thu(f"{WEB_CHAT_PREFIX}{chat}" if chat else "", text, kind=kind, label=label,
                                     source=source, quiet=quiet, brain=route.get("brain") or "", dedup=dedup,
                                     routing=route.get("routing") or "", decision=dec, title=title, summary=summary,
-                                    push_body=push_body)
+                                    push_body=push_body, user_id=to)
     if vao_hom and vao_hom.get("duplicate"):
         return True, ""   # filed before: a retry must not post or ring a second time
     if vao_hom and vao_hom.get("dropped") and not chat and not route.get("external"):
@@ -18991,7 +19138,7 @@ def _push_chat_answer(conv_sid: str, final_text: str) -> bool:
         # answer replaces the older one (tag).
         t = asyncio.create_task(webpush.gui_het(
             title, body, f"/?mo_phien={conv_sid}", tag=f"javis-turn-{conv_sid[:24]}",
-            phien_hop_le=_phien_con_hieu_luc(), quiet_if_visible=True, session_id=conv_sid, nid=nid))
+            quiet_if_visible=True, session_id=conv_sid, nid=nid, **_push_to(get_store().session_user(conv_sid))))
         _PUSH_TASKS.add(t)
         t.add_done_callback(_PUSH_TASKS.discard)
         return True
@@ -21317,7 +21464,7 @@ def _cite_text(src: str, item: dict, brain: str) -> str:
 
 
 @app.post("/javis-core/cite")
-async def javis_core_cite(payload: dict = Body(None)):
+async def javis_core_cite(request: Request, payload: dict = Body(None)):
     """Open a notice or report in this brain's Javis Core to ask about it (0.187.0).
 
     `source`: "inbox" (an item of the bell) or "news" (a release or announcement); `id`; `brain`: the brain open now,
@@ -21327,7 +21474,7 @@ async def javis_core_cite(payload: dict = Body(None)):
     src = "news" if p.get("source") == "news" else "inbox"
     iid = str(p.get("id") or "")
     if src == "inbox":
-        item = inbox.get(iid)
+        item = inbox.get(iid, user=_account_of(request))
     else:
         data = await _notifications_data()
         item = next((it for it in (data.get("items") or []) if str(it.get("id")) == iid), None)
@@ -21359,36 +21506,40 @@ async def javis_core_cite(payload: dict = Body(None)):
 # đếm giống nhau giữa điện thoại và máy tính, và không được bay mất khi xoá dữ liệu duyệt web.
 # ============================================
 @app.get("/inbox")
-def inbox_list(limit: int = 50):
-    items = inbox.danh_sach(limit)
+def inbox_list(request: Request, limit: int = 50):
+    who = _account_of(request)   # each account has its own bell: its items, its unread count, its devices
+    items = inbox.danh_sach(limit, user=who)
     for it in items:
         # 0.188.0: opening an item first switches the dashboard to the brain it belongs to.
         if it.get("brain"):
             it["brain_ui"] = _brain_ui_value(it["brain"])
-    return {"items": items, "unread": inbox.so_chua_doc(),
-            "push": {"supported": True, "subs": webpush.so_sub()}}
+    return {"items": items, "unread": inbox.so_chua_doc(who),
+            "push": {"supported": True, "subs": len(_push_devices(who))}}
 
 
 @app.post("/inbox/read")
-async def inbox_read(payload: dict = Body(None)):
-    """Đánh dấu đã đọc. `id` một mẩu, `ids` một danh sách, `session_id` cả hội thoại, `all` toàn bộ."""
+async def inbox_read(request: Request, payload: dict = Body(None)):
+    """Đánh dấu đã đọc. `id` một mẩu, `ids` một danh sách, `session_id` cả hội thoại, `all` toàn bộ.
+    Only the items of the account asking: "all" never marks another account's bell read."""
     p = payload or {}
+    who = _account_of(request)
     if p.get("all"):
-        return {"ok": True, "changed": inbox.doc_het(), "unread": inbox.so_chua_doc()}
+        return {"ok": True, "changed": inbox.doc_het(who), "unread": inbox.so_chua_doc(who)}
     if p.get("session_id"):
-        return {"ok": True, "changed": inbox.doc_theo_phien(str(p["session_id"])),
-                "unread": inbox.so_chua_doc()}
+        return {"ok": True, "changed": inbox.doc_theo_phien(str(p["session_id"]), who),
+                "unread": inbox.so_chua_doc(who)}
     if isinstance(p.get("ids"), list):
         # 2026-11-29: "Read all" of one kind in the bell's filter (at most the 40 items the bell holds).
-        return {"ok": True, "changed": inbox.mark_read_many(p["ids"]), "unread": inbox.so_chua_doc()}
-    ok = inbox.danh_dau_doc(str(p.get("id") or ""))
-    return {"ok": ok, "unread": inbox.so_chua_doc()}
+        return {"ok": True, "changed": inbox.mark_read_many(p["ids"], who), "unread": inbox.so_chua_doc(who)}
+    ok = inbox.danh_dau_doc(str(p.get("id") or ""), who)
+    return {"ok": ok, "unread": inbox.so_chua_doc(who)}
 
 
 @app.post("/inbox/delete")
-async def inbox_delete(payload: dict = Body(None)):
-    ok = inbox.xoa(str((payload or {}).get("id") or ""))
-    return {"ok": ok, "unread": inbox.so_chua_doc()}
+async def inbox_delete(request: Request, payload: dict = Body(None)):
+    who = _account_of(request)
+    ok = inbox.xoa(str((payload or {}).get("id") or ""), who)
+    return {"ok": ok, "unread": inbox.so_chua_doc(who)}
 
 
 # ── 0.403.0: Javis Core, the notification commander (docs/dev/2026-10-javis-core-chi-huy-thong-bao.md) ────────────
@@ -21404,7 +21555,7 @@ async def _core_say(brain: str, text: str) -> None:
 
 
 @app.post("/inbox/react")
-async def inbox_react(payload: dict = Body(None)):
+async def inbox_react(request: Request, payload: dict = Body(None)):
     """The owner's feedback on one bell item: a Resonance emoji (`value`) and/or "needed" / "not_needed" (`axis`).
     Javis Core's judge learns from it (`notify_policy.react`) and says in its chat what it changed."""
     p = payload or {}
@@ -21415,7 +21566,7 @@ async def inbox_react(payload: dict = Body(None)):
         return JSONResponse({"ok": False, "error": localefmt.chu("Cảm xúc không hợp lệ", "Invalid reaction")}, status_code=400)
     if axis and axis not in notify_policy.AXES:
         return JSONResponse({"ok": False, "error": localefmt.chu("Lựa chọn không hợp lệ", "Invalid choice")}, status_code=400)
-    item = inbox.phan_hoi(iid, value, axis)
+    item = inbox.phan_hoi(iid, value, axis, user=_account_of(request))
     if not item:
         return JSONResponse({"ok": False, "error": localefmt.chu("Không còn thông báo này", "This notice is gone")},
                             status_code=404)
@@ -21466,7 +21617,7 @@ async def notify_policy_undo(payload: dict = Body(None)):
 
 
 @app.get("/push/key")
-async def push_key():
+async def push_key(request: Request):
     """Khoá công khai VAPID + danh sách thiết bị đã đăng ký.
 
     Kèm thiết bị vì "bật hay chưa" là câu hỏi của TỪNG máy, còn "ai đang nhận" là câu hỏi
@@ -21476,24 +21627,46 @@ async def push_key():
     tb = [{"dich_vu": webpush.ten_dich_vu(x.get("endpoint", "")),
            "nhan": x.get("nhan", ""), "lan_cuoi": x.get("lan_cuoi", 0),
            "ok_lan_cuoi": bool(x.get("ok_lan_cuoi")), "loi_lan_cuoi": x.get("loi_lan_cuoi", "")}
-          for x in webpush.danh_sach_sub()]
+          for x in _push_devices(_account_of(request))]   # the devices of the account asking, never another's
     return {"key": webpush.khoa_cong_khai(), "subs": len(tb), "devices": tb}
+
+
+_PUSH_SESSION_HASH_LEN = 24
 
 
 def _phien_bam(token: str) -> str:
     """A short hash of a login token: what a push subscription keeps, never the token itself (0.187.0)."""
     import hashlib
-    return hashlib.sha256(str(token).encode()).hexdigest()[:24] if token else ""
+    return hashlib.sha256(str(token).encode()).hexdigest()[:_PUSH_SESSION_HASH_LEN] if token else ""
 
 
-def _phien_con_hieu_luc():
-    """Hashes of the logins still valid, or None when login is not required (local use, no password)."""
+def _phien_con_hieu_luc(user=None):
+    """Hashes of the logins still valid, or None when login is not required (local use, no password). With `user`,
+    only the logins of that account: a notice rings the devices of the account it is for."""
     try:
         if not cfgmod.gate_active():
             return None
-        return {_phien_bam(t) for t in list(cfgmod.SESSIONS) if cfgmod.valid_session(t)}
+        # The session store keeps the SHA-256 of each token (config.live_session_keys), which `_phien_bam` is a
+        # prefix of, so the two match without the token ever being held here.
+        return {k[:_PUSH_SESSION_HASH_LEN] for k in cfgmod.live_session_keys(user)}
     except Exception:
-        return None
+        return None if user is None else set()
+
+
+def _push_to(user) -> dict:
+    """The arguments that aim one push at the devices of `user` (webpush.gui_het). The owner also keeps the devices
+    registered with no login; any other account gets only devices signed in as that account."""
+    user = identity.created_by(user)
+    return {"phien_hop_le": _phien_con_hieu_luc(user), "bound_only": user != identity.OWNER_ID}
+
+
+def _push_devices(user) -> list:
+    """The push subscriptions of one account, as `_push_to` would reach them."""
+    aim = _push_to(user)
+    live, bound = aim["phien_hop_le"], aim["bound_only"]
+    if live is None:
+        return [] if bound else webpush.danh_sach_sub()
+    return [x for x in webpush.danh_sach_sub() if (not x.get("phien") and not bound) or x.get("phien") in live]
 
 
 @app.post("/push/subscribe")
@@ -21501,7 +21674,7 @@ async def push_subscribe(request: Request, payload: dict = Body(None)):
     p = payload or {}
     ok, err = webpush.dang_ky(p.get("subscription") or p, str(p.get("nhan") or ""),
                               phien=_phien_bam(request.cookies.get("javis_session", "")))
-    return {"ok": ok, "error": err, "subs": webpush.so_sub()}
+    return {"ok": ok, "error": err, "subs": len(_push_devices(_account_of(request)))}
 
 
 @app.post("/push/engage")
@@ -21557,7 +21730,7 @@ async def _push_digest_tick() -> bool:
     if (settings.get("push") or {}).get("preview") == "hidden":
         title, body = "Javis", localefmt.chu("Bạn có tin mới trong Javis.", "You have a new message in Javis.")
     nid = push_policy.record_push(push_policy.DIGEST_KEY, "digest", label=title)
-    await webpush.gui_het(title, body, "/?mo_thu=digest", tag="javis-digest", phien_hop_le=_phien_con_hieu_luc(),
+    await webpush.gui_het(title, body, "/?mo_thu=digest", tag="javis-digest", **_push_to(identity.OWNER_ID),
                           nid=nid)
     return True
 
@@ -21590,13 +21763,16 @@ async def push_presence_report(payload: dict = Body(None)):
 
 
 @app.post("/push/unsubscribe")
-async def push_unsubscribe(payload: dict = Body(None)):
+async def push_unsubscribe(request: Request, payload: dict = Body(None)):
     ep = str((payload or {}).get("endpoint") or "")
-    return {"ok": webpush.huy_dang_ky(ep), "subs": webpush.so_sub()}
+    who = _account_of(request)
+    # Only a device of the account asking: an endpoint of someone else's device is answered like one that is unknown.
+    mine = any(x.get("endpoint") == ep for x in _push_devices(who))
+    return {"ok": bool(mine) and webpush.huy_dang_ky(ep), "subs": len(_push_devices(who))}
 
 
 @app.post("/push/test")
-async def push_test():
+async def push_test(request: Request):
     """Gửi thử một thông báo. Không có nút này thì người dùng bật quyền xong vẫn không biết
     nó có chạy thật hay không, mà lần "thật" đầu tiên có khi phải đợi tới sáng hôm sau."""
     ok, don, chi_tiet = await webpush.gui_het(
@@ -21604,11 +21780,11 @@ async def push_test():
                                "không mở dashboard.",
                                "Push notifications work. From now on Javis tells you as soon as there "
                                "is a result, even when the dashboard is closed."),
-        "/?mo_thu=test", tag="javis-test")
+        "/?mo_thu=test", tag="javis-test", **_push_to(_account_of(request)))
     # Trả CHI TIẾT theo từng thiết bị, không chỉ một con số. Bản đầu trả ok=true khi có BẤT KỲ
     # thiết bị nào nhận được, nên máy tính nhận còn điện thoại hỏng thì màn hình vẫn báo
     # "đã gửi" - người dùng không có đường nào lần ra. Đây đúng là lỗi chủ repo gặp 27/08.
-    return {"ok": ok > 0, "sent": ok, "cleaned": don, "subs": webpush.so_sub(),
+    return {"ok": ok > 0, "sent": ok, "cleaned": don, "subs": len(_push_devices(_account_of(request))),
             "all_ok": ok == len(chi_tiet) and ok > 0, "devices": chi_tiet}
 
 
@@ -23306,10 +23482,58 @@ async def websocket_endpoint(ws: WebSocket):
     # notes, "Stopped this turn", errors) followed the machine's ui_lang, Vietnamese for an English page (#2265). Turns
     # started here are tasks that copy this context, so they keep the language of the page that sent them.
     lang_token = localefmt.dat_ngon_ngu_yeu_cau(ws.cookies.get("javis_lang", ""))
+    # Whose connection this is, for the turns `_chat_socket` starts (bound the same way, for the same reason).
+    who_token = identity.bind_connection(_socket_principal(ws))
     try:
         await _chat_socket(ws)
     finally:
+        identity.reset_connection(who_token)
         localefmt.bo_ngon_ngu_yeu_cau(lang_token)
+
+
+def _socket_principal(ws) -> "identity.Principal":
+    """The account behind a dashboard WebSocket: its sign-in session, or the owner on an install with no sign-in
+    (web_security.WebSocketGuard lets only a local connection through there). Anything else is nobody."""
+    who = cfgmod.session_user(ws.cookies.get("javis_session", ""))
+    if who:
+        return identity.user(who, "session")
+    return identity.NOBODY if cfgmod.gate_active() else identity.owner("local")
+
+
+def _socket_permitted(connection) -> bool:
+    """May this WebSocket handshake go on to its route. Every socket route checks only that a session is valid, so
+    an account that is not the owner is stopped here, by the class of the socket's route (access.py). The owner goes
+    through, and so does a connection with no account: each route's own sign-in check still decides that one."""
+    who = _socket_principal(connection)
+    if who.is_owner or not who.known:
+        return True
+    path = connection.scope.get("path") or ""
+    return access.allowed(who, access.request_class(app, access.SOCKET, path), kind="socket", method=access.SOCKET,
+                          path=path)
+
+
+def _chat_principal() -> "identity.Principal":
+    """Who the turns of the current chat socket run for. `websocket_endpoint` binds the principal of a real
+    connection and `_bridge_chat_socket` that of the in-process one. With none bound, the server is calling
+    `_chat_socket` itself outside any request, which only code in this process can do, so it is the owner acting
+    through the system."""
+    return identity.connection() or identity.owner("system")
+
+
+async def _bridge_chat_socket(ws):
+    """`_chat_socket` for chat_bridge's in-process socket (Javis Gate, Javis Sync, the hub's chat tools).
+
+    That socket is opened inside an HTTP request, and the auth guard has bound that request's principal. The Gate's
+    route is public to the guard, because the Gate checks its own OAuth token, so the guard bound NOBODY there and
+    the turn would run as a stranger's: no owner tools, no owner chat id. Only code in this process can reach this
+    function, after its own check of the caller, so a request with no known account is the owner acting through the
+    system, as it was before the guard bound anything. A known account keeps its own principal."""
+    who = identity.connection()
+    token = identity.bind_connection(who if who is not None and who.known else identity.owner("system"))
+    try:
+        await _chat_socket(ws)
+    finally:
+        identity.reset_connection(token)
 
 
 async def _chat_socket(ws):
@@ -23322,6 +23546,8 @@ async def _chat_socket(ws):
     # không huỷ job; kết nối mới nhận snapshot để xem hoặc Stop tiếp.
     conn_tag = f"chat:{uuid.uuid4().hex[:8]}"
     client_id = uuid.uuid4().hex
+    # The account every turn started over this connection runs for (identity.py).
+    _principal = _chat_principal()
     _real_ws = ws                       # ws THẬT; mỗi lượt dùng proxy (bơm session_id + khoá ghi)
     store = get_store()
 
@@ -25114,9 +25340,11 @@ async def _chat_socket(ws):
             # không vào được lượt này, kể cả lần đầu lượt chạm mục tiêu). Đọc lỗi thì -1: đóng khi lỗi.
             _ag_luot = _resonance_turn_agent(conv_sid, brain, store.get_session)
             _luot_turn = turn_context.make(
-                "dashboard", chat_id=conv_sid, la_chu=True, session_id=conv_sid, message_id=user_mid,
+                "dashboard", chat_id=conv_sid, la_chu=_principal.is_owner, session_id=conv_sid, message_id=user_mid,
                 agent=_ag_luot, authority_seq=(_ag_luot or {}).get("authority_seq"),
                 provider=(_ag_luot or {}).get("provider") or "")
+            # Whose turn this is and in which brain: extra keys, for the same reason as `assistant` below.
+            identity.stamp_turn(_luot_turn, _principal, brain)
             # the Partners-page assistant of this chat ("" elsewhere), host-resolved, for javis_schedule. An
             # extra key like the chatbot turn's `bot_id`: turn_context.py is pinned by the native profile evidence.
             _luot_turn["assistant"] = _session_assistant(conv_sid, brain, store.get_session)
@@ -25250,7 +25478,8 @@ async def _chat_socket(ws):
             trang Cộng sự là chạy quy trình không bao giờ kết thúc trong im lặng."""
             ws = _SendProxy(conv_sid, runtime_trace)
             _trace_token = context_runtime.bind_trace(runtime_trace)
-            _luot_token = turn_context.bind(turn_context.make("dashboard", chat_id=conv_sid, la_chu=True))
+            _luot_token = turn_context.bind(identity.stamp_turn(
+                turn_context.make("dashboard", chat_id=conv_sid, la_chu=_principal.is_owner), _principal, brain))
 
             async def emit(frame):
                 await ws.send_text(json.dumps(frame, ensure_ascii=False))
@@ -26306,7 +26535,7 @@ def _gate_base_url() -> str:
     return _domain.public_base_url()
 
 
-chat_bridge.gan(lambda ws: _chat_socket(ws), lambda: _CHAT_RUNTIME, _gate_luu_luot,
+chat_bridge.gan(lambda ws: _bridge_chat_socket(ws), lambda: _CHAT_RUNTIME, _gate_luu_luot,
                 models=_gate_models, model_cua=_gate_chat_model, bao=_gate_bao, base_url=_gate_base_url,
                 pin_effort=_gate_pin_effort,
                 # `_pin_chat_model` sits with the /sessions routes further down: looked up when called.
@@ -30168,8 +30397,14 @@ async def _tg_answer(text, meta=None, progress=None, channel="telegram", bot=Non
         _tried = []
         while isinstance(out, str) and not _hop_acted[0] and len(_tried) < REROUTE_MAX_HOPS:
             _acc = _tg_turn_account(sess, prov)
-            if (not bot or chatbot_store.quota_fallback_on(bot)) and _tg_quota_out(out, prov, kind, api_key, mcfg,
-                                                                                  account=_acc):
+            if bot and prov in BOT_UNSAFE_CLI and out == _bot_unsafe_cli_notice(prov):
+                # Issue #2314: this CLI cannot answer customers and nothing ran. Checked first, so the refusal is never
+                # read as a quota or sign-in error that would rest the owner's account.
+                if not chatbot_store.quota_fallback_on(bot):
+                    break
+                _why = "unsupported"
+            elif (not bot or chatbot_store.quota_fallback_on(bot)) and _tg_quota_out(out, prov, kind, api_key, mcfg,
+                                                                                    account=_acc):
                 _why = "quota"
             elif _tg_signin_out(out, _tg_signin_card(prov, kind, api_key), account=_acc):
                 _why = "signin"
@@ -30648,6 +30883,28 @@ def _bot_turn_messages(lich_su, text, images):
     return lich_su[:-1] + [{"role": "user", "content": _bot_lich_su_chu(text, images)}]
 
 
+# Issue #2314: a customer bot never runs on Antigravity CLI. `agy` always loads the MCP servers of the shared HOME
+# config (`antigravity_cli._duong_mcp_home`), where the `javis` entry is whatever the last Antigravity engine wrote:
+# often the owner's brain at the owner's access level, with no bot mark. It also keeps its own file and terminal
+# tools; no flag drops either for one turn. So a stranger would drive a model that can reach the owner's hub, and
+# in practice the turn calls those tools, fails, and ends empty. Grok Build writes its hub into the working folder's
+# config and denies tools by flag, so it stays. The bot answers on the next route when its owner allowed that
+# (`quota_fallback`); otherwise the owner reads this line on the bot card.
+BOT_UNSAFE_CLI = ("antigravity-cli",)
+
+
+def _bot_unsafe_cli_notice(prov: str) -> str:
+    return "⚠ " + localefmt.chu(
+        f"{_route_name(prov)} chưa dùng được cho bot trả lời khách: CLI này luôn nạp cấu hình MCP dùng chung của "
+        "máy (có hub của chủ) và công cụ đọc file, chạy lệnh riêng của nó, không tắt riêng cho một lượt được. "
+        "Đổi model của bot sang Claude Code, ChatGPT, Grok Build hay một model API, hoặc cho bot trả lời bằng model kế "
+        "tiếp trong ô cài đặt của bot.",
+        f"{_route_name(prov)} cannot answer customers yet: this CLI always loads the machine's shared MCP config "
+        "(with the owner's hub) and keeps its own file and terminal tools, with no way to switch them off for one "
+        "turn. Switch the bot's model to Claude Code, ChatGPT, Grok Build or an API model, or let the bot answer on "
+        "the next model in its settings.")
+
+
 async def _bot_tra_loi(text, *, sess, sysprompt, prov, api_key, api_model, reasoning,
                        progress, runtime_trace, brain=None, chat_id="", images=None, clock=""):
     """Một lượt của Bot chuyên trách. MỘT đường duy nhất cho CẢ TÁM bộ não.
@@ -30679,6 +30936,8 @@ async def _bot_tra_loi(text, *, sess, sysprompt, prov, api_key, api_model, reaso
     `_bot_tra_loi_co_tool`. Hai đường tách hẳn nhau CÓ CHỦ Ý: đường này phải soi được bằng mắt
     là không có tool nào, và một test canh đúng thân hàm này (test_chatbot_cach_ly.py mục B2).
     """
+    if prov in BOT_UNSAFE_CLI:
+        return _bot_unsafe_cli_notice(prov)
     lich_su = _bot_history(sess)
     lich_su.append({"role": "user", "content": _bot_lich_su_chu(text, images)})
     _trim_bot_history(lich_su)
@@ -30862,6 +31121,8 @@ async def _bot_tra_loi_co_tool(text, *, sess, sysprompt, prov, api_key, api_mode
     rò tài liệu: hỏi một câu vu vơ đúng lúc có file khác vừa sinh ra là nhận được nó. Bot muốn
     đưa file cho khách thì nói đường dẫn trong câu trả lời.
     """
+    if prov in BOT_UNSAFE_CLI:
+        return _bot_unsafe_cli_notice(prov)
     lich_su = _bot_history(sess)
     lich_su.append({"role": "user", "content": _bot_lich_su_chu(text, images)})
     _trim_bot_history(lich_su)
@@ -34115,7 +34376,8 @@ def chatbots_list(brain: str = ""):
     # Nhãn + cảnh báo rủi ro của từng mức quyền đi kèm luôn: giao diện KHÔNG được giữ bản chép
     # riêng. Chép riêng thì một hôm server siết thêm một rào mà ô cảnh báo vẫn hứa như cũ, và
     # chủ bấm đồng ý dựa trên một câu đã sai.
-    return {"bots": out, "lang_list": lang_registry.cho_giao_dien(), "muc_quyen": [
+    # system_tz: what "Follow the system" means in the active-hours timezone picker (Settings, locale.tz).
+    return {"bots": out, "lang_list": lang_registry.cho_giao_dien(), "system_tz": localefmt.ten_tz(), "muc_quyen": [
         {"id": m, "nhan": chatbot_store.nhan_muc(m),
          "canh_bao": chatbot_store.canh_bao_muc(m),
          "can_xac_nhan": m in chatbot_store.MUC_NANG}
@@ -37411,8 +37673,9 @@ def _agent_jobs_teams(key, root):
     if not key or not _TEAM_API.exists():
         return []
     teams = _TEAM_API.teams()
+    active = teams.active_team_ids(key)     # one read, not one per team the assistant was ever in
     return [{"team_id": t["team_id"], "name": t.get("name") or ""} for t in teams.teams_of_agent(key)
-            if t.get("brain_id") == root and t.get("status") == "active" and teams.is_active_member(t["team_id"], key)]
+            if t.get("brain_id") == root and t.get("status") == "active" and t["team_id"] in active]
 
 
 def _agent_jobs_sources(root, key):
@@ -39485,6 +39748,23 @@ async def plan_limits_get(goi: int = 0):
 # shown live on the dashboard, for signing in to sites and saving the session into the Cookies vault.
 # routes/browser.py, browser_panel.py, cdp_client.py, browser_downloads.py. Kept
 # right before /batch, which stays the last route.
+import routes.resources as resource_routes  # noqa: E402
+app.include_router(resource_routes.router)
+
+
+@app.on_event("startup")
+async def start_resource_monitor():
+    app.state.resource_monitor = asyncio.create_task(resource_routes.monitor(_notify_owner))
+
+
+@app.on_event("shutdown")
+async def stop_resource_monitor():
+    task = getattr(app.state, "resource_monitor", None)
+    if task:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
 import routes.browser as browser_routes  # noqa: E402
 browser_routes.register(app, browser_routes.BrowserDeps(
     has_session=lambda r: cfgmod.valid_session(r.cookies.get("javis_session", "")),

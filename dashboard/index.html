@@ -91,7 +91,7 @@
   <!-- Biến --ic-* cho icon dùng trong content: của CSS. Phải đứng TRƯỚC style.css
        vì style.css tham chiếu các biến này. -->
   <link rel="stylesheet" href="/static/vendor/lucide-icons.css?v=1">
-  <link rel="stylesheet" href="/static/style.css?v=186">
+  <link rel="stylesheet" href="/static/style.css?v=188">
   <!-- Star OS: bảng màu chủ đạo (Cài đặt > Chung > Màu giao diện) -->
   <link rel="stylesheet" href="/static/star-palette.css?v=1">
   <script>try{var sp=localStorage.getItem("javis.palette");if(sp)document.documentElement.setAttribute("data-palette",sp)}catch(e){}</script>
@@ -1184,7 +1184,7 @@
  "packs": [
   "/static/mcp-form-parse.js?v=1",
   "/static/connect-accounts.js?v=1",
-  "/static/messenger-connect.js?v=4",
+  "/static/messenger-connect.js?v=6",
   "/static/api-map-menu.js?v=1",
   "/static/gate-brain.js?v=1",
   "/static/packs.js?v=7"
@@ -1195,7 +1195,7 @@
   "/static/date-range.css?v=1",
   "/static/chatbots-reply-policy.js?v=1",
   "/static/chatbots-try.js?v=1",
-  "/static/chatbots.js?v=21",
+  "/static/chatbots.js?v=22",
   "/static/conversations-filters.js?v=9",
   "/static/date-range.js?v=1",
   "/static/inbox-v5.js?v=4",
@@ -1213,6 +1213,10 @@
  "webhooks": [
   "/static/webhooks.css?v=2",
   "/static/webhooks.js?v=9"
+ ],
+ "resources": [
+  "/static/resources.css?v=1",
+  "/static/resources.js?v=1"
  ],
  "models": [
   "/static/provider-presets.js?v=1",
@@ -1356,7 +1360,7 @@
   <!-- Kéo đổi bề rộng cột ở trang đồ thị và trang Trò chuyện (0.148.0): nạp TRƯỚC app.js và console.js. -->
   <script src="/static/col-resize.js?v=2"></script>
   <script src="/static/ui-context.js?v=1"></script>
-  <script src="/static/ui-actions.js?v=3"></script>
+  <script src="/static/ui-actions.js?v=4"></script>
   <!-- Voice V2: nghe nói thẳng (Live), app.js gọi lười khi bấm mic ở chế độ Live. -->
   <script src="/static/voice-live.js?v=7"></script>
   <script src="/static/screen-awake.js?v=1"></script>
@@ -1433,7 +1437,7 @@
   <!-- login-vault.js (the Cookies page) loads with the lazy group "logins" (2026-12-13). -->
   <!-- messenger-connect.js loads with the lazy group "packs" (2026-11-23): only the Apps page draws it. -->
   <script src="/static/voice-catalog.js?v=1"></script>
-  <script src="/static/console.js?v=220"></script>
+  <script src="/static/console.js?v=222"></script>
   <script src="/static/mobile-chat.js?v=17"></script>
   <script src="/static/brain-view.js?v=1"></script>
   <script src="/static/push.js?v=5"></script>
