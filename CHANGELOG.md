@@ -6,6 +6,30 @@ Lịch sử phiên bản Javis OS. Bản mới nhất ở trên cùng. Xem ngay 
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [0.735.0] - 2026-12-15
+### Cải thiện
+- **Thẻ "máy kiểm chưa đạt" gọn và dễ đọc hơn.** Dòng đầu nói luôn "Xong, còn 3 chỗ chưa đạt", phần đã làm lên trước, mỗi chỗ chưa đạt là một dòng ngắn bằng lời thường, mã bài và giờ phút gập vào "Xem chi tiết". Thẻ đổi sang màu cam, màu đỏ để dành cho lỗi thật.
+- **Tích chỗ cần làm lại, khỏi gõ chữ.** Bấm "Dùng kết quả" là xong, hoặc tích vài chỗ rồi bấm "Làm lại 2 chỗ" để chỉ sửa đúng những chỗ đó.
+- **Lỗi nhỏ không còn chặn việc.** Lệch vài phút hay câu chữ chưa khéo thì việc tự xong, lỗi nhỏ ghi kèm trong kết quả, không hiện thẻ đỏ bắt bạn chọn.
+- **Tin báo việc chưa đạt ngắn lại và có nút.** Trên Telegram và khung chat chỉ còn kết quả, các chỗ chưa đạt và hai nút "Dùng kết quả", "Làm lại".
+
+## [0.734.0] - 2026-12-15
+### Thêm mới
+- **Máy chỉ giữ bản sao code của chat đang làm.** Một chat bắt đầu lượt mới là các chat Dev khác đã nghỉ quá 30 phút trả lại thư mục làm việc. PR merge xong hay lưu trữ chat thì thư mục của chat đó được gỡ ngay. VPS nhỏ không còn bị đầy ổ vì worktree cũ.
+- **Không mất việc nào.** Chỉ gỡ khi không còn sửa dở và mọi commit đã lên GitHub; chat đang chạy, đang chờ CI hay còn PR mở thì giữ nguyên. Nhắn lại chat đó là Javis dựng lại thư mục trên đúng nhánh nó đang dùng.
+- Đổi 30 phút bằng `JAVIS_WORKTREE_KEEP_MINUTES` (0 là chỉ giữ chat đang chạy), tắt hẳn bằng `JAVIS_WORKTREE_CLEANUP=0`.
+
+## [0.733.0] - 2026-12-15
+### Cải thiện
+- **Sức khoẻ hệ thống giờ là một tab của trang Tài nguyên máy**, cạnh Cảnh báo, thay cho nút nằm ở trang Cập nhật. Lỗi việc nền và lỗi giao diện hiện thành hai thẻ gọn, đọc dễ hơn trên điện thoại.
+### Thêm mới
+- **Nút "Nhờ AI dọn" ở thẻ Ổ lưu trữ và trong khung Dọn dẹp.** Bấm là sang khung chat với câu nhờ AI đã điền sẵn kèm số liệu ổ đĩa: AI tìm thứ chiếm chỗ, tự dọn phần an toàn và hỏi trước khi xoá phần còn lại. Câu chỉ điền, chưa gửi.
+
+## [0.732.2] - 2026-12-14
+### Bảo mật
+- **Tài khoản không phải chủ chỉ dùng được brain nằm trong thư mục brains.** Hỏi một thư mục khác trên máy thì lượt chat của họ về brain mặc định, còn trung tâm kết nối không trao brain nào, kể cả khi đường dẫn được gửi qua header. Lần bị chặn được ghi vào sổ thư mục ngoài danh sách.
+- **Chủ máy không đổi gì.** Chủ vẫn mở được brain ở thư mục bất kỳ, chỉ được ghi nhận như trước. Chatbot khách hàng và thư mục ghim của trang Coding cũng chạy như cũ.
+
 ## [0.732.1] - 2026-12-14
 ### Bảo mật
 - **Trang trạng thái đăng nhập và trang kiểm tra sức khoẻ chỉ đưa chi tiết riêng của chủ máy cho chính chủ.** Tài khoản khác không còn thấy số mã khôi phục 2FA còn lại, bước cài đặt đang dở, hay đường dẫn cài đặt trên máy.
