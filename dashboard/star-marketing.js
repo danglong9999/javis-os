@@ -1502,7 +1502,10 @@
     var y = new Date(now); y.setDate(now.getDate() - 1); if (d.toDateString() === y.toDateString()) return "Hôm qua";
     return ("0" + d.getDate()).slice(-2) + "/" + ("0" + (d.getMonth() + 1)).slice(-2) + (d.getFullYear() !== now.getFullYear() ? "/" + d.getFullYear() : "");
   }
-  function chanChip(ch) {
+  // Real platform logos, the same marks Star's Chatbot page draws (Icons.kenh); the letter chip is only a fallback.
+  function chanLogoKey(ch) { ch = String(ch || "").toLowerCase(); return /^zalo/.test(ch) ? "zalo" : ch === "facebook" ? "messenger" : ch; }
+  function chanChip(ch, size) {
+    try { var svg = window.Icons && window.Icons.kenh ? window.Icons.kenh(chanLogoKey(ch), { size: size || "18px" }) : ""; if (svg) return '<i class="mk-chl" title="' + esc(/^zalo/.test(ch || "") ? "Zalo" : ch === "messenger" ? "Messenger" : String(ch || "")) + '">' + svg + "</i>"; } catch (e) {}
     var g = ch === "messenger" ? ["fb", "f"] : /^zalo/.test(ch || "") ? ["zl", "Z"] : ch === "instagram" ? ["ig", "ig"] : ch === "telegram" ? ["tg", "tg"] : ["ot", "•"];
     return '<i class="ib-ch ch-' + g[0] + '">' + g[1] + "</i>";
   }
@@ -2586,6 +2589,7 @@
     ".mk-grpav{border-radius:30%}.mk-grpav svg,.mk-grpav i{width:55%;height:55%}",
     ".mk-grp{display:inline-block;margin-right:5px;padding:0 6px;border-radius:6px;background:color-mix(in srgb,var(--accent,#2563eb) 14%,transparent);color:var(--accent,#2563eb);font-style:normal;font-size:10.5px;font-weight:700;line-height:17px;vertical-align:1px}",
     ".ib-who-b b.mk-gname{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.25}",
+    ".mk-chl{display:inline-flex;align-items:center;justify-content:center;flex:none;font-style:normal;line-height:0;vertical-align:-3px}.mk-chl svg{display:block}",
     ".mk-gsn{display:block;margin:0 0 2px 4px;font-size:11.5px;font-weight:600;color:hsl(var(--h) 55% 42%)}",
     ".ib-r{display:flex;flex-direction:column;overflow:hidden}",
     ".ib-top{padding:12px 16px;border-bottom:1px solid var(--border,#e2e5ea);display:flex;flex-direction:column;gap:6px}",
