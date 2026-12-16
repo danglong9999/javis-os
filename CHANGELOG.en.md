@@ -8,6 +8,22 @@ English entries start at 0.66.0. Every earlier release is described in the Vietn
 
 Format: each release is a `## [x.y.z] - date` block, with changes grouped under `### Added / Fixed / Improved / Security`.
 
+## [0.748.0] - 2026-12-16
+### Added
+- **An account other than the owner talks to Javis through Telegram or Zalo under its own rights.** Each account has one switch per channel. Once on, the person gets a six-digit code, sends it to the owner's bot from a private chat, and from then on messages run exactly like their web chat: same brains, same rights, same model. Text only, no owner commands, /unlink to unlink.
+### Security
+- **Only the owner can set a chatbot to full access**, including a per-chat exception.
+- **The owner's Telegram and Zalo bots run an owner turn only for a chat on the allow list**, queued messages included. A stranger sending a command to the owner's Zalo bot (switch model, switch brain...) now gets the pairing code instead of the command running.
+
+## [0.747.2] - 2026-12-16
+### Fixed
+- **Making another brain the default no longer empties the project menu.** The new default's menu used to lose its projects while the old default's showed up there. Each project now stays with its own brain, and existing ones are put back where they belong on restart.
+
+## [0.747.1] - 2026-12-16
+### Fixed
+- **Images pasted into the chat work on an API key.** With OpenRouter, Gemini API, Anthropic API and the other API engines, an image dropped or pasted into the chat never reached the model, and Javis asked you to copy the text out of it. The image now rides the chat turn and the model running it looks at it. A model that does not take images gets the turn again without them and says plainly that it cannot see images.
+- **The Claude Code card on Windows says when there is no long-lived token.** A machine running on the claude.ai sign-in with no one-year token pasted now shows the amber "No backup token" row next to Paste token, instead of the button alone.
+
 ## [0.747.0] - 2026-12-16
 ### Added
 - **Disconnect several Facebook Pages at once.** The connected Pages dialog has a tick box on each Page, a "Select all" box and a "Disconnect selected" button. Select all ticks only the Pages the search shows, so searching an App ID then selecting all removes just that app's Pages. The end shows how many were removed, which bots switched off and which Pages failed.
