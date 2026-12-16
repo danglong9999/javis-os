@@ -44,7 +44,12 @@ def apply_html(html: str) -> str:
         head = head.replace(tag, f"<title>{NAME}</title>")
     head = head.replace('content="Javis OS"', f'content="{NAME}"').replace('content="Javis"', f'content="{SHORT}"')
     cfg = json.dumps({"name": NAME, "short": SHORT}, ensure_ascii=False).replace("</", "<\\/")
-    inject = (f"<script>window.STAR_BRAND={cfg};</script>\n"
+    # Star palette (Settings > General > Colour): injected here instead of editing index.html, so an upstream
+    # style.css version bump no longer conflicts with the fork on every merge.
+    inject = ('<link rel="stylesheet" href="/static/star-palette.css?v=1">\n'
+              '<script>try{var sp=localStorage.getItem("javis.palette");if(sp)document.documentElement.setAttribute("data-palette",sp)}catch(e){}</script>\n'
+              f"<script>window.STAR_BRAND={cfg};</script>\n"
+              '<script src="/static/star-palette.js?v=1" defer></script>\n'
               f'<script src="/static/star-brand.js?v={_js_version()}" defer></script>\n'
               f'<script src="/static/star-update.js?v={_js_version(_JS_UPD)}" defer></script>\n'
               f'<script src="/static/star-marketing.js?v={_js_version(_JS_MKT)}" defer></script>\n')
