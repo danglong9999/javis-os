@@ -1,0 +1,12 @@
+name: Nick Facebook cá nhân (trợ lý gợi ý)
+name_en: "Personal Facebook profiles (suggestion assistant)"
+slug: star-fbnick
+version: 1.0.0
+description: Star OS - gắn nhiều nick Facebook cá nhân vào Star qua tiện ích Chrome (mỗi nick một hồ sơ Chrome). Mỗi nick dùng một bot Star (bộ não + giọng riêng) qua kênh API nội bộ để GỢI Ý câu trả lời bình luận, bình luận bài và soạn bài; người dùng tự đọc, sửa rồi tự bấm Gửi / Đăng trên Facebook. Tiện ích không tự đăng, không tự bấm, không quét trang, không đọc mật khẩu hay cookie.
+description_en: "Star OS - pairs several personal Facebook profiles with Star through a Chrome extension (one Chrome profile per profile). Each profile uses one Star bot (its own brain and voice) through the Internal API channel to SUGGEST comment replies, comments and posts; the person reads, edits and presses Send / Post on Facebook themselves. The extension never posts, clicks or scrapes, and never reads passwords or cookies."
+author: Star OS
+enabled: true
+min_mode: safe
+page: ""
+tools: []
+hooks: []

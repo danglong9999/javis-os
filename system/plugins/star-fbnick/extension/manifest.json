@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Star - Trợ lý nick Facebook",
+  "short_name": "Star FB",
+  "version": "1.0.0",
+  "description": "Gợi ý câu trả lời bình luận, bình luận bài và bài đăng bằng bot Star của nick. Bạn tự đọc, sửa và bấm Gửi / Đăng.",
+  "permissions": ["storage"],
+  "host_permissions": ["https://star.slink.vn/*", "https://www.facebook.com/*", "https://web.facebook.com/*"],
+  "background": { "service_worker": "bg.js" },
+  "action": { "default_popup": "popup.html", "default_title": "Star - Trợ lý nick Facebook",
+              "default_icon": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" } },
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "content_scripts": [{
+    "matches": ["https://www.facebook.com/*", "https://web.facebook.com/*"],
+    "js": ["content.js"],
+    "run_at": "document_idle"
+  }]
+}

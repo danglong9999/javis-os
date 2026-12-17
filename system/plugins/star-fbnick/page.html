@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nick Facebook cá nhân · Star</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--line:#e5e7eb;--text:#111827;--muted:#6b7280;--acc:#ff7a3c;--ok:#16a34a;--bad:#dc2626;--blue:#1877f2}
+@media (prefers-color-scheme:dark){:root{--bg:#0e0e16;--card:#171722;--line:#2a2a38;--text:#eceef3;--muted:#9aa0ad}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+.wrap{max-width:1080px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:0 0 10px}
+.sub{color:var(--muted);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:16px}
+.steps{margin:0;padding-left:20px}.steps li{margin:4px 0}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:9px;padding:7px 12px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}.btn.sm{padding:4px 9px;font-size:13px}.btn.bad{color:var(--bad)}
+.btn:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,select,textarea{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:9px;padding:7px 10px}
+textarea{width:100%;min-height:110px;resize:vertical}
+.nick{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px;display:grid;grid-template-columns:1fr auto;gap:8px}
+.nick b{font-size:15px}.meta{color:var(--muted);font-size:12.5px}
+.pill{display:inline-block;border-radius:999px;padding:1px 8px;font-size:12px;font-weight:600;background:#eef2ff;color:#3730a3}
+.pill.ok{background:#dcfce7;color:#166534}.pill.no{background:#fee2e2;color:#991b1b}.pill.wait{background:#fef3c7;color:#92400e}
+.code{font:700 22px/1 ui-monospace,Menlo,monospace;letter-spacing:.12em;background:#fff7ed;color:#9a3412;border:1px dashed #fdba74;border-radius:10px;padding:10px 14px;display:inline-block}
+.warn{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;border-radius:10px;padding:10px 12px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top}
+.post{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px}.post p{margin:6px 0 0;white-space:pre-wrap;color:var(--muted);max-height:4.5em;overflow:hidden}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#111827;color:#fff;padding:9px 14px;border-radius:10px;display:none;z-index:9}
+@media (max-width:640px){.nick{grid-template-columns:1fr}}
+</style></head><body><div class="wrap">
+<h1>Nick Facebook cá nhân</h1>
+<p class="sub">Mỗi nick Facebook dùng một hồ sơ Chrome riêng có cài tiện ích Star. Star <b>gợi ý</b> câu trả lời, bình luận, bài viết bằng đúng bot (bộ não + giọng) bạn gắn cho nick; bạn đọc, sửa rồi <b>tự bấm Gửi / Đăng</b> trên Facebook.</p>
+
+<div class="card"><h2>Cách cài cho một nick</h2>
+<ol class="steps">
+<li>Trong Star &gt; <b>Chatbot</b>: tạo (hoặc chọn) bot cho nick, đặt mức quyền <b>Đọc tài liệu</b>, gắn bộ não / tài liệu muốn dùng, rồi thêm kênh <b>API nội bộ</b> cho bot đó.</li>
+<li>Ở dưới: <b>Thêm nick</b>, chọn tài khoản API nội bộ vừa tạo.</li>
+<li>Trong Chrome: tạo một hồ sơ (Profile) mới cho nick, tự đăng nhập Facebook trong hồ sơ đó.</li>
+<li>Trong hồ sơ đó: tải <b>tiện ích</b> bên dưới, giải nén, mở <code>chrome://extensions</code>, bật <b>Chế độ nhà phát triển</b>, bấm <b>Tải tiện ích đã giải nén</b> và chọn thư mục <code>star-fbnick</code>.</li>
+<li>Bấm <b>Mã ghép</b> của nick ở dưới, mở biểu tượng Star trên thanh Chrome, nhập mã. Xong.</li>
+</ol>
+<div class="row" style="margin-top:12px"><a class="btn pri" href="/ext/star-fbnick/extension.zip">⬇ Tải tiện ích Chrome</a></div>
+<p class="warn" style="margin-top:12px">Tiện ích <b>không tự đăng, không tự bấm, không quét trang</b> và không đọc mật khẩu hay cookie. Facebook cấm phần mềm tự thao tác trên nick cá nhân; nick bị khoá là mất hết bạn bè và nhóm, nên mọi nút Gửi / Đăng vẫn do người bấm. Đăng cùng một nội dung vào nhiều nhóm liên tục vẫn có thể bị Facebook coi là spam dù bấm tay.</p>
+</div>
+
+<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Các nick</h2><button class="btn pri" id="add">+ Thêm nick</button></div>
+<div id="form" style="display:none;margin-top:12px" class="card">
+<div class="row"><input id="fName" placeholder="Tên nick (VD: Long Slink - tư vấn Đức)" style="flex:1;min-width:220px">
+<select id="fAcc"></select></div>
+<input id="fNote" placeholder="Ghi chú (không bắt buộc)" style="width:100%;margin-top:8px">
+<div class="row" style="margin-top:10px"><button class="btn pri" id="fSave">Lưu</button><button class="btn" id="fCancel">Huỷ</button><input type="hidden" id="fId"></div>
+<p class="meta" id="noAcc" style="display:none">Chưa có tài khoản <b>API nội bộ</b> nào. Vào Star &gt; Chatbot, mở bot muốn dùng, thêm kênh "API nội bộ" (bot ở mức Đọc tài liệu), rồi tải lại trang này.</p>
+</div>
+<div id="nicks"><p class="meta">Đang tải…</p></div></div>
+
+<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Bài mẫu</h2><button class="btn" id="pAdd">+ Thêm bài mẫu</button></div>
+<p class="meta">Bài soạn sẵn. Trong tiện ích, khi đang ở ô đăng bài, bấm Star &gt; Bài mẫu để chèn (có thể nhờ bot viết lại cho hợp từng nhóm).</p>
+<div id="pForm" style="display:none;margin-top:10px"><input id="pTitle" placeholder="Tiêu đề (để bạn dễ tìm)" style="width:100%;margin-bottom:8px"><textarea id="pText" placeholder="Nội dung bài"></textarea>
+<div class="row" style="margin-top:8px"><button class="btn pri" id="pSave">Lưu bài</button><button class="btn" id="pCancel">Huỷ</button><input type="hidden" id="pId"></div></div>
+<div id="posts"></div></div>
+
+<div class="card"><h2>Lịch sử gần đây</h2><div id="log"></div></div>
+</div><div class="toast" id="toast"></div>
+<script>
+(function(){
+var S={nicks:[],accounts:[],posts:[],log:[]};
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function toast(m){var t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(function(){t.style.display="none"},2600)}
+function api(p,b){return fetch(p,b?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(b),credentials:"same-origin"}:{credentials:"same-origin"}).then(function(r){return r.json().catch(function(){return{ok:false,error:"Lỗi "+r.status}})})}
+function ago(t){if(!t)return"chưa";var s=Date.now()/1000-t;if(s<90)return"vừa xong";if(s<3600)return Math.round(s/60)+" phút trước";if(s<86400)return Math.round(s/3600)+" giờ trước";return new Date(t*1000).toLocaleDateString("vi-VN")}
+function accOf(id){return S.accounts.find(function(a){return a.id===id})}
+function load(){return api("/ext/star-fbnick/api/state").then(function(d){if(!d.ok){$("nicks").innerHTML='<p class="meta">'+esc(d.error||"Không tải được")+"</p>";return}S=d;draw()})}
+function draw(){
+ var h=S.nicks.map(function(n){var a=accOf(n.api_account);
+  var bot=a?(esc(a.bot_name||"(chưa gắn bot)")+(a.problem?' <span class="pill no">'+esc(a.problem)+"</span>":a.bot_on?' <span class="pill ok">bot bật</span>':' <span class="pill no">bot tắt</span>')):'<span class="pill no">chưa chọn bot</span>';
+  return '<div class="nick"><div><b>'+esc(n.name)+"</b> "+(n.active?"":'<span class="pill no">đã khoá</span> ')+(n.paired?'<span class="pill ok">đã ghép</span>':'<span class="pill wait">chưa ghép</span>')+
+  '<div class="meta">Bot: '+bot+"</div>"+'<div class="meta">'+(n.fb_name?"Facebook: "+esc(n.fb_name)+" · ":"")+"Dùng lần cuối: "+ago(n.last_seen)+(n.note?" · "+esc(n.note):"")+"</div>"+
+  '<div id="code-'+n.id+'"></div></div><div class="row" style="align-content:flex-start;justify-content:flex-end">'+
+  '<button class="btn sm pri" data-code="'+n.id+'">Mã ghép</button>'+(n.paired?'<button class="btn sm" data-unpair="'+n.id+'">Huỷ ghép</button>':"")+
+  '<button class="btn sm" data-edit="'+n.id+'">Sửa</button><button class="btn sm" data-lock="'+n.id+'">'+(n.active?"Khoá":"Mở khoá")+'</button><button class="btn sm bad" data-del="'+n.id+'">Xoá</button></div></div>'}).join("");
+ $("nicks").innerHTML=h||'<p class="meta">Chưa có nick nào. Bấm "Thêm nick".</p>';
+ $("posts").innerHTML=S.posts.map(function(p){return '<div class="post"><div class="row" style="justify-content:space-between"><b>'+esc(p.title)+'</b><span class="row"><button class="btn sm" data-pedit="'+p.id+'">Sửa</button><button class="btn sm bad" data-pdel="'+p.id+'">Xoá</button></span></div><p>'+esc(p.text)+"</p></div>"}).join("")||'<p class="meta">Chưa có bài mẫu.</p>';
+ var nm={};S.nicks.forEach(function(n){nm[n.id]=n.name});
+ var L={suggest:"Nhờ gợi ý",insert:"Chèn vào ô",copy:"Sao chép",pair:"Ghép tiện ích",unpair:"Huỷ ghép"},K={reply:"trả lời bình luận",comment:"bình luận bài",post:"soạn bài",rewrite:"viết lại"};
+ $("log").innerHTML=S.log.length?"<table><tr><th>Lúc</th><th>Nick</th><th>Việc</th><th>Kết quả</th></tr>"+S.log.map(function(r){return"<tr><td>"+new Date(r.t*1000).toLocaleString("vi-VN")+"</td><td>"+esc(nm[r.nick]||r.nick)+"</td><td>"+esc((L[r.action]||r.action)+(r.kind?" · "+(K[r.kind]||r.kind):""))+"</td><td>"+(r.action==="suggest"?(r.ok?"✓ "+(r.chars||0)+" ký tự":'<span style="color:var(--bad)">'+esc(r.err||"lỗi")+"</span>"):(r.chars?r.chars+" ký tự":""))+"</td></tr>"}).join("")+"</table>":'<p class="meta">Chưa có.</p>';
+}
+function openForm(n){$("form").style.display="block";$("fId").value=n?n.id:"";$("fName").value=n?n.name:"";$("fNote").value=n?(n.note||""):"";
+ $("fAcc").innerHTML='<option value="">— Chọn bot (tài khoản API nội bộ) —</option>'+S.accounts.map(function(a){return'<option value="'+esc(a.id)+'">'+esc(a.label+(a.bot_name?" → "+a.bot_name:""))+"</option>"}).join("");
+ $("fAcc").value=n?(n.api_account||""):"";$("noAcc").style.display=S.accounts.length?"none":"block";$("fName").focus()}
+$("add").onclick=function(){openForm(null)};$("fCancel").onclick=function(){$("form").style.display="none"};
+$("fSave").onclick=function(){var b={id:$("fId").value,name:$("fName").value,api_account:$("fAcc").value,note:$("fNote").value};api("/ext/star-fbnick/api/nick",b).then(function(d){if(!d.ok)return toast(d.error||"Lỗi");$("form").style.display="none";toast("Đã lưu nick");load()})};
+$("pAdd").onclick=function(){$("pForm").style.display="block";$("pId").value="";$("pTitle").value="";$("pText").value=""};
+$("pCancel").onclick=function(){$("pForm").style.display="none"};
+$("pSave").onclick=function(){api("/ext/star-fbnick/api/post",{id:$("pId").value,title:$("pTitle").value,text:$("pText").value}).then(function(d){if(!d.ok)return toast(d.error||"Lỗi");$("pForm").style.display="none";toast("Đã lưu bài mẫu");load()})};
+document.addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;var id;
+ if(id=b.getAttribute("data-code"))api("/ext/star-fbnick/api/pair-code",{id:id}).then(function(d){if(!d.ok)return toast(d.error||"Lỗi");$("code-"+id).innerHTML='<div style="margin-top:8px"><span class="code">'+esc(d.code)+'</span><div class="meta">Nhập mã này trong tiện ích Star của đúng hồ sơ Chrome của nick. Hết hạn sau 15 phút, dùng được một lần. Ghép mới sẽ huỷ tiện ích đã ghép trước đó.</div></div>'});
+ else if(id=b.getAttribute("data-unpair")){if(confirm("Huỷ ghép? Tiện ích của nick này sẽ ngừng hoạt động cho tới khi ghép lại."))api("/ext/star-fbnick/api/unpair",{id:id}).then(load)}
+ else if(id=b.getAttribute("data-edit"))openForm(S.nicks.find(function(n){return n.id===id}));
+ else if(id=b.getAttribute("data-lock")){var n=S.nicks.find(function(x){return x.id===id});api("/ext/star-fbnick/api/nick",{id:id,name:n.name,api_account:n.api_account,note:n.note||"",active:n.active?"0":"1"}).then(load)}
+ else if(id=b.getAttribute("data-del")){if(confirm("Xoá nick này khỏi Star? Tiện ích của nick sẽ ngừng hoạt động."))api("/ext/star-fbnick/api/nick-del",{id:id}).then(load)}
+ else if(id=b.getAttribute("data-pedit")){var p=S.posts.find(function(x){return x.id===id});$("pForm").style.display="block";$("pId").value=p.id;$("pTitle").value=p.title||"";$("pText").value=p.text||""}
+ else if(id=b.getAttribute("data-pdel")){if(confirm("Xoá bài mẫu này?"))api("/ext/star-fbnick/api/post-del",{id:id}).then(load)}
+});
+load();
+})();
+</script></body></html>

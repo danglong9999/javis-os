@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8">
+<style>
+body{width:320px;margin:0;font:13.5px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#111827}
+.h{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid #eee}
+.h img{width:24px;height:24px}.h b{font-size:14.5px}
+.b{padding:12px 14px}
+input{width:100%;box-sizing:border-box;font:700 18px ui-monospace,Menlo,monospace;letter-spacing:.12em;text-transform:uppercase;padding:8px 10px;border:1px solid #d1d5db;border-radius:9px;text-align:center}
+button{font:inherit;font-weight:600;border-radius:9px;border:1px solid #d1d5db;background:#fff;padding:7px 12px;cursor:pointer}
+button.pri{background:#ff7a3c;border-color:#ff7a3c;color:#fff;width:100%;margin-top:8px}
+.m{color:#6b7280;font-size:12.5px}.err{color:#b91c1c;font-size:12.5px;margin-top:6px}
+.ok{display:inline-block;background:#dcfce7;color:#166534;border-radius:999px;padding:0 8px;font-size:12px;font-weight:600}
+.no{display:inline-block;background:#fee2e2;color:#991b1b;border-radius:999px;padding:0 8px;font-size:12px;font-weight:600}
+label{display:flex;gap:8px;align-items:center;margin-top:10px}
+</style></head><body>
+<div class="h"><img src="icons/48.png" alt=""><b>Star - Trợ lý nick Facebook</b></div>
+<div class="b" id="pair" style="display:none">
+  <p style="margin:0 0 8px">Nhập <b>mã ghép</b> của nick này. Lấy mã trong Star &gt; Nick Facebook &gt; <b>Mã ghép</b>.</p>
+  <input id="code" maxlength="9" placeholder="XXXX-XXXX" autocomplete="off">
+  <button class="pri" id="go">Ghép với Star</button>
+  <div class="err" id="err"></div>
+  <p class="m">Dùng một hồ sơ Chrome riêng cho mỗi nick Facebook. Tiện ích không đọc mật khẩu hay cookie.</p>
+</div>
+<div class="b" id="info" style="display:none">
+  <div>Nick: <b id="nName"></b></div>
+  <div>Bot: <b id="nBot"></b> <span id="nState"></span></div>
+  <div class="m" id="nProb"></div>
+  <label><input type="checkbox" id="show" style="width:auto"> Hiện nút Star khi gõ trên Facebook</label>
+  <p class="m">Bấm vào ô bình luận / ô đăng bài trên Facebook, nút Star hiện cạnh ô. Star chỉ gợi ý chữ; bạn tự bấm Gửi / Đăng.</p>
+  <button id="re">Ghép lại bằng mã mới</button>
+</div>
+<script src="popup.js"></script>
+</body></html>
