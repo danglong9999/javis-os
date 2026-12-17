@@ -195,6 +195,9 @@
     $("libv").style.display = k === "lib" ? "flex" : "none";
     $("ins").placeholder = k === "post" ? "Chủ đề bài, VD: khai giảng lớp tiếng Đức tháng 1, học phí trả góp"
       : "Yêu cầu thêm (không bắt buộc), VD: mời inbox, nhắc học phí 2 đợt";
+    $("ctx").placeholder = k === "post" ? "Bản nháp hoặc ghi chú (không bắt buộc)"
+      : k === "comment" ? "Nội dung bài viết. Mẹo: bôi đen bài trên Facebook rồi bấm nút Star."
+      : "Bài / bình luận cần trả lời. Mẹo: bôi đen đoạn chữ trên Facebook rồi bấm nút Star.";
     if (k === "lib") loadLib(); else readContext();
   }
   function resetOut() {
