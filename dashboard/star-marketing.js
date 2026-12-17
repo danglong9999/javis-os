@@ -1195,15 +1195,13 @@
     { key: "quangcao", name: "Quảng cáo", icon: "rocket", flow: "quang_cao", title: "Quảng cáo & Số liệu" },
     { key: "kehoach", name: "Kế hoạch", icon: "sparkles", title: "Kế hoạch & Thương hiệu" },
     { key: "kenh", name: "Kênh kết nối", icon: "plug", title: "Fanpage, Zalo, TikTok, quảng cáo" },
-    { key: "nhanvien", name: "Nhân viên", icon: "headset", title: "Tài khoản nhân viên chăm sóc khách, phân công, năng suất" },
-    { key: "nickfb", name: "Nick Facebook", icon: "user-round", title: "Nick Facebook cá nhân: tiện ích Chrome gợi ý trả lời, bình luận, bài đăng bằng bot Star" }
+    { key: "nhanvien", name: "Nhân viên", icon: "headset", title: "Tài khoản nhân viên chăm sóc khách, phân công, năng suất" }
   ];
   // can(p): chủ được hết; nhân viên / quản lý theo ô quyền chủ đã tích (máy chủ kiểm lại từng lời gọi).
   function can(p) { return !STAFF || (STAFF.perms || []).indexOf(p) >= 0; }
   var TAB_PERM = { chamsoc: "lead", hangloat: "bulk", tudong: "bot", nhanvien: "team" };
   if (STAFF) TABS = TABS.filter(function (t) { return t.key === "tuvan" || t.key === "lienhe" || t.key === "mau" || (TAB_PERM[t.key] && can(TAB_PERM[t.key])); });
-  var CRM_TABS = { tuvan: ibHtml, chamsoc: csHtml, lienhe: ctHtml, tudong: atHtml, mau: tplHtml, hangloat: bcHtml, kenh: knHtml, nhanvien: nvHtml, nickfb: nfHtml };
-  function nfHtml() { return '<iframe src="/ext/star-fbnick/" title="Nick Facebook cá nhân" style="width:100%;height:calc(100vh - 170px);min-height:560px;border:0;border-radius:14px;background:var(--bg2,#fff)"></iframe>'; }
+  var CRM_TABS = { tuvan: ibHtml, chamsoc: csHtml, lienhe: ctHtml, tudong: atHtml, mau: tplHtml, hangloat: bcHtml, kenh: knHtml, nhanvien: nvHtml };
   function tabLoad() {
     var t = state.tab;
     if (t === "tuvan") ibLoad();
