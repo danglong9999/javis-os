@@ -173,6 +173,10 @@ def _skip_sql(skip: Any) -> Tuple[str, List[str]]:
 DM_REACTION_SNAPSHOT_SUFFIX = ".pre-0.154.0"
 # Tin nhóm được ghim làm quyết định: `meta_json` do json.dumps mặc định ghi `"decision": true` (T4, 0.170.0).
 TEAM_DECISION_LIKE = '%"decision": true%'
+# Who can write a team message. "member" (G1, 2026-12-17) is a signed-in person who is not the owner: `author_ref` holds
+# their account id. Their messages are left out of every read that feeds an agent prompt (`_NOT_PEOPLE`).
+TEAM_AUTHOR_KINDS = ("owner", "agent", "system", "member")
+_NOT_PEOPLE = "AND COALESCE(author_kind, '') != 'member' "
 _DM_REACTION_SQL = """
 CREATE TABLE IF NOT EXISTS dm_reactions (
     session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
@@ -681,6 +685,10 @@ _MARKS: Optional["re.Pattern"] = None
 # The combining marks of written Vietnamese: grave, acute, tilde, hook above, dot below, circumflex, breve, horn.
 _VI_MARKS = ("\u0300", "\u0301", "\u0303", "\u0309", "\u0323", "\u0302", "\u0306", "\u031b")
 
+# Threads that get a read connection of their own (see SessionStore._read_conn). Each holds two open files.
+MAX_READERS = 16
+
+
 class SessionStore:
     """Kho hội thoại SQLite thread-safe (1 connection + app-lock, WAL)."""
 
@@ -714,6 +722,7 @@ class SessionStore:
         # leaked one open file per short-lived thread.
         self._rconns: "weakref.WeakSet[_ReaderConn]" = weakref.WeakSet()
         self._rconns_lock = threading.Lock()
+        self._nreaders = 0          # readers open now, at most MAX_READERS
         self._closed = False
 
     # ── connection setup ──
@@ -813,7 +822,7 @@ class SessionStore:
             cols_m = {r[1] for r in self._conn.execute("PRAGMA table_info(messages)").fetchall()}
             for name, ddl in (("author_kind", "TEXT"), ("author_ref", "TEXT"), ("client_msg_id", "TEXT"),
                               ("reply_to", "INTEGER"), ("task_id", "TEXT"), ("step_id", "TEXT"),
-                              ("meta_json", "TEXT")):
+                              ("meta_json", "TEXT"), ("visual_content", "TEXT")):
                 if name not in cols_m:
                     self._conn.execute(f"ALTER TABLE messages ADD COLUMN {name} {ddl}")
             self._conn.execute(
@@ -944,17 +953,33 @@ class SessionStore:
         c = getattr(self._rlocal, "conn", None)
         if c is not None:
             return c
+        # Issue #2512 (2026-12-17): one reader per thread meant one open conversations.db (plus its -wal) per thread
+        # that ever read: about 90 on a macOS server whose launchd limit is 256 files, which then failed other reads
+        # with EMFILE. At most MAX_READERS threads get their own reader; the rest read through the shared connection.
+        with self._rconns_lock:
+            if self._nreaders >= MAX_READERS:
+                return None
+            self._nreaders += 1
         try:
             c = sqlite3.connect(str(self.db_path), check_same_thread=False, timeout=5.0, isolation_level=None,
                                 factory=_ReaderConn)
             c.row_factory = sqlite3.Row
             c.execute("PRAGMA query_only=ON")
         except sqlite3.Error:
+            self._reader_gone()
             return None
         self._rlocal.conn = c
+        # A sqlite3 connection sits in a reference cycle (its statement cache refers back to it), so a dead thread's
+        # reader stayed open until the garbage collector ran. The keeper has no cycle: it goes, and closes the
+        # reader, the moment the thread ends.
+        self._rlocal.keeper = _ReaderKeeper(self, c)
         with self._rconns_lock:
             self._rconns.add(c)
         return c
+
+    def _reader_gone(self) -> None:
+        with self._rconns_lock:
+            self._nreaders = max(0, self._nreaders - 1)
 
     def _read(self, sql: str, params: tuple = ()) -> List[sqlite3.Row]:
         rc = self._read_conn()
@@ -1013,6 +1038,16 @@ class SessionStore:
             return []
         return [r[0] for r in self._read("SELECT session_id FROM session_users WHERE user_id = ?", (uid,))]
 
+    def detach_user(self, user_id: str, to: str) -> int:
+        """An account was removed (accounts.remove): its chats move to `to`, an id no account can ever take, so a later
+        account with the same sign-in name does not inherit them, and they never read as the owner's (a chat without a
+        row is the owner's). Returns how many chats moved."""
+        uid, dest = identity.creator(user_id), identity.clean_user_id(to)
+        if not uid or not dest:
+            return 0
+        return self._write(lambda conn: conn.execute("UPDATE session_users SET user_id = ? WHERE user_id = ?",
+                                                     (dest, uid)).rowcount or 0)
+
     def get_or_create(self, session_id: Optional[str], *, brain: str,
                       engine: str, model: Optional[str]) -> str:
         """Resume phiên cũ hoặc tạo mới. Trả về conv id.
@@ -1029,7 +1064,7 @@ class SessionStore:
 
     def append_message(self, session_id: str, role: str, content: Optional[str],
                        tool_calls: Any = None, report: Optional[Dict[str, str]] = None,
-                       client_msg_id: Optional[str] = None) -> int:
+                       client_msg_id: Optional[str] = None, *, visual_content: Optional[str] = None) -> int:
         """`report` (Resonance M4): {"key", "goal_id"} của tin báo cáo do host gửi. Biên nhận ghi trong CÙNG giao dịch
         với tin, nên không có trạng thái "tin đã lưu mà chưa có biên nhận" hay ngược lại.
 
@@ -1042,9 +1077,9 @@ class SessionStore:
 
         def _do(conn):
             cur = conn.execute(
-                "INSERT INTO messages (session_id, role, content, ts, tool_calls_json, client_msg_id) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                (session_id, role, stored, now, tc_json, client_msg_id or None),
+                "INSERT INTO messages (session_id, role, content, ts, tool_calls_json, client_msg_id, visual_content) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (session_id, role, stored, now, tc_json, client_msg_id or None, visual_content),
             )
             # 2026-11-09: a new message from a person brings an archived chat back to the list (like a mail reply).
             # Javis's own replies and background reports do not: a report into an archived chat stays out of sight.
@@ -1069,17 +1104,27 @@ class SessionStore:
                             task_id: Optional[str] = None, step_id: Optional[str] = None,
                             meta: Optional[Dict[str, Any]] = None) -> Tuple[int, bool]:
         """Ghi MỘT tin của phiên nhóm kèm người gửi. Trả (mã tin, có tạo mới không). Cùng `client_msg_id` trong cùng
-        phiên (gửi lại sau rớt mạng, bấm hai lần) trả đúng tin cũ và không tạo dòng mới: không thêm việc, không thêm lượt."""
-        if author_kind not in ("owner", "agent", "system"):
+        phiên (gửi lại sau rớt mạng, bấm hai lần) trả đúng tin cũ và không tạo dòng mới: không thêm việc, không thêm lượt.
+
+        G1 (2026-12-17): `author_kind="member"` is a signed-in person who is not the owner, `author_ref` their account
+        id; anything else there is refused. A resend whose `client_msg_id` names a message of another author is refused
+        too (ValueError), so one person cannot claim or replay another's message."""
+        if author_kind not in TEAM_AUTHOR_KINDS:
             raise ValueError("author_kind không hợp lệ")
+        if author_kind == "member":
+            uid = identity.clean_user_id(author_ref)
+            if not uid or uid != author_ref or uid == identity.OWNER_ID:
+                raise ValueError("a member message needs the account id of a person who is not the owner")
         now = time.time()
         meta_json = json.dumps(meta, ensure_ascii=False) if meta else None
 
         def _do(conn):
             if client_msg_id:
-                row = conn.execute("SELECT id FROM messages WHERE session_id=? AND client_msg_id=?",
-                                   (session_id, client_msg_id)).fetchone()
+                row = conn.execute("SELECT id, author_kind, author_ref FROM messages WHERE session_id=? "
+                                   "AND client_msg_id=?", (session_id, client_msg_id)).fetchone()
                 if row is not None:
+                    if "member" in (author_kind, row[1]) and (row[1], row[2] or "") != (author_kind, author_ref or ""):
+                        raise ValueError("client_msg_id belongs to a message of another author")
                     return int(row[0]), False
             cur = conn.execute(
                 "INSERT INTO messages (session_id, role, content, ts, author_kind, author_ref, client_msg_id, "
@@ -1107,11 +1152,17 @@ class SessionStore:
                   "meta_json")
 
     def get_team_messages_page(self, session_id: str, limit: int = 30,
-                               before: Optional[Tuple[float, int]] = None) -> Dict[str, Any]:
-        """Một khúc tin của phiên nhóm tính từ cuối lên, con trỏ (ts, id) như `get_messages_page`, kèm người gửi."""
+                               before: Optional[Tuple[float, int]] = None,
+                               since_ts: Optional[float] = None) -> Dict[str, Any]:
+        """Một khúc tin của phiên nhóm tính từ cuối lên, con trỏ (ts, id) như `get_messages_page`, kèm người gửi.
+
+        `since_ts` (G1): only messages written at or after this time (a person reads a team from their join on)."""
         limit = max(1, min(int(limit), 200))
         sql = f"SELECT {self._TEAM_COLS} FROM messages WHERE session_id = ?"
         params: List[Any] = [session_id]
+        if since_ts is not None:
+            sql += " AND ts >= ?"
+            params.append(float(since_ts))
         if before is not None:
             sql += " AND (ts < ? OR (ts = ? AND id < ?))"
             params += [float(before[0]), float(before[0]), int(before[1])]
@@ -1121,17 +1172,45 @@ class SessionStore:
         has_more = len(rows) > limit
         return {"messages": [self._team_msg(r) for r in reversed(rows[:limit])], "has_more": has_more}
 
-    def team_messages_after(self, session_id: str, after_id: int, limit: int = 20) -> List[Dict[str, Any]]:
+    def team_messages_after(self, session_id: str, after_id: int, limit: int = 20,
+                            people: bool = True) -> List[Dict[str, Any]]:
         """Tin của phiên nhóm có id lớn hơn `after_id` (tin mới kể từ lượt trước của một agent), xếp xuôi, tối đa `limit`
-        tin GẦN NHẤT."""
+        tin GẦN NHẤT.
+
+        `people=False` (G1): leave out the messages of signed-in people. Every read that feeds an agent or judge prompt
+        asks this way: agent turns run with the owner's rights, so a person's words never reach them."""
         rows = self._read(f"SELECT {self._TEAM_COLS} FROM messages WHERE session_id = ? AND id > ? "
-                          "ORDER BY id DESC LIMIT ?", (session_id, int(after_id), max(1, int(limit))))
+                          + ("" if people else _NOT_PEOPLE) + "ORDER BY id DESC LIMIT ?",
+                          (session_id, int(after_id), max(1, int(limit))))
         return [self._team_msg(r) for r in reversed(rows)]
 
     def team_message(self, session_id: str, message_id: int) -> Optional[Dict[str, Any]]:
         rows = self._read(f"SELECT {self._TEAM_COLS} FROM messages WHERE session_id = ? AND id = ?",
                           (session_id, int(message_id)))
         return self._team_msg(rows[0]) if rows else None
+
+    def team_unread_for(self, session_id: str, after_id: int, user_id: str, since_ts: float = 0,
+                        cap: int = 99) -> Dict[str, int]:
+        """Unread messages of a team for one signed-in person (G1): after their read cursor `after_id` and not before
+        they joined (`since_ts`), their own messages left out, at most `cap`. `at`: how many of those name them (the
+        `people` list of a person's message)."""
+        uid = str(user_id or "")
+        rows = self._read("SELECT meta_json FROM messages WHERE session_id = ? AND id > ? AND ts >= ? "
+                          "AND NOT (COALESCE(author_kind, '') = 'member' AND author_ref = ?) ORDER BY id DESC LIMIT ?",
+                          (session_id, int(after_id or 0), float(since_ts or 0), uid, max(1, int(cap))))
+        at = 0
+        for r in rows:
+            try:
+                meta = json.loads(r[0]) if r[0] else {}
+            except Exception:
+                meta = {}
+            if isinstance(meta, dict) and uid in (meta.get("people") or []):
+                at += 1
+        return {"n": len(rows), "at": at}
+
+    def team_last_message_id(self, session_id: str) -> int:
+        rows = self._read("SELECT MAX(id) FROM messages WHERE session_id = ?", (session_id,))
+        return int(rows[0][0] or 0) if rows else 0
 
     def team_unread(self, session_id: str, since_ts: float, cap: int = 99) -> Dict[str, int]:
         """Tin chưa đọc của phiên nhóm (0.197.0): tin của trợ lý và hệ thống sau `since_ts` (mốc chủ đọc lần cuối), tối đa
@@ -1142,9 +1221,10 @@ class SessionStore:
                           (session_id, float(since_ts or 0), max(1, int(cap))))
         return {"n": int(rows[0][0] or 0), "at": int(rows[0][1] or 0)} if rows else {"n": 0, "at": 0}
 
-    def team_message_count(self, session_id: str) -> int:
-        """Số tin của một phiên nhóm (khối tóm tắt phần cũ, T4)."""
-        rows = self._read("SELECT COUNT(*) FROM messages WHERE session_id = ?", (session_id,))
+    def team_message_count(self, session_id: str, people: bool = True) -> int:
+        """Số tin của một phiên nhóm (khối tóm tắt phần cũ, T4). `people=False`: without people's messages (G1)."""
+        rows = self._read("SELECT COUNT(*) FROM messages WHERE session_id = ? " + ("" if people else _NOT_PEOPLE),
+                          (session_id,))
         return int(rows[0][0] or 0) if rows else 0
 
     @staticmethod
@@ -1230,10 +1310,14 @@ class SessionStore:
         return [self._team_msg(r) for r in reversed(rows)]
 
     def team_decisions(self, session_id: str, limit: int = 20) -> List[Dict[str, Any]]:
-        """Tin chủ nhóm ghim làm quyết định ("Sổ quyết định", spec 11.2), cũ trước, tối đa `limit` tin gần nhất."""
+        """Tin chủ nhóm ghim làm quyết định ("Sổ quyết định", spec 11.2), cũ trước, tối đa `limit` tin gần nhất.
+
+        G1: never a person's message. Pinned decisions are instructions every agent turn follows, with the owner's
+        rights, and the route refuses to pin one; this keeps any that slipped in out of the prompt too."""
         # Mẫu LIKE viết thẳng (không qua tham số) để SQLite dùng được chỉ mục từng phần `idx_messages_team_decision`.
         rows = self._read(f"SELECT {self._TEAM_COLS} FROM messages WHERE session_id = ? AND meta_json LIKE "
-                          f"'{TEAM_DECISION_LIKE}' ORDER BY id DESC LIMIT ?", (session_id, max(1, int(limit))))
+                          f"'{TEAM_DECISION_LIKE}' {_NOT_PEOPLE}ORDER BY id DESC LIMIT ?",
+                          (session_id, max(1, int(limit))))
         return [m for m in (self._team_msg(r) for r in reversed(rows)) if m["meta"].get("decision") is True]
 
     def update_team_message_meta(self, session_id: str, message_id: int, patch: Dict[str, Any]) -> bool:
@@ -1339,7 +1423,7 @@ class SessionStore:
                 return False
             if expected_content is not None and row[2] != expected_content:
                 return False
-            conn.execute("UPDATE messages SET content = ? WHERE id = ?", (content, row[0]))
+            conn.execute("UPDATE messages SET content = ?, visual_content = NULL WHERE id = ?", (content, row[0]))
             return True
         return bool(self._write(_do))
 
@@ -1376,6 +1460,8 @@ class SessionStore:
             except Exception:
                 d["tool_calls"] = None
         d.pop("tool_calls_json", None)
+        if not d.get("visual_content"):
+            d.pop("visual_content", None)
         metadata = d.pop("voice_metadata", None)
         if metadata:
             d["voice_metadata"] = json.loads(metadata)
@@ -1745,7 +1831,7 @@ class SessionStore:
         column is not even read then, and the messages carry no `tool_calls` key.
         """
         limit = max(1, int(limit))
-        sql = ("SELECT id, role, content, ts, " + ("tool_calls_json, " if with_tools else "") +
+        sql = ("SELECT id, role, content, ts, " + ("tool_calls_json, " if with_tools else "visual_content, ") +
             "(SELECT json_object('utterance_id',utterance_id,'message_id',message_id,'response_policy',response_policy,'answer_requested',answer_requested,'state',state) FROM voice_receipts WHERE message_id=messages.id) AS voice_metadata FROM messages "
                "WHERE session_id = ?")
         params: List[Any] = [session_id]
@@ -3212,6 +3298,25 @@ class SessionStore:
 
 class _ReaderConn(sqlite3.Connection):
     """A per-thread read connection (SessionStore._read_conn). A subclass only so it can be weakly referenced."""
+
+
+class _ReaderKeeper:
+    """Lives in a thread's local storage next to its reader and closes the reader when the thread ends."""
+
+    __slots__ = ("store", "conn")
+
+    def __init__(self, store: "SessionStore", conn: sqlite3.Connection):
+        self.store = weakref.ref(store)
+        self.conn = conn
+
+    def __del__(self):
+        try:
+            self.conn.close()
+        except Exception:  # noqa: BLE001 - never raise from a finalizer
+            pass
+        st = self.store()
+        if st is not None:
+            st._reader_gone()
 
 
 # Singleton toàn process (1 connection + app-lock).

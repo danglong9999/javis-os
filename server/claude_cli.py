@@ -1522,6 +1522,13 @@ def claude_engine(system_prompt=None, cwd=None, tag="chat", allowed_tools=None, 
     except Exception:  # noqa: BLE001 - never stop a turn over this
         pass
     try:
+        # 2026-12-17: `init` shows a Javis MCP server not connected -> a log line and a `mcp_missing` event.
+        # Below the two wrappers that follow, for the same reason.
+        import claude_mcp_check
+        claude_mcp_check.install()
+    except Exception:  # noqa: BLE001 - never stop a turn over this
+        pass
+    try:
         _cai_dem_cache()
     except Exception:  # noqa: BLE001 - a counter must never stop a turn
         pass
@@ -2354,6 +2361,9 @@ class CodexCLI:
         self.steer = False
         # Folder of an extra ChatGPT account (plan_accounts.use, 0.353.0). None = account 1 (~/.codex).
         self.codex_home = None
+        # The part of `instructions` a resumed thread must still follow when it changes (issue #2468): a bot's role and
+        # rules, rebuilt every turn. Empty = the thread keeps its first turn's instructions (codex_steer.py).
+        self.refresh_instructions = ""
 
     def is_available(self) -> bool:
         return self.cli_path is not None
