@@ -8,6 +8,33 @@ English entries start at 0.66.0. Every earlier release is described in the Vietn
 
 Format: each release is a `## [x.y.z] - date` block, with changes grouped under `### Added / Fixed / Improved / Security`.
 
+## [0.749.0] - 2026-12-16
+### Added
+- **Sub brains.** When you create a brain, choose where it goes: a main brain, or a sub brain inside a main brain. A sub brain reads everything in its main brain and shares its assistants, skills and workflows; its own notes and memory stay in it.
+- **The brain picker lists sub brains under their main brain.** Each group folds into one "N sub brains" line, only the group in use opens by itself, and "Add a sub brain" sits inside the group. The (i) beside the title explains sub brains. The top button reads "Main brain › Sub brain".
+### Improved
+- Long brain names now wrap instead of being cut.
+- The brain picker asks for node counts only for the rows it shows, so many sub brains in a closed group do not slow it down.
+
+## [0.748.4] - 2026-12-16
+### Improved
+- A sub brain sees and uses the agents, skills and workflows of its main brain. One of the same name in the sub brain wins. Editing an inherited one makes the sub brain's own copy first, so the main brain is never changed.
+
+## [0.748.3] - 2026-12-16
+### Improved
+- Groundwork for sub brains: a brain can name its main brain. In a sub brain Javis knows where the main brain is, loads its shared memory (read only) and can read its notes, while everything written stays in the sub brain. A sub brain cannot be the default, and a main brain that still has sub brains cannot be deleted yet. The screens to create one come in a later release.
+
+## [0.748.2] - 2026-12-16
+### Fixed
+- Eleven test files written for pytest ran none of their tests in CI and still showed green. Each now hands itself to pytest when run, and a new check fails when a test file lacks that.
+### Improved
+- Rebuilding the memory index after one memory changes is about three times faster in a brain with a few thousand memories.
+
+## [0.748.1] - 2026-12-16
+### Security
+- **Antigravity turns of chatbots and of accounts other than the owner no longer read or write the machine's shared temp folder.** Measured on a real machine: Antigravity asks permission before anything outside its working folder, except the system temp folder. Each turn now gets its own temp folder inside its own empty folder, so agy reaches nothing outside without Javis refusing it.
+- **The Antigravity bot isolation tests now really run in CI.** The file had no runner, so CI reported it green without checking anything.
+
 ## [0.748.0] - 2026-12-16
 ### Added
 - **An account other than the owner talks to Javis through Telegram or Zalo under its own rights.** Each account has one switch per channel. Once on, the person gets a six-digit code, sends it to the owner's bot from a private chat, and from then on messages run exactly like their web chat: same brains, same rights, same model. Text only, no owner commands, /unlink to unlink.

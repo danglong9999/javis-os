@@ -6,6 +6,33 @@ Lịch sử phiên bản Javis OS. Bản mới nhất ở trên cùng. Xem ngay 
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [0.749.0] - 2026-12-16
+### Thêm mới
+- **Bộ não con.** Khi tạo bộ não mới, chọn "Đặt ở đâu": bộ não chính, hoặc bộ não con nằm trong một bộ não chính. Bộ não con đọc được mọi thứ của bộ não chính và dùng chung trợ lý, skill, quy trình; ghi chú và trí nhớ riêng thì nằm trong nó.
+- **Ô chọn bộ não xếp bộ não con dưới bộ não chính.** Mỗi nhóm gọn thành một dòng "N bộ não con", chỉ nhóm đang dùng mở sẵn, và có nút "Thêm bộ não con" ngay trong nhóm. Nút (i) cạnh tiêu đề giải thích bộ não con là gì. Nút trên cùng ghi "Bộ não chính › Bộ não con".
+### Cải thiện
+- Tên bộ não dài giờ xuống dòng thay vì bị cắt.
+- Ô chọn bộ não chỉ hỏi số Node cho các dòng đang hiện, nên nhiều bộ não con trong nhóm đóng không làm chậm lúc mở.
+
+## [0.748.4] - 2026-12-16
+### Cải thiện
+- Bộ não con thấy và dùng được agent, skill, quy trình của Bộ não chính. Cái cùng tên trong Bộ não con được ưu tiên. Sửa một cái kế thừa thì Javis tạo bản riêng trong Bộ não con rồi sửa trên bản đó, Bộ não chính không bị đụng tới.
+
+## [0.748.3] - 2026-12-16
+### Cải thiện
+- Chuẩn bị cho bộ não con: một Brain có thể ghi tên bộ não chính của nó. Khi trả lời trong bộ não con, Javis biết bộ não chính ở đâu, nạp trí nhớ chung của bộ não chính (chỉ đọc) và đọc được ghi chú của bộ não chính, còn mọi thứ ghi ra vẫn nằm trong bộ não con. Bộ não con không đặt làm mặc định được, và bộ não chính còn bộ não con thì chưa xoá được. Giao diện tạo bộ não con sẽ có ở bản sau.
+
+## [0.748.2] - 2026-12-16
+### Sửa lỗi
+- Mười một file test viết kiểu pytest trước nay không chạy bài nào trong CI mà vẫn báo xanh. Giờ mỗi file tự gọi pytest khi chạy, và một bài kiểm mới báo đỏ nếu file test nào thiếu đoạn này.
+### Cải thiện
+- Dựng lại chỉ mục trí nhớ khi một ghi nhớ đổi nhanh hơn khoảng ba lần với bộ não có vài nghìn ghi nhớ.
+
+## [0.748.1] - 2026-12-16
+### Bảo mật
+- **Lượt Antigravity của chatbot và của tài khoản khác chủ không còn đọc ghi được thư mục tạm chung của máy.** Đo trên máy thật cho thấy Antigravity tự xin quyền trước mọi việc ngoài thư mục làm việc của nó, trừ thư mục tạm của hệ thống. Giờ mỗi lượt có thư mục tạm riêng nằm trong thư mục trống của chính lượt đó, nên agy không chạm được gì bên ngoài mà không bị Javis từ chối.
+- **Bộ test cách ly bot Antigravity giờ chạy thật trên CI.** Trước đây file test thiếu đoạn chạy nên CI báo xanh mà không kiểm gì.
+
 ## [0.748.0] - 2026-12-16
 ### Thêm mới
 - **Tài khoản khác chủ nhắn Javis qua Telegram, Zalo bằng đúng quyền của mình.** Mỗi tài khoản có một công tắc cho từng kênh. Bật rồi thì người đó lấy mã 6 số, gửi cho bot của chủ từ chat riêng, và từ đó tin nhắn chạy y như khi họ chat trên web: cùng brain, cùng quyền, cùng bộ não. Chỉ nhận tin chữ, không có lệnh của chủ, gửi /unlink để bỏ gắn.
