@@ -8,6 +8,43 @@ English entries start at 0.66.0. Every earlier release is described in the Vietn
 
 Format: each release is a `## [x.y.z] - date` block, with changes grouped under `### Added / Fixed / Improved / Security`.
 
+## [0.765.1] - 2026-12-18
+### Fixed
+- **Sending a reply from the agent panel keeps the bot on duty.** The inbox credits the AI even if you edit the card. If you already chose to reply yourself, that choice stays in effect.
+
+## [0.765.0] - 2026-12-18
+### Improved
+- Javis prioritizes recently used pages and skips idle preloading when the browser requests data saving.
+- Apps builds its catalog when you open the tab. Admin Channels can show your saved channel while others are still loading.
+- Large folders render the rows near the viewport. Settings prepares the time zone list in the background.
+
+## [0.764.0] - 2026-12-18
+### Added
+- **Go back to a pack's previous version.** An update now keeps the old version; the pack's Store card has a "Back to the previous version" button, and pressing it again moves forward.
+- **A failed update puts the running version back** by itself instead of leaving the pack half installed.
+### Security
+- **Ready for signed packs.** Once Javis holds the store's key, a Store pack with a wrong or missing signature is not installed and is written to the security log. No key ships yet, so the Store works as before.
+
+## [0.763.0] - 2026-12-18
+### Improved
+- **Javis reclaims Codex storage while idle** on standard private Docker Compose volumes. When the two databases exceed 2 GB, only eligible completed sessions older than seven days without a rollout are pruned. Javis verifies a recovery copy before switching files and retries later if Codex is busy.
+
+## [0.762.1] - 2026-12-18
+### Fixed
+- **Muted review cards stay out of web chat.** When you mute a specific failed check, you can still review the task on the Tasks page.
+
+## [0.762.0] - 2026-12-18
+### Added
+- **Connect API key accounts from chat.** Javis checks for duplicates and saves the account in Apps with read-only access by default.
+- For a custom API, Javis can test a read endpoint. If the request fails, Javis reports the error and discards the new connection.
+
+## [0.761.0] - 2026-12-18
+### Added
+- **Send a notice to another assistant on request.** From the owner's dashboard chat, send a notice now or choose a private assistant chat for a schedule's results. The assistant running the job stays the same.
+### Fixed
+- **The GitHub icon stops pulsing when work ends.** If CI still fails after a fix attempt, the chat shows a warning.
+- **Background schedules stay out of unrelated chats.** Creation receipts follow the originating chat and show the date and time to distinguish checks with the same name.
+
 ## [0.760.0] - 2026-12-18
 ### Improved
 - **One-shot Codex tasks** such as suggesting a next message and reviewing a reply no longer save a session. Daily log cleanup now targets 1 GB per account by default and protects files written in the last hour.

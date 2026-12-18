@@ -6,6 +6,43 @@ Lịch sử phiên bản Javis OS. Bản mới nhất ở trên cùng. Xem ngay 
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [0.765.1] - 2026-12-18
+### Sửa lỗi
+- **Gửi khách từ Bàn với Agent không còn làm bot tạm nghỉ.** Hộp thư ghi nhận tin do AI gửi, kể cả khi bạn sửa nội dung trên thẻ. Nếu bạn đã chọn Tôi trả lời, lựa chọn đó vẫn giữ nguyên.
+
+## [0.765.0] - 2026-12-18
+### Cải thiện
+- Javis ưu tiên tải trước các màn vừa dùng và dừng tải trước trong lúc rảnh khi trình duyệt bật chế độ tiết kiệm dữ liệu.
+- Trang Ứng dụng chỉ dựng danh mục khi mở tab. Kênh Admin mở kênh đã chọn mà không phải chờ các kênh khác.
+- Thư mục lớn chỉ hiển thị các dòng quanh vị trí cuộn. Cài đặt chuẩn bị danh sách múi giờ ở chế độ nền.
+
+## [0.764.0] - 2026-12-18
+### Thêm mới
+- **Quay lại bản trước của một gói.** Cập nhật gói xong, bản cũ được giữ lại; thẻ gói trên Store có nút "Quay lại bản trước", bấm lần nữa là lên lại bản mới.
+- **Cập nhật hỏng thì tự trả lại bản đang chạy**, không để gói nửa vời.
+### Bảo mật
+- **Sẵn sàng cho gói có chữ ký.** Khi Javis có khoá của kho, gói từ Store sai hoặc thiếu chữ ký không được cài và được ghi vào nhật ký bảo mật. Hiện chưa có khoá nào nên Store chạy như cũ.
+
+## [0.763.0] - 2026-12-18
+### Cải thiện
+- **Javis tự thu gọn dữ liệu Codex khi máy rảnh** trên Docker Compose dùng ổ riêng mặc định. Khi hai tệp vượt 2 GB, Javis chỉ dọn phiên đủ điều kiện đã kết thúc hơn 7 ngày và không còn nhật ký gốc. Javis kiểm tra bản sao lưu trước khi thay dữ liệu và thử lại sau nếu Codex đang bận.
+
+## [0.762.1] - 2026-12-18
+### Sửa lỗi
+- **Ẩn thẻ nghiệm thu đã tắt thông báo.** Khi bạn lọc riêng thông báo chưa đạt của một việc, thẻ đó không hiện lại trong chat web. Bạn vẫn xem và xử lý được ở trang Nhiệm vụ.
+
+## [0.762.0] - 2026-12-18
+### Thêm mới
+- **Thêm kết nối bằng API key ngay trong chat.** Javis lưu tài khoản vào trang Ứng dụng với quyền chỉ đọc mặc định và kiểm tra trùng trước khi thêm.
+- Với API tuỳ chỉnh, Javis có thể thử một đường dẫn đọc dữ liệu. Nếu yêu cầu thất bại, Javis báo lỗi và không giữ kết nối mới.
+
+## [0.761.0] - 2026-12-18
+### Thêm mới
+- **Báo cho trợ lý khác khi anh yêu cầu.** Trong chat của chủ trên dashboard, anh có thể gửi một thông báo ngay hoặc chọn trợ lý nhận kết quả của một lịch. Trợ lý đang làm việc vẫn giữ nguyên vai trò.
+### Sửa lỗi
+- **Biểu tượng GitHub ngừng nhấp nháy khi việc đã dừng.** Nếu CI vẫn lỗi sau lượt tự sửa, cuộc trò chuyện hiện cảnh báo cần xử lý.
+- **Lịch nền không còn hiện trong cuộc trò chuyện khác.** Dòng xác nhận tạo lịch đi theo nơi tạo và hiển thị ngày giờ để phân biệt các lần kiểm tra cùng tên.
+
 ## [0.760.0] - 2026-12-18
 ### Cải thiện
 - **Các việc chỉ cần một câu trả lời từ Codex** như gợi ý tin nhắn và đánh giá phản hồi không còn lưu thêm phiên. Nhật ký mặc định giữ tối đa 1 GB mỗi tài khoản sau khi dọn, trừ các tệp vừa ghi trong giờ qua.

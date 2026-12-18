@@ -785,6 +785,12 @@ body.has-rail .hud { margin-left: var(--rail-w); width: calc(100% - var(--rail-w
 .fm-search-snip { margin-top: 3px; color: var(--text3); font-size: 12px; }
 .fm-search-kind { flex: none; color: var(--text3); font-size: 11px; border: 1px solid var(--hairline); border-radius: 99px; padding: 2px 7px; }
 .fm-search-row .fm-row-act { opacity: 1; }
+.fm-list.fm-window { --fm-slot: 52px; overflow-anchor: none; }
+.fm-window > * { flex: none; }
+.fm-window > .fm-row { box-sizing: border-box; height: var(--fm-slot); }
+@media (max-width: 700px) {
+  .fm-list.fm-window { --fm-slot: 76px; }
+}
 .fm-row-act { display: flex; gap: 5px; opacity: .6; transition: .15s; }
 .fm-row:hover .fm-row-act, .fm-row:focus-within .fm-row-act { opacity: 1; }
 @media (hover: none) { .fm-row-act { opacity: 1; } }
@@ -1993,6 +1999,11 @@ label.acc-ck { cursor: pointer; }
 .kho-btn-go { background: transparent; color: var(--danger-ink, #b3261e);
   border-color: var(--border); }
 .kho-btn-go:hover { border-color: var(--danger-ink, #b3261e); }
+/* "Back to the previous version" (E3a): its own row under the main buttons, full width, 48px. Two classes so the
+   phone rule `.kho-btn { min-height: 44px }` further down does not shrink it. */
+.kho-nut .kho-btn-lui { flex: 1; min-height: 48px; display: inline-flex; align-items: center;
+  justify-content: center; gap: 8px; }
+.kho-nut .kho-btn-lui svg { width: 17px; height: 17px; }
 /* An empty search in one tab: the offer to run it on the All tab sits under the message, on the same left edge. */
 .kho-search-all { display: flex; margin-top: 12px; }
 
