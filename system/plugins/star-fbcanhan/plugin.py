@@ -314,7 +314,7 @@ async def _job_media_run(pid: str, kind: str, provider: str, size: str, note: st
                 out = await ctx.call_tool("star_video_status", {"job_id": m.group(0)})
             files = [x for x in _paths(out) if x.lower().endswith((".mp4", ".mov"))]
         if not files:
-            raise RuntimeError(re.sub(r"\s+", " ", out or "không có kết quả")[:300])
+            raise RuntimeError(_explain(out))
         with _LOCK:
             items = _posts()
             cur = next((x for x in items if x.get("id") == pid), None)
@@ -324,6 +324,17 @@ async def _job_media_run(pid: str, kind: str, provider: str, size: str, note: st
                 _save_posts(items)
     except Exception as e:  # noqa: BLE001
         _patch_post(pid, busy="", err=("Tạo ảnh" if kind == "image" else "Tạo video") + " lỗi: " + str(e)[:280])
+
+
+def _explain(out: str) -> str:
+    o = out or ""
+    if "usage_limit_reached" in o or "ChatGPT 429" in o:
+        m = re.search(r'"resets_at":\s*(\d+)', o)
+        when = time.strftime("%H:%M %d/%m", time.localtime(int(m.group(1)))) if m else "vài giờ nữa"
+        return f"Gói ChatGPT đã hết lượt tạo ảnh, mở lại lúc {when}. Trong lúc chờ, bạn có thể tự thêm ảnh khi đăng."
+    if re.search(r"chưa (có|nhập|dán).{0,20}(khoá|key)|api_key|not configured|chưa sẵn sàng", o, re.I):
+        return "Dịch vụ tạo video chưa có khoá API. Vào trang Tạo video AI của Star (/ext/star-video/) dán khoá Kling, Seedance hoặc Google rồi thử lại."
+    return re.sub(r"\s+", " ", o or "không có kết quả")[:300]
 
 
 # ---------------------------------------------------------------- nhắc đăng
