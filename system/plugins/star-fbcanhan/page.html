@@ -59,7 +59,7 @@ code{background:var(--soft);border-radius:6px;padding:1px 6px;word-break:break-a
 <li>App đang ở chế độ Phát triển thì chỉ người có vai trò trong app (bạn là quản trị) đăng nhập được, đủ dùng cho bạn.</li>
 </ol>
 <div class="row" style="margin-top:8px"><label class="meta">App ID <input id="appId" style="width:190px"></label>
-<label class="meta">App Secret (chỉ khi app bật “Require App Secret”) <input id="appSec" type="password" autocomplete="off" style="width:230px" placeholder="để trống nếu không cần"></label>
+<label class="meta">App Secret (chỉ khi app bật “Require App Secret”) <input id="appSec" name="meta-app-secret-fbcanhan" type="text" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="width:230px;-webkit-text-security:disc" placeholder="để trống nếu không cần"></label>
 <button class="btn sm" id="saveApp">Lưu</button></div>
 </details>
 <p class="meta" style="margin:10px 0 0">Star chỉ đọc <b>tên và ảnh đại diện</b> một lần để biết bài viết cho ai. Star không lưu mật khẩu, không giữ mã truy cập và không có quyền đăng hay đọc gì trên Facebook của bạn.</p>
@@ -211,7 +211,7 @@ code{background:var(--soft);border-radius:6px;padding:1px 6px;word-break:break-a
 
   // ---- sự kiện ----
   $("cpRedir").onclick = function () { copy(S.redirect_uri).then(function () { toast("Đã sao chép địa chỉ"); }); };
-  $("saveApp").onclick = function () { act("settings", { app_id: $("appId").value, app_secret: $("appSec").value }, "Đã lưu").then(function () { $("appSec").value = ""; }); };
+  $("saveApp").onclick = function () { var sec = $("appSec").value.trim(); if (sec && !/^[0-9a-f]{32}$/.test(sec)) { toast("App Secret là 32 ký tự 0-9 a-f, lấy ở app Meta > Cài đặt > Cơ bản", true); return; } act("settings", { app_id: $("appId").value, app_secret: sec }, "Đã lưu").then(function () { $("appSec").value = ""; }); };
   $("saveVoice").onclick = function () {
     act("settings", { voice: $("voice").value, audience: $("aud").value, signature: $("sig").value,
       docs: $("docs").value.split("\n").map(function (x) { return x.trim(); }).filter(Boolean) }, "Đã lưu giọng văn");

@@ -610,6 +610,7 @@ def register(ctx):
             kw["title"] = _clip(b.get("title"), 120)
         if "text" in b:
             kw["text"] = _clip(b.get("text"), 8000)
+            kw["err"] = ""
         if "when" in b:
             try:
                 w = int(b.get("when") or 0)
