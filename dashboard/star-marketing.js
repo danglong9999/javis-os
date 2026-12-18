@@ -1192,6 +1192,7 @@
     { key: "mau", name: "Mẫu tin nhắn", icon: "file-text", title: "Câu trả lời soạn sẵn" },
     { key: "hangloat", name: "Gửi hàng loạt", icon: "send", title: "Gửi một tin cho nhiều khách" },
     { key: "noidung", name: "Sản xuất nội dung", icon: "package", flow: "noi_dung", title: "Bài viết, ảnh / video, đăng Fanpage / TikTok" },
+    { key: "canhan", name: "Trang cá nhân", icon: "user-round", title: "Facebook cá nhân: ý tưởng, viết bài, ảnh / video, lịch nhắc đăng (bạn tự bấm Đăng)" },
     { key: "quangcao", name: "Quảng cáo", icon: "rocket", flow: "quang_cao", title: "Quảng cáo & Số liệu" },
     { key: "kehoach", name: "Kế hoạch", icon: "sparkles", title: "Kế hoạch & Thương hiệu" },
     { key: "kenh", name: "Kênh kết nối", icon: "plug", title: "Fanpage, Zalo, TikTok, quảng cáo" },
@@ -1201,7 +1202,8 @@
   function can(p) { return !STAFF || (STAFF.perms || []).indexOf(p) >= 0; }
   var TAB_PERM = { chamsoc: "lead", hangloat: "bulk", tudong: "bot", nhanvien: "team" };
   if (STAFF) TABS = TABS.filter(function (t) { return t.key === "tuvan" || t.key === "lienhe" || t.key === "mau" || (TAB_PERM[t.key] && can(TAB_PERM[t.key])); });
-  var CRM_TABS = { tuvan: ibHtml, chamsoc: csHtml, lienhe: ctHtml, tudong: atHtml, mau: tplHtml, hangloat: bcHtml, kenh: knHtml, nhanvien: nvHtml };
+  var CRM_TABS = { tuvan: ibHtml, chamsoc: csHtml, lienhe: ctHtml, tudong: atHtml, mau: tplHtml, hangloat: bcHtml, kenh: knHtml, nhanvien: nvHtml, canhan: chHtml };
+  function chHtml() { return '<iframe src="/ext/star-fbcanhan/" title="Trang cá nhân Facebook" allow="clipboard-write; web-share" style="width:100%;height:calc(100vh - 170px);min-height:560px;border:0;border-radius:12px;background:transparent"></iframe>'; }
   function tabLoad() {
     var t = state.tab;
     if (t === "tuvan") ibLoad();

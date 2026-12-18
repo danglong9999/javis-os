@@ -1,0 +1,12 @@
+name: Trang cá nhân Facebook (soạn bài, nhắc đăng)
+name_en: "Personal Facebook timeline (drafting and posting reminders)"
+slug: star-fbcanhan
+version: 1.0.0
+description: Star OS - chủ đăng nhập Facebook (chỉ lấy tên và ảnh đại diện, không lưu mật khẩu hay mã truy cập) để Phòng Truyền thông & Tuyển sinh lên ý tưởng, viết bài theo giọng của chủ, tạo ảnh / video AI và lên lịch nhắc đăng cho trang cá nhân. Đến giờ, Star nhắc chủ; chủ bấm nút Đăng để sao chép bài, lấy ảnh / video và mở Facebook rồi TỰ bấm Đăng. Star không tự đăng, không bấm hay đọc gì trên Facebook.
+description_en: "Star OS - the owner logs in with Facebook (name and profile picture only; no password or access token is kept) so the Communications & Admissions room can suggest ideas, write posts in the owner's voice, make AI images / videos and schedule posting reminders for the personal timeline. At the set time Star reminds the owner, who presses Post to copy the text, get the media and open Facebook, then posts it themselves. Star never posts, clicks or reads anything on Facebook."
+author: Star OS
+enabled: true
+min_mode: safe
+page: ""
+tools: []
+hooks: []

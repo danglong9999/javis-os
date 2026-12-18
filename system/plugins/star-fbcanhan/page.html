@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trang cá nhân Facebook · Star</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--line:#e5e7eb;--text:#111827;--muted:#6b7280;--acc:#ff7a3c;--ok:#16a34a;--bad:#dc2626;--blue:#1877f2;--soft:#f3f4f6}
+@media (prefers-color-scheme:dark){:root{--bg:#0e0e16;--card:#171722;--line:#2a2a38;--text:#eceef3;--muted:#9aa0ad;--soft:#1f1f2c}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+.wrap{max-width:1080px;margin:0 auto;padding:18px 14px 70px}
+h1{font-size:21px;margin:0 0 4px}h2{font-size:16px;margin:0}h3{font-size:14px;margin:0}
+.sub{color:var(--muted);margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.hd{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.n{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--acc);color:#fff;font-size:12px;font-weight:700;margin-right:6px}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:9px;padding:7px 12px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}.btn.fb{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.sm{padding:4px 9px;font-size:13px}.btn.bad{color:var(--bad)}.btn:disabled{opacity:.5;cursor:default}
+.btn.big{padding:9px 16px;font-size:15px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,select,textarea{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:9px;padding:7px 10px}
+textarea{width:100%;min-height:90px;resize:vertical}
+label.f{display:block;font-weight:600;font-size:13px;margin:10px 0 4px}
+.meta{color:var(--muted);font-size:12.5px}
+.pill{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;font-weight:600;background:#eef2ff;color:#3730a3}
+.pill.ok{background:#dcfce7;color:#166534}.pill.no{background:#fee2e2;color:#991b1b}.pill.wait{background:#fef3c7;color:#92400e}.pill.gr{background:var(--soft);color:var(--muted)}
+.warn{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;border-radius:10px;padding:9px 12px;font-size:13px}
+.err{color:var(--bad);font-size:13px;margin-top:6px}
+.prof{display:flex;align-items:center;gap:12px}.prof img{width:52px;height:52px;border-radius:50%;object-fit:cover;border:2px solid var(--blue)}
+.ideas{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;margin-top:12px}
+.idea{border:1px solid var(--line);border-radius:12px;padding:11px;display:flex;flex-direction:column;gap:6px}
+.idea p{margin:0;color:var(--muted);font-size:13px}.idea.used{opacity:.6}
+.tabs{display:flex;gap:6px;margin:4px 0 10px}.tabs button{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:999px;padding:4px 12px;font:inherit;font-size:13px;cursor:pointer}
+.tabs button.on{background:var(--text);color:var(--card);border-color:var(--text)}
+.post{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px}
+.post.hl{box-shadow:0 0 0 3px var(--acc)}
+.post textarea{min-height:150px;margin-top:8px}
+.media{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.mi{position:relative;width:110px;height:110px;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:var(--soft)}
+.mi img,.mi video{width:100%;height:100%;object-fit:cover}.mi button{position:absolute;top:4px;right:4px;border:0;border-radius:6px;background:rgba(0,0,0,.6);color:#fff;cursor:pointer;font-size:12px;padding:1px 6px}
+.busy{display:inline-flex;align-items:center;gap:6px;color:#92400e;font-size:13px;font-weight:600}
+.spin{width:13px;height:13px;border:2px solid #fdba74;border-top-color:transparent;border-radius:50%;animation:s 1s linear infinite}@keyframes s{to{transform:rotate(360deg)}}
+.cal{display:flex;flex-direction:column;gap:4px;margin:4px 0 6px}.cal div{display:flex;gap:10px;font-size:13px}.cal b{min-width:110px}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-start;justify-content:center;z-index:20;overflow:auto;padding:24px 10px}
+.mod{background:var(--card);border-radius:16px;max-width:560px;width:100%;padding:18px}
+.mod pre{white-space:pre-wrap;font:inherit;background:var(--soft);border-radius:10px;padding:10px;max-height:240px;overflow:auto;margin:8px 0}
+.step{display:flex;gap:10px;align-items:flex-start;margin:12px 0}.step .n{flex:none;margin-top:6px}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#111827;color:#fff;padding:9px 14px;border-radius:10px;display:none;z-index:30;max-width:90vw}
+details summary{cursor:pointer;font-weight:600;margin-top:10px}
+code{background:var(--soft);border-radius:6px;padding:1px 6px;word-break:break-all}
+</style></head><body><div class="wrap">
+<h1>Trang cá nhân Facebook</h1>
+<p class="sub">Star lên ý tưởng, viết bài theo giọng của bạn, tạo ảnh / video và nhắc bạn đến giờ đăng. Đến lượt đăng, bạn bấm <b>Đăng</b>: Star sao chép bài, đưa ảnh / video và mở Facebook, bạn <b>tự bấm Đăng trên Facebook</b>. Facebook không cho phần mềm tự đăng lên trang cá nhân, nên làm vậy là đúng quy định, nick an toàn.</p>
+
+<div class="card" id="fbCard"><div class="hd"><h2>Tài khoản Facebook</h2></div><div id="fbBox" class="meta">Đang tải…</div>
+<details id="fbSetup"><summary>Cài lần đầu (làm một lần trong app Meta)</summary>
+<ol class="meta" style="margin:8px 0 0;padding-left:20px">
+<li>Mở <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener">developers.facebook.com/apps</a>, chọn app Meta đang nối Fanpage với Star.</li>
+<li>Vào <b>Facebook Login</b> (Đăng nhập bằng Facebook) &gt; <b>Settings</b>, thêm địa chỉ sau vào ô <b>Valid OAuth Redirect URIs</b> rồi Lưu:<br><code id="redir"></code> <button class="btn sm" id="cpRedir">Sao chép</button></li>
+<li>Kiểm tra <b>Login with the JavaScript SDK</b> không cần bật; <b>Web OAuth Login</b> phải bật.</li>
+<li>App đang ở chế độ Phát triển thì chỉ người có vai trò trong app (bạn là quản trị) đăng nhập được, đủ dùng cho bạn.</li>
+</ol>
+<div class="row" style="margin-top:8px"><label class="meta">App ID <input id="appId" style="width:190px"></label>
+<label class="meta">App Secret (chỉ khi app bật “Require App Secret”) <input id="appSec" type="password" autocomplete="off" style="width:230px" placeholder="để trống nếu không cần"></label>
+<button class="btn sm" id="saveApp">Lưu</button></div>
+</details>
+<p class="meta" style="margin:10px 0 0">Star chỉ đọc <b>tên và ảnh đại diện</b> một lần để biết bài viết cho ai. Star không lưu mật khẩu, không giữ mã truy cập và không có quyền đăng hay đọc gì trên Facebook của bạn.</p>
+</div>
+
+<div class="card"><div class="hd"><h2>Giọng văn của bạn</h2><button class="btn sm pri" id="saveVoice">Lưu</button></div>
+<label class="f">Giới thiệu bản thân và cách bạn hay viết</label>
+<textarea id="voice" placeholder="VD: Tôi là Long, 10 năm làm tư vấn du học và việc làm Nhật, Hàn, Đức tại Slink. Viết mộc mạc, thật, hay kể chuyện học viên, xưng tôi, gọi người đọc là các bạn / anh chị."></textarea>
+<div class="row" style="margin-top:6px"><div style="flex:1;min-width:240px"><label class="f">Người đọc chính</label><input id="aud" style="width:100%" placeholder="VD: phụ huynh và các bạn 18-30 tuổi muốn đi Nhật, Đức"></div>
+<div style="flex:1;min-width:240px"><label class="f">Dòng liên hệ cuối bài (tuỳ chọn)</label><input id="sig" style="width:100%" placeholder="VD: Inbox mình hoặc gọi 09xx xxx xxx"></div></div>
+<label class="f">Tài liệu Star dùng làm nguồn số liệu (đường dẫn trong bộ não, mỗi dòng một tệp)</label>
+<textarea id="docs" style="min-height:56px"></textarea>
+<p class="meta" style="margin:4px 0 0">Star chỉ lấy chương trình, chi phí, điều kiện từ các tệp này, không bịa số liệu.</p>
+</div>
+
+<div class="card"><div class="hd"><h2><span class="n">1</span>Ý tưởng</h2></div>
+<div class="row"><input id="topic" style="flex:1;min-width:240px" placeholder="Chủ đề / mục tiêu (bỏ trống để Star tự gợi ý theo đơn đang tuyển)">
+<select id="nIdeas"><option>4</option><option selected>6</option><option>8</option><option>12</option></select>
+<button class="btn pri" id="genIdeas">Gợi ý ý tưởng</button></div>
+<div id="ideasBusy"></div><div class="ideas" id="ideas"></div></div>
+
+<div class="card"><div class="hd"><h2><span class="n">2</span>Bài viết, ảnh / video <span class="n" style="margin-left:6px">3</span> và lịch đăng <span class="n" style="margin-left:6px">4</span></h2>
+<button class="btn" id="newBtn">+ Bài mới</button></div>
+<div id="newForm" style="display:none" class="post">
+<input id="nTitle" style="width:100%" placeholder="Chủ đề bài (VD: Chuyện bạn Hùng sang Nhật làm cơ khí)">
+<textarea id="nIns" style="min-height:60px;margin-top:8px" placeholder="Dặn thêm cho Star (tuỳ chọn): độ dài, giọng, nhắc tới đơn nào..."></textarea>
+<div class="row" style="margin-top:8px"><button class="btn pri" id="nGo">Star viết bài</button><button class="btn" id="nSelf">Tôi tự viết</button><button class="btn" id="nCancel">Huỷ</button></div></div>
+<div id="cal"></div>
+<div class="tabs"><button data-f="todo" class="on">Chưa đăng</button><button data-f="done">Đã đăng</button></div>
+<div id="posts"></div></div>
+
+<div class="ov" id="ov"><div class="mod">
+<div class="hd"><h2>Đăng lên trang cá nhân</h2><button class="btn sm" id="mClose">Đóng</button></div>
+<div class="step"><span class="n">1</span><div style="flex:1"><b>Nội dung bài</b> <span class="meta" id="mCopied"></span><pre id="mText"></pre><button class="btn sm" id="mCopy">Sao chép lại</button></div></div>
+<div class="step" id="mMediaStep"><span class="n">2</span><div style="flex:1"><b>Ảnh / video</b><div class="media" id="mMedia"></div>
+<div class="row" style="margin-top:8px"><button class="btn sm" id="mShare" style="display:none">Chia sẻ sang app Facebook</button><span class="meta" id="mShareHint"></span></div></div></div>
+<div class="step"><span class="n" id="mN3">3</span><div style="flex:1"><b>Mở Facebook, dán bài, thêm ảnh / video rồi bấm Đăng</b>
+<div class="row" style="margin-top:8px"><a class="btn fb big" id="mOpen" href="https://www.facebook.com/" target="_blank" rel="noopener">Mở Facebook</a></div>
+<p class="meta">Trên Facebook: bấm “Bạn đang nghĩ gì?”, dán (giữ ngón tay / Ctrl+V), thêm ảnh / video đã tải, rồi bấm Đăng.</p></div></div>
+<div class="row" style="justify-content:flex-end;margin-top:6px"><button class="btn pri" id="mDone">Tôi đã đăng xong</button></div>
+</div></div>
+<div class="toast" id="toast"></div>
+</div>
+<script>
+(function () {
+  "use strict";
+  var API = "/ext/star-fbcanhan/api/";
+  var S = null, filter = "todo", dirty = {}, opened = null, timer = null, hl = "";
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function toast(t, bad) { var e = $("toast"); e.textContent = t; e.style.background = bad ? "#b91c1c" : "#111827"; e.style.display = "block"; clearTimeout(e._t); e._t = setTimeout(function () { e.style.display = "none"; }, 3200); }
+  function api(p, body) {
+    return fetch(API + p, body === undefined ? { credentials: "same-origin" } : { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().catch(function () { return { ok: false, error: "Lỗi " + r.status }; }); });
+  }
+  function act(p, body, ok) { return api(p, body).then(function (d) { if (!d.ok) toast(d.error || "Lỗi", true); else if (ok) toast(ok); load(); return d; }); }
+  function url(p) { return "/files/raw?brain=brain&path=" + encodeURIComponent(p); }
+  function isVid(p) { return /\.(mp4|mov)$/i.test(p); }
+  function fmt(ts) { var d = new Date(ts * 1000); function z(n) { return (n < 10 ? "0" : "") + n; } return z(d.getHours()) + ":" + z(d.getMinutes()) + " " + z(d.getDate()) + "/" + z(d.getMonth() + 1); }
+  function localInput(ts) { if (!ts) return ""; var d = new Date(ts * 1000 - new Date().getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); }
+  function copy(t) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t).then(function () { return true; }, function () { return fallback(); });
+    return Promise.resolve(fallback());
+    function fallback() { var a = document.createElement("textarea"); a.value = t; a.style.position = "fixed"; a.style.opacity = "0"; document.body.appendChild(a); a.select(); var ok = false; try { ok = document.execCommand("copy"); } catch (e) {} a.remove(); return ok; }
+  }
+
+  function load() {
+    return api("state").then(function (d) {
+      if (!d.ok) { $("fbBox").textContent = d.error || "Không tải được"; return; }
+      var first = !S; S = d; draw(first);
+      var busy = (d.busy && d.busy.ideas) || d.posts.some(function (p) { return p.busy; });
+      clearTimeout(timer); timer = setTimeout(load, busy ? 4000 : 30000);
+    });
+  }
+
+  function draw(first) {
+    var s = S.settings, pr = S.profile;
+    $("redir").textContent = S.redirect_uri;
+    if (first) {
+      $("appId").value = s.app_id || ""; $("voice").value = s.voice || ""; $("aud").value = s.audience || ""; $("sig").value = s.signature || "";
+      $("docs").value = (s.docs || []).join("\n");
+      $("appSec").placeholder = S.has_secret ? "đã lưu (dán lại để đổi)" : "để trống nếu không cần";
+    }
+    $("fbBox").innerHTML = pr && pr.name
+      ? '<div class="prof">' + (pr.has_avatar ? '<img src="/ext/star-fbcanhan/avatar?t=' + pr.linked_at + '" alt="">' : "") +
+        '<div><b style="font-size:16px">' + esc(pr.name) + '</b><div class="meta">Đã kết nối ' + fmt(pr.linked_at) + '</div></div>' +
+        '<div style="margin-left:auto" class="row"><button class="btn sm" id="fbRe">Đăng nhập lại</button><button class="btn sm bad" id="fbOut">Ngắt kết nối</button></div></div>'
+      : '<div class="row"><button class="btn fb big" id="fbIn">Đăng nhập Facebook</button><span class="meta">Lần đầu: làm mục “Cài lần đầu” bên dưới trước.</span></div>';
+    if ($("fbIn")) $("fbIn").onclick = login;
+    if ($("fbRe")) $("fbRe").onclick = login;
+    if ($("fbOut")) $("fbOut").onclick = function () { if (confirm("Ngắt kết nối Facebook khỏi Star? Bài viết vẫn giữ nguyên.")) act("fb-unlink", {}, "Đã ngắt kết nối"); };
+    if (first && !(pr && pr.name)) $("fbSetup").open = true;
+
+    // ý tưởng
+    var b = S.busy || {};
+    $("genIdeas").disabled = !!b.ideas;
+    $("ideasBusy").innerHTML = b.ideas ? '<p class="busy"><i class="spin"></i>Star đang nghĩ ý tưởng…</p>' : (b.ideas_err ? '<p class="err">' + esc(b.ideas_err) + "</p>" : "");
+    $("ideas").innerHTML = S.ideas.length ? S.ideas.map(function (i) {
+      return '<div class="idea' + (i.used ? " used" : "") + '"><h3>' + esc(i.title) + "</h3><p>" + esc(i.angle) + "</p>" + (i.hook ? '<p><i>“' + esc(i.hook) + '”</i></p>' : "") +
+        '<div class="row" style="margin-top:auto"><button class="btn sm pri" data-write="' + i.id + '">' + (i.used ? "Viết thêm bản khác" : "Viết bài này") + '</button><button class="btn sm bad" data-idel="' + i.id + '">Xoá</button></div></div>';
+    }).join("") : '<p class="meta">Chưa có ý tưởng. Nhập chủ đề (hoặc để trống) rồi bấm Gợi ý ý tưởng.</p>';
+
+    // lịch sắp tới
+    var up = S.posts.filter(function (p) { return p.when && p.status !== "posted"; }).sort(function (a, c) { return a.when - c.when; });
+    $("cal").innerHTML = up.length ? '<div class="meta" style="font-weight:600">Lịch đăng sắp tới</div><div class="cal">' + up.slice(0, 8).map(function (p) {
+      return "<div><b" + (p.when < S.now ? ' style="color:var(--bad)"' : "") + ">" + fmt(p.when) + "</b><span>" + esc(p.title) + "</span></div>";
+    }).join("") + "</div>" : "";
+
+    // bài
+    var list = S.posts.filter(function (p) { return filter === "done" ? p.status === "posted" : p.status !== "posted"; });
+    var active = document.activeElement, keep = active && active.dataset && active.dataset.ta;
+    var sel = keep ? [active.selectionStart, active.selectionEnd] : null;
+    $("posts").innerHTML = list.length ? list.map(postHtml).join("") : '<p class="meta">' + (filter === "done" ? "Chưa có bài nào đã đăng." : "Chưa có bài. Chọn một ý tưởng ở trên hoặc bấm + Bài mới.") + "</p>";
+    if (keep) { var t = document.querySelector('[data-ta="' + keep + '"]'); if (t) { t.focus(); try { t.setSelectionRange(sel[0], sel[1]); } catch (e) {} } }
+    if (first) openFromHash();
+  }
+
+  function statusPill(p) {
+    if (p.status === "posted") return '<span class="pill ok">Đã đăng ' + (p.posted_at ? fmt(p.posted_at) : "") + "</span>";
+    if (p.when && p.when < S.now) return '<span class="pill no">Quá giờ đăng ' + fmt(p.when) + "</span>";
+    if (p.when) return '<span class="pill wait">Lịch ' + fmt(p.when) + "</span>";
+    return '<span class="pill gr">Nháp, chưa đặt lịch</span>';
+  }
+  function postHtml(p) {
+    var busy = { write: "Star đang viết bài…", image: "Star đang tạo ảnh (khoảng 1 phút)…", video: "Star đang tạo video (vài phút)…" }[p.busy];
+    var text = dirty[p.id] != null ? dirty[p.id] : (p.text || "");
+    var media = (p.media || []).map(function (m) {
+      return '<div class="mi">' + (isVid(m.path) ? '<video src="' + url(m.path) + '" muted playsinline controls preload="metadata"></video>' : '<a href="' + url(m.path) + '" target="_blank"><img src="' + url(m.path) + '" alt=""></a>') +
+        '<button data-mdel="' + p.id + '" data-path="' + esc(m.path) + '" title="Bỏ">✕</button></div>';
+    }).join("");
+    return '<div class="post' + (hl === p.id ? " hl" : "") + '" id="post-' + p.id + '"><div class="hd" style="margin:0"><h3>' + esc(p.title || "Bài viết") + "</h3>" + statusPill(p) + "</div>" +
+      (busy ? '<p class="busy"><i class="spin"></i>' + busy + "</p>" : "") + (p.err ? '<p class="err">' + esc(p.err) + "</p>" : "") +
+      '<textarea data-ta="' + p.id + '" placeholder="' + (p.busy === "write" ? "Đang viết…" : "Nội dung bài") + '"' + (p.busy === "write" ? " disabled" : "") + ">" + esc(text) + "</textarea>" +
+      (dirty[p.id] != null ? '<div class="row" style="margin-top:6px"><button class="btn sm pri" data-save="' + p.id + '">Lưu nội dung</button><span class="meta">Có thay đổi chưa lưu</span></div>' : "") +
+      (media ? '<div class="media">' + media + "</div>" : "") +
+      '<div class="row" style="margin-top:10px"><button class="btn sm" data-rw="' + p.id + '"' + (p.busy ? " disabled" : "") + '>✍ Viết lại</button>' +
+      '<button class="btn sm" data-img="' + p.id + '"' + (p.busy ? " disabled" : "") + '>🖼 Tạo ảnh</button>' +
+      '<select data-isz="' + p.id + '" title="Khổ ảnh"><option value="portrait">Ảnh dọc</option><option value="square">Ảnh vuông</option><option value="landscape">Ảnh ngang</option></select>' +
+      '<button class="btn sm" data-vid="' + p.id + '"' + (p.busy ? " disabled" : "") + '>🎬 Tạo video</button>' +
+      '<select data-vpr="' + p.id + '" title="Dịch vụ video"><option value="">Dịch vụ mặc định</option><option value="kling">Kling</option><option value="seedance">Seedance</option><option value="google">Google</option></select>' +
+      '<select data-vsz="' + p.id + '" title="Khổ video"><option value="4:5">Dọc 4:5 (bảng tin)</option><option value="9:16">Dọc 9:16 (Reels)</option><option value="1:1">Vuông</option></select></div>' +
+      (p.status !== "posted" ? '<div class="row" style="margin-top:10px"><span class="meta">Giờ đăng:</span><input type="datetime-local" data-when="' + p.id + '" value="' + localInput(p.when) + '">' +
+        '<button class="btn sm" data-setw="' + p.id + '">Đặt lịch nhắc</button>' + (p.when ? '<button class="btn sm" data-clrw="' + p.id + '">Bỏ lịch</button>' : "") + "</div>" : "") +
+      '<div class="row" style="margin-top:12px;justify-content:space-between"><button class="btn sm bad" data-del="' + p.id + '">Xoá bài</button><div class="row">' +
+      (p.status === "posted" ? '<button class="btn sm" data-unpost="' + p.id + '">Chuyển về chưa đăng</button>' : "") +
+      '<button class="btn pri big" data-post="' + p.id + '"' + (p.text && !p.busy ? "" : " disabled") + ">📤 Đăng</button></div></div></div>";
+  }
+  function post(id) { return S.posts.find(function (p) { return p.id === id; }); }
+
+  // ---- sự kiện ----
+  $("cpRedir").onclick = function () { copy(S.redirect_uri).then(function () { toast("Đã sao chép địa chỉ"); }); };
+  $("saveApp").onclick = function () { act("settings", { app_id: $("appId").value, app_secret: $("appSec").value }, "Đã lưu").then(function () { $("appSec").value = ""; }); };
+  $("saveVoice").onclick = function () {
+    act("settings", { voice: $("voice").value, audience: $("aud").value, signature: $("sig").value,
+      docs: $("docs").value.split("\n").map(function (x) { return x.trim(); }).filter(Boolean) }, "Đã lưu giọng văn");
+  };
+  $("genIdeas").onclick = function () { act("ideas", { topic: $("topic").value, n: +$("nIdeas").value }).then(function (d) { if (d.ok) toast("Star đang nghĩ ý tưởng…"); }); };
+  $("newBtn").onclick = function () { $("newForm").style.display = ""; $("nTitle").focus(); };
+  $("nCancel").onclick = function () { $("newForm").style.display = "none"; };
+  $("nGo").onclick = function () {
+    if (!$("nTitle").value.trim()) { toast("Nhập chủ đề bài", true); return; }
+    act("post-new", { title: $("nTitle").value, instruction: $("nIns").value }, "Star đang viết bài…").then(function (d) { if (d.ok) { $("newForm").style.display = "none"; $("nTitle").value = $("nIns").value = ""; setTab("todo"); } });
+  };
+  $("nSelf").onclick = function () {
+    var t = $("nTitle").value.trim() || "Bài tự viết";
+    act("post-new", { title: t, self: true }).then(function (d) { if (d.ok) { $("newForm").style.display = "none"; $("nTitle").value = ""; } });
+  };
+  document.querySelectorAll(".tabs button").forEach(function (b) { b.onclick = function () { setTab(b.dataset.f); }; });
+  function setTab(f) { filter = f; document.querySelectorAll(".tabs button").forEach(function (x) { x.classList.toggle("on", x.dataset.f === f); }); if (S) draw(false); }
+
+  document.addEventListener("input", function (e) {
+    var id = e.target.dataset && e.target.dataset.ta; if (!id) return;
+    var had = dirty[id] != null; dirty[id] = e.target.value;
+    if (!had) { var p = e.target.closest(".post"); if (p && !p.querySelector("[data-save]")) { var r = document.createElement("div"); r.className = "row"; r.style.marginTop = "6px"; r.innerHTML = '<button class="btn sm pri" data-save="' + id + '">Lưu nội dung</button><span class="meta">Có thay đổi chưa lưu</span>'; e.target.after(r); } }
+  });
+  function saveText(id) {
+    if (dirty[id] == null) return Promise.resolve({ ok: true });
+    var v = dirty[id];
+    return api("post-save", { id: id, text: v }).then(function (d) { if (d.ok) { delete dirty[id]; } else toast(d.error || "Lỗi", true); return d; });
+  }
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest("button,a"); if (!t || !t.dataset) return;
+    var d = t.dataset;
+    if (d.write) act("post-new", { idea: d.write }, "Star đang viết bài…").then(function () { setTab("todo"); });
+    else if (d.idel) act("idea-del", { id: d.idel });
+    else if (d.save) saveText(d.save).then(function (r) { if (r.ok) { toast("Đã lưu"); load(); } });
+    else if (d.rw) {
+      var ins = prompt("Bạn muốn Star viết lại thế nào? (VD: ngắn hơn, vui hơn, thêm câu hỏi cuối bài)", ""); if (ins === null) return;
+      saveText(d.rw).then(function () { act("post-write", { id: d.rw, instruction: ins }, "Star đang viết lại…"); });
+    }
+    else if (d.img) saveText(d.img).then(function () { act("media", { id: d.img, kind: "image", size: document.querySelector('[data-isz="' + d.img + '"]').value }, "Star đang tạo ảnh…"); });
+    else if (d.vid) {
+      if (!confirm("Tạo video AI sẽ trừ tiền vào tài khoản dịch vụ video (Kling / Seedance / Google) của bạn. Tạo một video 5 giây cho bài này?")) return;
+      saveText(d.vid).then(function () { act("media", { id: d.vid, kind: "video", provider: document.querySelector('[data-vpr="' + d.vid + '"]').value, size: document.querySelector('[data-vsz="' + d.vid + '"]').value }, "Star đang tạo video…"); });
+    }
+    else if (d.mdel) { if (confirm("Bỏ tệp này khỏi bài?")) act("media-del", { id: d.mdel, path: d.path }); }
+    else if (d.setw) {
+      var v = document.querySelector('[data-when="' + d.setw + '"]').value; if (!v) { toast("Chọn ngày giờ đăng", true); return; }
+      var ts = Math.floor(new Date(v).getTime() / 1000);
+      if (ts < Date.now() / 1000 - 60) { toast("Giờ đăng đã qua", true); return; }
+      act("post-save", { id: d.setw, when: ts, status: "ready" }, "Đã đặt lịch. Đến giờ Star sẽ nhắc bạn.");
+    }
+    else if (d.clrw) act("post-save", { id: d.clrw, when: 0, status: "draft" }, "Đã bỏ lịch");
+    else if (d.del) { if (confirm("Xoá bài này?")) act("post-del", { id: d.del }, "Đã xoá"); }
+    else if (d.unpost) act("post-save", { id: d.unpost, status: "draft" });
+    else if (d.post) saveText(d.post).then(function () { openPost(d.post); });
+  });
+
+  // ---- đăng nhập Facebook (cửa sổ riêng: Facebook không cho nhúng) ----
+  function login() {
+    var w = window.open("about:blank", "fbcanhan_login", "width=600,height=720");
+    api("fb-start", {}).then(function (d) {
+      if (!d.ok) { if (w) w.close(); toast(d.error || "Lỗi", true); return; }
+      if (w) w.location = d.url; else location.href = d.url;
+    });
+  }
+  window.addEventListener("message", function (e) {
+    if (e.origin !== location.origin || !e.data || !e.data.fbcanhan) return;
+    toast(e.data.msg, e.data.fbcanhan !== "ok"); load();
+  });
+
+  // ---- hộp Đăng ----
+  function openPost(id) {
+    var p = post(id); if (!p) return; opened = id;
+    var text = (dirty[id] != null ? dirty[id] : p.text || "").trim();
+    $("mText").textContent = text;
+    copy(text).then(function (ok) { $("mCopied").textContent = ok ? "✓ Đã sao chép, chỉ việc dán" : "Bấm Sao chép lại"; });
+    var media = p.media || [];
+    $("mMediaStep").style.display = media.length ? "" : "none";
+    $("mN3").textContent = media.length ? "3" : "2";
+    $("mMedia").innerHTML = media.map(function (m, i) {
+      var name = m.path.split("/").pop();
+      return '<div style="display:flex;flex-direction:column;gap:4px;align-items:center"><div class="mi">' + (isVid(m.path) ? '<video src="' + url(m.path) + '" muted playsinline preload="metadata"></video>' : '<img src="' + url(m.path) + '" alt="">') +
+        '</div><a class="btn sm" href="' + url(m.path) + '" download="' + esc(name) + '">⬇ Tải về</a></div>';
+    }).join("");
+    var canShare = media.length && navigator.canShare && navigator.share;
+    $("mShare").style.display = canShare ? "" : "none";
+    $("mShareHint").textContent = canShare ? "Trên điện thoại: chọn Facebook trong bảng chia sẻ, rồi dán chữ đã sao chép." : (media.length ? "Tải về rồi thêm vào bài trên Facebook." : "");
+    $("ov").style.display = "flex";
+  }
+  $("mCopy").onclick = function () { copy($("mText").textContent).then(function (ok) { $("mCopied").textContent = ok ? "✓ Đã sao chép" : "Không sao chép được, hãy bôi đen và sao chép tay"; }); };
+  $("mShare").onclick = function () {
+    var p = post(opened); if (!p) return;
+    Promise.all((p.media || []).map(function (m) {
+      return fetch(url(m.path), { credentials: "same-origin" }).then(function (r) { return r.blob(); }).then(function (b) { return new File([b], m.path.split("/").pop(), { type: b.type || (isVid(m.path) ? "video/mp4" : "image/png") }); });
+    })).then(function (files) {
+      if (!navigator.canShare({ files: files })) { toast("Thiết bị này không chia sẻ được tệp, hãy tải về", true); return; }
+      return navigator.share({ files: files, text: $("mText").textContent });
+    }).catch(function (e) { if (e && e.name !== "AbortError") toast("Không chia sẻ được, hãy tải về", true); });
+  };
+  $("mClose").onclick = function () { $("ov").style.display = "none"; };
+  $("ov").onclick = function (e) { if (e.target === $("ov")) $("ov").style.display = "none"; };
+  $("mDone").onclick = function () { $("ov").style.display = "none"; act("post-save", { id: opened, status: "posted" }, "Đã đánh dấu đăng xong"); };
+
+  function openFromHash() {
+    var m = /p=(p_[0-9a-f]+)/.exec(location.hash); if (!m || !post(m[1])) return;
+    hl = m[1]; if (post(hl).status === "posted") setTab("done"); else draw(false);
+    var el = $("post-" + hl); if (el) el.scrollIntoView({ block: "center" });
+  }
+  window.addEventListener("hashchange", function () { if (S) openFromHash(); });
+  load();
+})();
+</script></body></html>

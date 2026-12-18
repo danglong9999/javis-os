@@ -1,0 +1,20 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Đăng nhập Facebook · Star</title>
+<style>body{font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0;background:#f6f7f9;color:#111827}.b{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:22px 26px;max-width:420px;text-align:center}a{color:#1877f2;font-weight:600}</style></head>
+<body><div class="b"><p id="m">Đang hoàn tất đăng nhập…</p><p><a href="/ext/star-fbcanhan/" id="back">Quay lại Star</a></p></div>
+<script>
+(function(){
+  var h = new URLSearchParams((location.hash||"").replace(/^#/,"")), q = new URLSearchParams(location.search);
+  history.replaceState(null, "", location.pathname);
+  var body = {state: h.get("state") || q.get("state") || "", token: h.get("access_token") || "",
+              error: q.get("error_description") || h.get("error_description") || q.get("error_reason") || ""};
+  var m = document.getElementById("m");
+  function done(ok, msg){
+    m.textContent = msg;
+    try { if (window.opener) { window.opener.postMessage({fbcanhan: ok ? "ok" : "err", msg: msg}, location.origin); setTimeout(function(){ window.close(); }, ok ? 800 : 4000); } } catch(e){}
+  }
+  fetch("/ext/star-fbcanhan/api/fb-finish", {method:"POST", headers:{"Content-Type":"application/json"}, credentials:"same-origin", body: JSON.stringify(body)})
+    .then(function(r){ return r.json(); })
+    .then(function(d){ done(!!d.ok, d.ok ? "Đã kết nối Facebook: " + (d.profile && d.profile.name || "") : (d.error || "Đăng nhập không thành công")); })
+    .catch(function(){ done(false, "Không gửi được về Star, thử lại"); });
+})();
+</script></body></html>
