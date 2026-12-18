@@ -774,6 +774,34 @@ def register(ctx):
             _save_profiles(profs)
         return _json({"ok": True, "group": g})
 
+    async def o_group_import(request, c=None):
+        """Thêm nhiều nhóm một lần: trang đọc các link /groups/... trong đoạn chủ tự sao chép từ Facebook và dán vào."""
+        b = await _body(request)
+        pid = _clip(b.get("profile"), 40)
+        rows = b.get("groups") if isinstance(b.get("groups"), list) else []
+        added = 0
+        with _LOCK:
+            profs = _profiles()
+            pr = next((x for x in profs if x.get("id") == pid), None)
+            if pr is None:
+                return _json({"ok": False, "error": "Không thấy nick"}, 404)
+            groups = pr.setdefault("groups", [])
+            have = {re.sub(r"[?#].*$", "", x.get("url", "")).rstrip("/").lower() for x in groups}
+            for r in rows[:300]:
+                if not isinstance(r, dict):
+                    continue
+                name, url = _clip(r.get("name"), 120), _clip(r.get("url"), 300)
+                key = re.sub(r"[?#].*$", "", url).rstrip("/").lower()
+                if not name or not _GROUP_URL.match(url) or key in have:
+                    continue
+                if len(groups) >= 200:
+                    break
+                groups.append({"id": "g_" + secrets.token_hex(4), "name": name, "url": url, "note": "", "created": int(time.time())})
+                have.add(key)
+                added += 1
+            _save_profiles(profs)
+        return _json({"ok": True, "added": added, "total": len(groups)})
+
     async def o_group_del(request, c=None):
         b = await _body(request)
         pid, gid = _clip(b.get("profile"), 40), _clip(b.get("id"), 20)
@@ -803,7 +831,7 @@ def register(ctx):
             _save_posts(items)
         return _json({"ok": True})
 
-    for path, h, mt in (("api/group-save", o_group_save, ("POST",)), ("api/group-del", o_group_del, ("POST",)),
+    for path, h, mt in (("api/group-save", o_group_save, ("POST",)), ("api/group-import", o_group_import, ("POST",)), ("api/group-del", o_group_del, ("POST",)),
                         ("api/share-mark", o_share_mark, ("POST",)),
                         ("", o_page, ("GET",)), ("api/state", o_state, ("GET",)), ("api/settings", o_settings, ("POST",)),
                         ("api/fb-start", o_fb_start, ("POST",)), ("fb-callback", o_fb_callback, ("GET",)),

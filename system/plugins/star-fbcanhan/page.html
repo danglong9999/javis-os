@@ -101,11 +101,23 @@ code{background:var(--soft);border-radius:6px;padding:1px 6px;word-break:break-a
 <div class="tabs"><button data-f="todo" class="on">Chưa đăng</button><button data-f="done">Đã đăng</button></div>
 <div id="posts"></div></div>
 
-<div class="card"><div class="hd"><h2>Nhóm của <span class="nkName">nick này</span></h2><button class="btn sm" id="gAdd">+ Thêm nhóm</button></div>
+<div class="card"><div class="hd"><h2>Nhóm của <span class="nkName">nick này</span></h2><div class="row"><button class="btn sm fb" id="gImp">📥 Nạp nhóm từ Facebook</button><button class="btn sm" id="gAdd">+ Thêm một nhóm</button></div></div>
 <p class="meta" style="margin:0 0 8px">Facebook không cho phần mềm xem nick đã vào nhóm nào, nên bạn tự thêm các nhóm hay chia sẻ (một lần). Mở nhóm trên Facebook, sao chép đường dẫn trên thanh địa chỉ (dạng <code>facebook.com/groups/...</code>).</p>
 <div id="gForm" style="display:none" class="post"><div class="row"><input id="gName" placeholder="Tên nhóm" style="flex:1;min-width:200px"><input id="gUrl" placeholder="https://www.facebook.com/groups/..." style="flex:2;min-width:240px"></div>
 <input id="gNote" placeholder="Ghi chú luật nhóm (VD: chỉ đăng thứ 7, không để link, cần duyệt bài)" style="width:100%;margin-top:8px">
 <div class="row" style="margin-top:8px"><button class="btn pri sm" id="gSave">Lưu nhóm</button><button class="btn sm" id="gCancel">Huỷ</button><input type="hidden" id="gId"></div></div>
+<div id="gImpBox" style="display:none" class="post">
+<b>Nạp các nhóm nick này đã tham gia</b>
+<ol class="meta" style="margin:6px 0;padding-left:20px">
+<li>Trên máy tính, mở <a href="https://www.facebook.com/groups/joins/?nav_source=tab" target="_blank" rel="noopener">Facebook &gt; Nhóm &gt; Nhóm của bạn</a> bằng đúng nick <b class="nkName"></b>. Cuộn xuống cuối để Facebook hiện hết các nhóm.</li>
+<li>Bấm <b>Ctrl+A</b> rồi <b>Ctrl+C</b> (máy Mac: ⌘A, ⌘C).</li>
+<li>Quay lại đây, bấm vào ô dưới và <b>Ctrl+V</b> (⌘V). Star chỉ đọc tên và đường dẫn nhóm trong đoạn bạn dán.</li>
+</ol>
+<div id="gPaste" contenteditable="true" style="border:2px dashed var(--line);border-radius:10px;padding:14px;min-height:56px;color:var(--muted);outline:none">Bấm vào đây rồi dán (Ctrl+V)</div>
+<div id="gFound" style="margin-top:8px"></div>
+<div class="row" style="margin-top:8px"><button class="btn pri sm" id="gImpGo" style="display:none">Thêm các nhóm đã chọn</button><button class="btn sm" id="gImpClose">Đóng</button></div></div>
+<div class="row" id="gTools" style="margin:6px 0;display:none"><input id="gSearch" placeholder="Tìm nhóm…" style="flex:1;min-width:160px">
+<span class="meta">Bài để chia sẻ:</span><select id="gPost" style="max-width:320px"></select></div>
 <div id="groups"></div></div>
 
 <div class="ov" id="ov"><div class="mod">
@@ -297,6 +309,12 @@ code{background:var(--soft);border-radius:6px;padding:1px 6px;word-break:break-a
     if (d.nick) { cur = d.nick; try { localStorage.setItem("fbcanhan.nick", cur); } catch (e) {} draw(false); }
     else if (d.share) openShare(d.share);
     else if (d.gedit) editGroup(d.gedit);
+    else if (d.gshare) {
+      var pp = post($("gPost").value); if (!pp) { toast("Chọn bài để chia sẻ", true); return; }
+      sharing = pp.id; $("sTitle").textContent = pp.title || "Bài viết"; $("sLead").value = pp.lead || firstPara(pp.text);
+      drawShare(); $("ovS").style.display = "flex";
+      if (pp.link) doShare(d.gshare, "share"); else toast("Dán đường dẫn bài trước, rồi bấm Chia sẻ ở nhóm này", true);
+    }
     else if (d.gdel) { if (confirm("Bỏ nhóm này khỏi danh sách?")) act("group-del", { profile: cur, id: d.gdel }); }
     else if (d.sopen) doShare(d.sopen, d.how);
     else if (d.smark) act("share-mark", { id: sharing, group: d.smark, undo: d.undo === "1" });
@@ -382,11 +400,19 @@ code{background:var(--soft);border-radius:6px;padding:1px 6px;word-break:break-a
   function drawGroups() {
     var pr = prof(), gs = pr && pr.groups || [];
     $("gAdd").disabled = !pr;
-    $("groups").innerHTML = !pr ? '<p class="meta">Đăng nhập một nick Facebook trước.</p>' : gs.length ? gs.map(function (g) {
+    $("gImp").disabled = !pr;
+    var posted = S.posts.filter(function (p) { return mine(p) && p.status === "posted"; });
+    var sel = $("gPost").value;
+    $("gPost").innerHTML = posted.length ? posted.map(function (p) { return '<option value="' + p.id + '">' + esc((p.title || "Bài viết").slice(0, 60)) + (p.link ? "" : " (chưa có link)") + "</option>"; }).join("") : '<option value="">Chưa có bài đã đăng</option>';
+    if (sel && posted.some(function (p) { return p.id === sel; })) $("gPost").value = sel;
+    $("gTools").style.display = pr && gs.length ? "" : "none";
+    var q = ($("gSearch").value || "").trim().toLowerCase();
+    var shown = gs.filter(function (g) { return !q || g.name.toLowerCase().indexOf(q) >= 0; });
+    $("groups").innerHTML = !pr ? '<p class="meta">Đăng nhập một nick Facebook trước.</p>' : gs.length ? '<p class="meta" style="margin:0 0 4px">' + gs.length + " nhóm" + (q ? ", khớp " + shown.length : "") + "</p>" + shown.map(function (g) {
       return '<div class="grp"><div><b><a href="' + esc(g.url) + '" target="_blank" rel="noopener">' + esc(g.name) + "</a></b>" + (g.note ? '<div class="meta">' + esc(g.note) + "</div>" : "") +
         '<div class="meta">' + lastShare(g.id) + "</div></div>" +
-        '<div class="row"><button class="btn sm" data-gedit="' + g.id + '">Sửa</button><button class="btn sm bad" data-gdel="' + g.id + '">Bỏ</button></div></div>';
-    }).join("") : '<p class="meta">Chưa có nhóm nào.</p>';
+        '<div class="row"><button class="btn sm fb" data-gshare="' + g.id + '"' + (posted.length ? "" : " disabled") + '>Chia sẻ bài</button><button class="btn sm" data-gedit="' + g.id + '">Sửa</button><button class="btn sm bad" data-gdel="' + g.id + '">Bỏ</button></div></div>';
+    }).join("") : '<p class="meta">Chưa có nhóm nào. Bấm “Nạp nhóm từ Facebook”.</p>';
   }
   function sharesOfNick() {
     var out = [];
@@ -394,6 +420,48 @@ code{background:var(--soft);border-radius:6px;padding:1px 6px;word-break:break-a
     return out.sort(function (a, b) { return b.at - a.at; });
   }
   function lastShare(gid) { var x = sharesOfNick().find(function (s) { return s.group === gid; }); return x ? "Chia sẻ gần nhất " + fmt(x.at) : "Chưa chia sẻ bài nào"; }
+  var found = [];
+  $("gSearch").oninput = function () { drawGroups(); };
+  $("gImp").onclick = function () { $("gImpBox").style.display = ""; $("gFound").innerHTML = ""; $("gImpGo").style.display = "none"; found = []; };
+  $("gImpClose").onclick = function () { $("gImpBox").style.display = "none"; };
+  var SKIP = /^(feed|discover|joins|create|notifications|search|you|your_groups|explore|requests|invites|pending|manage|categories|learn|insights|members|admin_activities)$/i;
+  var GENERIC = /^(xem nhóm|view group|tham gia|join|đã tham gia|joined|\d+ bài viết mới.*|mới|new|\s*)$/i;
+  $("gPaste").addEventListener("paste", function (e) {
+    e.preventDefault();
+    var cd = e.clipboardData || window.clipboardData, html = cd.getData("text/html") || "", text = cd.getData("text/plain") || "";
+    var map = {}, order = [];
+    function add(href, name) {
+      var m = /(?:^|facebook\.com)\/groups\/([A-Za-z0-9_.%-]+)/i.exec(href || ""); if (!m || SKIP.test(m[1])) return;
+      var id = m[1], nm = String(name || "").replace(/\s+/g, " ").trim();
+      if (!map[id]) { map[id] = { id: id, url: "https://www.facebook.com/groups/" + id + "/", name: "" }; order.push(id); }
+      if (nm && !GENERIC.test(nm) && nm.length <= 120 && nm.length > map[id].name.length) map[id].name = nm;
+    }
+    if (html) {
+      var doc = new DOMParser().parseFromString(html, "text/html");
+      doc.querySelectorAll("a[href]").forEach(function (a) { add(a.getAttribute("href"), a.textContent || a.getAttribute("aria-label") || ""); });
+    }
+    (text.match(/https?:\/\/(?:www\.|m\.|web\.)?facebook\.com\/groups\/[A-Za-z0-9_.%-]+/gi) || []).forEach(function (u) { add(u, ""); });
+    var have = {}; ((prof() || {}).groups || []).forEach(function (g) { var m = /\/groups\/([^/?#]+)/.exec(g.url); if (m) have[m[1].toLowerCase()] = 1; });
+    found = order.map(function (id) { var g = map[id]; g.name = g.name || ("Nhóm " + id); g.exists = !!have[id.toLowerCase()]; return g; });
+    $("gPaste").textContent = found.length ? "Đã đọc đoạn dán. Dán lại nếu muốn đọc trang khác." : "Không thấy nhóm nào trong đoạn dán. Hãy dán từ trình duyệt máy tính (không dán từ app điện thoại).";
+    var fresh = found.filter(function (g) { return !g.exists; });
+    $("gFound").innerHTML = found.length ? '<p class="meta">Tìm thấy ' + found.length + " nhóm, " + fresh.length + ' nhóm mới. <a href="#" id="gAll">Chọn hết</a> · <a href="#" id="gNone">Bỏ hết</a></p>' +
+      '<div style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px 10px">' + found.map(function (g, i) {
+        return '<label style="display:flex;gap:8px;align-items:center;padding:3px 0"><input type="checkbox" data-gi="' + i + '"' + (g.exists ? " disabled" : " checked") + "><span>" + esc(g.name) + (g.exists ? ' <span class="meta">(đã có)</span>' : "") + "</span></label>";
+      }).join("") + "</div>" : "";
+    $("gImpGo").style.display = fresh.length ? "" : "none";
+    var all = $("gAll"), none = $("gNone");
+    if (all) all.onclick = function (ev) { ev.preventDefault(); document.querySelectorAll("[data-gi]:not(:disabled)").forEach(function (c) { c.checked = true; }); };
+    if (none) none.onclick = function (ev) { ev.preventDefault(); document.querySelectorAll("[data-gi]").forEach(function (c) { c.checked = false; }); };
+  });
+  $("gImpGo").onclick = function () {
+    var pick = []; document.querySelectorAll("[data-gi]").forEach(function (c) { if (c.checked && !c.disabled) pick.push({ name: found[+c.dataset.gi].name, url: found[+c.dataset.gi].url }); });
+    if (!pick.length) { toast("Chưa chọn nhóm nào", true); return; }
+    api("group-import", { profile: cur, groups: pick }).then(function (d) {
+      if (!d.ok) { toast(d.error || "Lỗi", true); return; }
+      toast("Đã thêm " + d.added + " nhóm"); $("gImpBox").style.display = "none"; load();
+    });
+  };
   $("gAdd").onclick = function () { $("gId").value = $("gName").value = $("gUrl").value = $("gNote").value = ""; $("gForm").style.display = ""; $("gName").focus(); };
   $("gCancel").onclick = function () { $("gForm").style.display = "none"; };
   function editGroup(id) {
