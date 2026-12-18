@@ -65,6 +65,12 @@ def _write(name: str, data) -> None:
     os.replace(tmp, p)
 
 
+def _vn(ts=None, fmt: str = "%H:%M %d/%m") -> str:
+    """Giờ Việt Nam (máy chủ chạy giờ UTC)."""
+    from datetime import datetime, timedelta, timezone  # noqa: PLC0415
+    return datetime.fromtimestamp(int(ts if ts is not None else time.time()), timezone(timedelta(hours=7))).strftime(fmt)
+
+
 def _clip(v, n: int) -> str:
     return str(v or "").strip()[:n]
 
@@ -213,7 +219,7 @@ def _strip(t: str) -> str:
 async def _job_ideas(topic: str, n: int) -> None:
     s = _settings()
     prompt = (f"{_who(s)}\n\nTÀI LIỆU (chương trình / đơn đang tuyển, chỉ dùng thông tin ở đây):\n{_docs_text(s)}\n\n"
-              f"Hôm nay: {time.strftime('%d/%m/%Y')}.\nChủ đề / mục tiêu chủ muốn: {topic or '(tự chọn theo đơn đang tuyển và mùa trong năm)'}\n\n"
+              f"Hôm nay: {_vn(None, '%d/%m/%Y')}.\nChủ đề / mục tiêu chủ muốn: {topic or '(tự chọn theo đơn đang tuyển và mùa trong năm)'}\n\n"
               f"Đề xuất {n} ý tưởng bài đăng trang cá nhân KHÁC NHAU (kể chuyện học viên, chia sẻ kinh nghiệm, hỏi đáp hay gặp, "
               "hậu trường công việc, thông tin đơn đang tuyển kể theo kiểu cá nhân...). Trả về DUY NHẤT một mảng JSON, mỗi phần tử "
               '{"title": "tên ngắn", "angle": "góc kể 1-2 câu", "hook": "câu mở đầu gợi ý"}.')
@@ -330,7 +336,7 @@ def _explain(out: str) -> str:
     o = out or ""
     if "usage_limit_reached" in o or "ChatGPT 429" in o:
         m = re.search(r'"resets_at":\s*(\d+)', o)
-        when = time.strftime("%H:%M %d/%m", time.localtime(int(m.group(1)))) if m else "vài giờ nữa"
+        when = _vn(int(m.group(1))) if m else "vài giờ nữa"
         return f"Gói ChatGPT đã hết lượt tạo ảnh, mở lại lúc {when}. Trong lúc chờ, bạn có thể tự thêm ảnh khi đăng."
     if re.search(r"chưa (có|nhập|dán).{0,20}(khoá|key)|api_key|not configured|chưa sẵn sàng", o, re.I):
         return "Dịch vụ tạo video chưa có khoá API. Vào trang Tạo video AI của Star (/ext/star-video/) dán khoá Kling, Seedance hoặc Google rồi thử lại."
@@ -369,7 +375,7 @@ def _remind_once() -> None:
     for p in due:
         late = now - int(p["when"]) > 1800
         text = ("⏰ " + ("Đã quá giờ" if late else "Đến giờ") + f" đăng bài lên trang cá nhân Facebook: «{p.get('title') or 'Bài viết'}» "
-                f"({time.strftime('%H:%M %d/%m', time.localtime(p['when']))}).\n"
+                f"({_vn(p['when'])}).\n"
                 f"Mở bài, bấm Đăng để sao chép chữ, lấy ảnh / video và mở Facebook: {base}/ext/{SLUG}/#p={p['id']}")
         coro = m._notify_owner("", text, kind="answer", label="Trang cá nhân", source=SLUG,
                                title="Đến giờ đăng bài trang cá nhân", dedup=f"{SLUG}:{p['id']}:{p['when']}")
