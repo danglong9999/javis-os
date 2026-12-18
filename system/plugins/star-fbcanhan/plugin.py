@@ -200,6 +200,10 @@ def _who(s: dict) -> str:
 def _strip(t: str) -> str:
     t = (t or "").strip()
     t = re.sub(r"^```[a-z]*\n|\n```$", "", t).strip()
+    # Facebook không hiểu markdown: bỏ **đậm**, __đậm__, tiêu đề #, gạch đầu dòng "* ".
+    t = re.sub(r"\*\*(.+?)\*\*|__(.+?)__", lambda m: m.group(1) or m.group(2), t)
+    t = re.sub(r"(?m)^#{1,6}\s+", "", t)
+    t = re.sub(r"(?m)^\*\s+", "• ", t)
     if len(t) > 2 and t[0] in "\"“'" and t[-1] in "\"”'":
         t = t[1:-1].strip()
     return t
@@ -269,6 +273,17 @@ def _paths(txt: str) -> list:
 
 
 async def _job_media(pid: str, kind: str, provider: str, size: str, note: str) -> None:
+    # Trang plugin mặc định chỉ đọc. Việc này do CHỦ bấm trên trang đã đăng nhập, nên chạy ở mức "safe" plugin đã khai
+    # (vẫn qua cổng quyền, giới hạn và nhật ký của Star), chỉ trong task này.
+    import plugin_tool_calls  # noqa: PLC0415
+    tok = plugin_tool_calls.bind("auto", "safe")
+    try:
+        await _job_media_run(pid, kind, provider, size, note)
+    finally:
+        plugin_tool_calls.reset(tok)
+
+
+async def _job_media_run(pid: str, kind: str, provider: str, size: str, note: str) -> None:
     ctx = _CTX["ctx"]
     p = next((x for x in _posts() if x.get("id") == pid), None)
     if not p:
