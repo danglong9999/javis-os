@@ -1,7 +1,8 @@
 """Star OS - Trang cá nhân Facebook: soạn bài cho dòng thời gian cá nhân của chủ, nhắc đến giờ đăng.
 
 Facebook không cho phần mềm bên ngoài đăng lên trang cá nhân (đã đóng từ 2018). Nên ở đây:
-- "Đăng nhập Facebook" là Facebook Login trên app Meta của chủ, quyền public_profile: Star chỉ đọc tên, mã và ảnh
+- "Đăng nhập Facebook" là Facebook Login trên app Meta của chủ. App loại Doanh nghiệp không nhận lời xin chỉ có
+  public_profile ("cần ít nhất một quyền được hỗ trợ"), nên xin pages_show_list (app đã dùng cho Fanpage): Star chỉ đọc tên, mã và ảnh
   đại diện một lần rồi BỎ mã truy cập. Không có quyền đăng, không lưu mật khẩu / cookie.
 - Star lên ý tưởng, viết bài theo giọng chủ (model việc nền, thư mục trống, không công cụ), tạo ảnh (công cụ
   javis_generate_image) và video (star_video_create, tốn tiền của chủ), lên lịch.
@@ -483,7 +484,7 @@ def register(ctx):
         except Exception:  # noqa: BLE001
             GRAPH_VERSION = "v23.0"
         q = {"client_id": s["app_id"], "redirect_uri": _base(request) + f"/ext/{SLUG}/fb-callback", "state": st,
-             "response_type": "token", "scope": "public_profile"}
+             "response_type": "token", "scope": "pages_show_list"}
         return _json({"ok": True, "url": f"https://www.facebook.com/{GRAPH_VERSION}/dialog/oauth?" + urlencode(q)})
 
     def o_fb_callback(request, c=None):
