@@ -26,10 +26,17 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 SLUG = "star-fbcanhan"
-_LOCK = threading.Lock()
 _CTX: dict = {}
-_TASKS: set = set()
-_STATES: dict = {}                 # state đăng nhập -> ts
+# Lõi nạp plugin một lần cho mỗi (brain, phạm vi), nên module này có thể có vài bản cùng lúc. Thứ phải là MỘT
+# trong cả tiến trình (luồng nhắc đăng, phiên đăng nhập) để trong một module dùng chung.
+import types as _types  # noqa: E402
+_RT = sys.modules.setdefault("_star_fbcanhan_rt", _types.ModuleType("_star_fbcanhan_rt"))
+if not hasattr(_RT, "states"):
+    _RT.states, _RT.tasks, _RT.thread, _RT.lock = {}, set(), None, threading.Lock()
+_TASKS: set = _RT.tasks
+_STATES: dict = _RT.states          # state đăng nhập -> ts
+_LOCK = _RT.lock
+BUSY_TTL = {"ideas": 600, "write": 600, "image": 900, "video": 1800}
 DEFAULT_APP_ID = "1972462120424071"
 DEFAULT_DOCS = ["fanpage/tu-van/chuong-trinh-slink.md", "fanpage/tu-van/don-hang-dang-tuyen.md"]
 MAX_POSTS = 300
@@ -306,13 +313,13 @@ async def _job_media(pid: str, kind: str, provider: str, size: str, note: str) -
 
 # ---------------------------------------------------------------- nhắc đăng
 def _remind_loop(gen: str) -> None:
-    while _CTX.get("gen") == gen:
+    while getattr(_RT, "gen", "") == gen:
         try:
             _remind_once()
         except Exception:  # noqa: BLE001
             pass
         for _ in range(30):
-            if _CTX.get("gen") != gen:
+            if getattr(_RT, "gen", "") != gen:
                 return
             time.sleep(1)
 
@@ -347,7 +354,13 @@ def _remind_once() -> None:
 
 
 # ---------------------------------------------------------------- công khai ra trang
+def _stale(kind: str, since) -> bool:
+    return int(time.time()) - int(since or 0) > BUSY_TTL.get(kind, 900)
+
+
 def _pub_post(p: dict) -> dict:
+    if p.get("busy") and _stale(p["busy"], p.get("busy_at")):
+        p = dict(p, busy="", err=p.get("err") or "Việc trước không xong (có thể Star vừa khởi động lại), bấm lại nhé")
     return {k: p.get(k) for k in ("id", "title", "angle", "hook", "text", "media", "when", "status", "busy", "err",
                                    "reminded", "posted_at", "created", "updated")}
 
@@ -361,12 +374,19 @@ def _state() -> dict:
             "has_secret": bool(s.get("app_secret")),
             "profile": {k: prof.get(k) for k in ("name", "fb_id", "linked_at", "has_avatar")} if prof else None,
             "ideas": _read("ideas.json", [])[:60], "posts": [_pub_post(p) for p in posts],
-            "busy": _read("busy.json", {})}
+            "busy": _busy()}
+
+
+def _busy() -> dict:
+    b = _read("busy.json", {})
+    if b.get("ideas") and _stale("ideas", b["ideas"]):
+        b["ideas"], b["ideas_err"] = "", "Lần nghĩ ý tưởng trước không xong, bấm lại nhé"
+    return b
 
 
 def register(ctx):
     _CTX["ctx"] = ctx
-    gen = _CTX["gen"] = secrets.token_hex(6)
+    gen = secrets.token_hex(6)
     from starlette.responses import FileResponse, HTMLResponse, Response  # noqa: PLC0415
     here = Path(__file__).resolve().parent
 
@@ -491,7 +511,7 @@ def register(ctx):
     # ---- ý tưởng ----
     async def o_ideas(request, c=None):
         b = await _body(request)
-        if _read("busy.json", {}).get("ideas"):
+        if _busy().get("ideas"):
             return _json({"ok": False, "error": "Đang nghĩ ý tưởng, chờ chút"}, 409)
         try:
             n = min(max(int(b.get("n") or 6), 1), 12)
@@ -520,7 +540,7 @@ def register(ctx):
         now = int(time.time())
         p = {"id": "p_" + secrets.token_hex(5), "title": title or text.splitlines()[0][:80],
              "angle": (idea or {}).get("angle") or _clip(b.get("instruction"), 400), "hook": (idea or {}).get("hook") or "",
-             "text": text, "media": [], "when": 0, "status": "draft", "busy": "" if (text or own) else "write", "err": "",
+             "text": text, "media": [], "when": 0, "status": "draft", "busy": "" if (text or own) else "write", "busy_at": now, "err": "",
              "created": now, "updated": now}
         with _LOCK:
             items = _posts()
@@ -544,9 +564,9 @@ def register(ctx):
         p = next((x for x in _posts() if x.get("id") == pid), None)
         if not p:
             return _json({"ok": False, "error": "Không thấy bài"}, 404)
-        if p.get("busy"):
+        if p.get("busy") and not _stale(p["busy"], p.get("busy_at")):
             return _json({"ok": False, "error": "Bài đang được xử lý, chờ chút"}, 409)
-        _patch_post(pid, busy="write", err="")
+        _patch_post(pid, busy="write", busy_at=int(time.time()), err="")
         _spawn(_job_write(pid, _clip(b.get("instruction"), 1000)))
         return _json({"ok": True})
 
@@ -587,11 +607,11 @@ def register(ctx):
         p = next((x for x in _posts() if x.get("id") == pid), None)
         if not p:
             return _json({"ok": False, "error": "Không thấy bài"}, 404)
-        if p.get("busy"):
+        if p.get("busy") and not _stale(p["busy"], p.get("busy_at")):
             return _json({"ok": False, "error": "Bài đang được xử lý, chờ chút"}, 409)
         if not (p.get("text") or "").strip():
             return _json({"ok": False, "error": "Bài chưa có nội dung"}, 400)
-        _patch_post(pid, busy=kind, err="")
+        _patch_post(pid, busy=kind, busy_at=int(time.time()), err="")
         _spawn(_job_media(pid, kind, _clip(b.get("provider"), 20), _clip(b.get("size"), 12), _clip(b.get("note"), 400)))
         return _json({"ok": True})
 
@@ -615,21 +635,8 @@ def register(ctx):
                         ("api/media", o_media, ("POST",)), ("api/media-del", o_media_del, ("POST",))):
         ctx.register_http(path, h, methods=mt)
 
-    # Việc nền bị ngắt (khởi động lại) thì bỏ cờ bận để chủ bấm lại được.
-    with _LOCK:
-        items = _posts()
-        if any(x.get("busy") for x in items):
-            for x in items:
-                if x.get("busy"):
-                    x["busy"], x["err"] = "", "Việc trước bị ngắt do Star khởi động lại, bấm lại nhé"
-            _save_posts(items)
-        if _read("busy.json", {}).get("ideas"):
-            _write("busy.json", {})
-
+    # Một luồng nhắc cho cả tiến trình; bản module nạp sau tiếp quản (luồng cũ thấy gen đổi thì dừng).
+    _RT.gen = gen
     th = threading.Thread(target=_remind_loop, args=(gen,), name="star-fbcanhan-remind", daemon=True)
     th.start()
-
-    def _stop():
-        if _CTX.get("gen") == gen:
-            _CTX["gen"] = ""
-    ctx.on_unload(_stop)
+    _RT.thread = th
