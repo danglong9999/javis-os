@@ -36,7 +36,9 @@ if not hasattr(_RT, "states"):
     _RT.states, _RT.tasks, _RT.thread, _RT.lock = {}, set(), None, threading.Lock()
 _TASKS: set = _RT.tasks
 _STATES: dict = _RT.states          # state đăng nhập -> ts
-_LOCK = _RT.lock
+if not hasattr(_RT, "rlock"):
+    _RT.rlock = threading.RLock()     # đệ quy: _profiles() có thể chuyển dữ liệu cũ khi đang giữ khoá
+_LOCK = _RT.rlock
 BUSY_TTL = {"ideas": 600, "write": 600, "image": 900, "video": 1800}
 DEFAULT_APP_ID = "1972462120424071"
 DEFAULT_DOCS = ["fanpage/tu-van/chuong-trinh-slink.md", "fanpage/tu-van/don-hang-dang-tuyen.md"]
@@ -88,6 +90,47 @@ def _settings() -> dict:
 
 def _posts() -> list:
     return _read("posts.json", [])
+
+
+_PROF_KEYS = ("id", "fb_id", "name", "linked_at", "has_avatar", "voice", "audience", "signature", "groups")
+_GROUP_URL = re.compile(r"^https://(?:www\.|m\.|web\.)?facebook\.com/groups/[A-Za-z0-9_.%-]+/?(?:[?#].*)?$")
+_POST_URL = re.compile(r"^https://(?:(?:www|m|web)\.)?(?:facebook\.com|fb\.watch|fb\.com)/\S+$")
+
+
+def _profiles() -> list:
+    """Các nick Facebook đã đăng nhập. Bản đầu chỉ có một profile.json: chuyển sang danh sách một lần."""
+    items = _read("profiles.json", [])
+    if items or not (_dir() / "profile.json").is_file():
+        return items
+    with _LOCK:
+        old = _read("profile.json", {})
+        if not old.get("fb_id"):
+            return []
+        s = _read("settings.json", {})
+        pid = "u_" + old["fb_id"]
+        prof = {"id": pid, "fb_id": old["fb_id"], "name": old.get("name", ""), "linked_at": old.get("linked_at", 0),
+                "has_avatar": False, "voice": s.pop("voice", ""), "audience": s.pop("audience", ""),
+                "signature": s.pop("signature", ""), "groups": []}
+        a = _dir() / "avatar.img"
+        if a.is_file():
+            os.replace(a, _dir() / f"avatar-{old['fb_id']}.img")
+            prof["has_avatar"] = True
+        _write("profiles.json", [prof])
+        _write("settings.json", s)
+        posts = _posts()
+        for x in posts:
+            x.setdefault("profile", pid)
+        _save_posts(posts)
+        (_dir() / "profile.json").unlink()
+        return [prof]
+
+
+def _profile(pid: str) -> dict:
+    return next((x for x in _profiles() if x.get("id") == pid), {})
+
+
+def _save_profiles(items: list) -> None:
+    _write("profiles.json", items)
 
 
 def _save_posts(items: list) -> None:
@@ -192,15 +235,14 @@ def _docs_text(s: dict) -> str:
     return "\n\n".join(out)
 
 
-def _who(s: dict) -> str:
-    prof = _read("profile.json", {})
+def _who(prof: dict) -> str:
     lines = []
     if prof.get("name"):
         lines.append(f"Tên chủ trang: {prof['name']}")
-    if s.get("voice"):
-        lines.append("Về chủ trang và giọng văn: " + s["voice"])
-    if s.get("audience"):
-        lines.append("Người đọc chính: " + s["audience"])
+    if prof.get("voice"):
+        lines.append("Về chủ trang và giọng văn: " + prof["voice"])
+    if prof.get("audience"):
+        lines.append("Người đọc chính: " + prof["audience"])
     return "\n".join(lines) or "Chủ trang làm tư vấn du học / việc làm nước ngoài."
 
 
@@ -217,9 +259,9 @@ def _strip(t: str) -> str:
 
 
 # ---------------------------------------------------------------- việc nền
-async def _job_ideas(topic: str, n: int) -> None:
+async def _job_ideas(topic: str, n: int, pid: str = "") -> None:
     s = _settings()
-    prompt = (f"{_who(s)}\n\nTÀI LIỆU (chương trình / đơn đang tuyển, chỉ dùng thông tin ở đây):\n{_docs_text(s)}\n\n"
+    prompt = (f"{_who(_profile(pid))}\n\nTÀI LIỆU (chương trình / đơn đang tuyển, chỉ dùng thông tin ở đây):\n{_docs_text(s)}\n\n"
               f"Hôm nay: {_vn(None, '%d/%m/%Y')}.\nChủ đề / mục tiêu chủ muốn: {topic or '(tự chọn theo đơn đang tuyển và mùa trong năm)'}\n\n"
               f"Đề xuất {n} ý tưởng bài đăng trang cá nhân KHÁC NHAU (kể chuyện học viên, chia sẻ kinh nghiệm, hỏi đáp hay gặp, "
               "hậu trường công việc, thông tin đơn đang tuyển kể theo kiểu cá nhân...). Trả về DUY NHẤT một mảng JSON, mỗi phần tử "
@@ -230,7 +272,7 @@ async def _job_ideas(topic: str, n: int) -> None:
         arr = json.loads(m.group(0)) if m else []
         now = int(time.time())
         new = [{"id": "i_" + secrets.token_hex(4), "title": _clip(x.get("title"), 120), "angle": _clip(x.get("angle"), 400),
-                "hook": _clip(x.get("hook"), 300), "topic": _clip(topic, 200), "created": now}
+                "hook": _clip(x.get("hook"), 300), "topic": _clip(topic, 200), "created": now, "profile": pid}
                for x in arr if isinstance(x, dict) and x.get("title")][:n]
         if not new:
             raise RuntimeError("Model không trả về ý tưởng nào, thử lại")
@@ -257,10 +299,11 @@ async def _job_write(pid: str, instruction: str) -> None:
     cur = p.get("text") or ""
     task = (f"Ý TƯỞNG: {p.get('title')}\n{p.get('angle') or ''}\nCâu mở gợi ý: {p.get('hook') or ''}\n" if not cur else
             f"BÀI HIỆN TẠI:\n{cur}\n\nViết lại bài trên theo yêu cầu dưới (giữ ý chính nếu không bảo khác).\n")
-    prompt = (f"{_who(s)}\n\nTÀI LIỆU (chỉ dùng thông tin ở đây):\n{_docs_text(s)}\n\n{task}"
+    prof = _profile(p.get("profile") or "")
+    prompt = (f"{_who(prof)}\n\nTÀI LIỆU (chỉ dùng thông tin ở đây):\n{_docs_text(s)}\n\n{task}"
               f"YÊU CẦU CỦA CHỦ: {instruction or 'viết một bài trang cá nhân hoàn chỉnh'}\n\n"
               "Viết bài 80-250 chữ (trừ khi chủ dặn khác), xuống dòng thoáng, tối đa 3 emoji, tối đa 3 hashtag ở cuối nếu hợp. "
-              + (f"Cuối bài có thể thêm dòng liên hệ: {s['signature']}. " if s.get("signature") else "")
+              + (f"Cuối bài có thể thêm dòng liên hệ: {prof['signature']}. " if prof.get("signature") else "")
               + "Chỉ trả về đúng nội dung bài để dán lên Facebook, không lời dẫn.")
     try:
         text = _strip(await _ask(prompt))
@@ -373,9 +416,11 @@ def _remind_once() -> None:
         if due:
             _save_posts(items)
     base = _settings().get("base") or "https://star.slink.vn"
+    names = {x["id"]: x.get("name") for x in _profiles()}
     for p in due:
+        nick = names.get(p.get("profile") or "")
         late = now - int(p["when"]) > 1800
-        text = ("⏰ " + ("Đã quá giờ" if late else "Đến giờ") + f" đăng bài lên trang cá nhân Facebook: «{p.get('title') or 'Bài viết'}» "
+        text = ("⏰ " + ("Đã quá giờ" if late else "Đến giờ") + f" đăng bài lên trang cá nhân Facebook{(' của ' + nick) if nick else ''}: «{p.get('title') or 'Bài viết'}» "
                 f"({_vn(p['when'])}).\n"
                 f"Mở bài, bấm Đăng để sao chép chữ, lấy ảnh / video và mở Facebook: {base}/ext/{SLUG}/#p={p['id']}")
         coro = m._notify_owner("", text, kind="answer", label="Trang cá nhân", source=SLUG,
@@ -395,17 +440,17 @@ def _pub_post(p: dict) -> dict:
     if p.get("busy") and _stale(p["busy"], p.get("busy_at")):
         p = dict(p, busy="", err=p.get("err") or "Việc trước không xong (có thể Star vừa khởi động lại), bấm lại nhé")
     return {k: p.get(k) for k in ("id", "title", "angle", "hook", "text", "media", "when", "status", "busy", "err",
-                                   "reminded", "posted_at", "created", "updated")}
+                                   "reminded", "posted_at", "created", "updated", "profile", "link", "lead", "shares")}
 
 
 def _state() -> dict:
     s = _settings()
-    prof = _read("profile.json", {})
+    profs = _profiles()
     posts = sorted(_posts(), key=lambda p: (p.get("status") == "posted", p.get("when") or 9e12, -(p.get("created") or 0)))
     return {"ok": True, "now": int(time.time()),
-            "settings": {k: s.get(k) for k in ("app_id", "voice", "audience", "signature", "docs")},
+            "settings": {k: s.get(k) for k in ("app_id", "docs")},
             "has_secret": bool(s.get("app_secret")),
-            "profile": {k: prof.get(k) for k in ("name", "fb_id", "linked_at", "has_avatar")} if prof else None,
+            "profiles": [{k: x.get(k) for k in _PROF_KEYS} for x in profs],
             "ideas": _read("ideas.json", [])[:60], "posts": [_pub_post(p) for p in posts],
             "busy": _busy()}
 
@@ -448,9 +493,16 @@ def register(ctx):
         b = await _body(request)
         with _LOCK:
             s = _read("settings.json", {})
-            for k, n in (("voice", 3000), ("audience", 600), ("signature", 300)):
-                if k in b:
-                    s[k] = _clip(b.get(k), n)
+            pid = _clip(b.get("profile"), 40)
+            if pid and any(k in b for k in ("voice", "audience", "signature")):
+                profs = _profiles()
+                pr = next((x for x in profs if x.get("id") == pid), None)
+                if pr is None:
+                    return _json({"ok": False, "error": "Không thấy nick"}, 404)
+                for k, n in (("voice", 3000), ("audience", 600), ("signature", 300)):
+                    if k in b:
+                        pr[k] = _clip(b.get(k), n)
+                _save_profiles(profs)
             if "app_id" in b:
                 a = re.sub(r"\D", "", str(b.get("app_id") or ""))[:20]
                 s["app_id"] = a or DEFAULT_APP_ID
@@ -517,24 +569,45 @@ def register(ctx):
                 if pic.startswith("https://"):
                     pr = await cl.get(pic, follow_redirects=True)
                     if pr.status_code == 200 and pr.content[:3] in (b"\xff\xd8\xff", b"\x89PN") and len(pr.content) < 2_000_000:
-                        (_dir() / "avatar.img").write_bytes(pr.content)
+                        (_dir() / f"avatar-{re.sub(r'[^0-9]', '', prof['fb_id'])}.img").write_bytes(pr.content)
                         prof["has_avatar"] = True
         except Exception as e:  # noqa: BLE001
             return _json({"ok": False, "error": "Không gọi được Facebook: " + str(e)[:200]}, 502)
         # Mã truy cập không được lưu: chỉ dùng một lần ở trên.
-        _write("profile.json", prof)
-        return _json({"ok": True, "profile": prof})
+        if not re.fullmatch(r"\d{3,40}", prof["fb_id"]):
+            return _json({"ok": False, "error": "Facebook trả mã tài khoản lạ"}, 400)
+        with _LOCK:
+            profs = _profiles()
+            cur = next((x for x in profs if x.get("fb_id") == prof["fb_id"]), None)
+            if cur is None:
+                if len(profs) >= 30:
+                    return _json({"ok": False, "error": "Tối đa 30 nick"}, 400)
+                cur = {"id": "u_" + prof["fb_id"], "voice": "", "audience": "", "signature": "", "groups": []}
+                profs.append(cur)
+            cur.update(prof)
+            _save_profiles(profs)
+        return _json({"ok": True, "profile": {k: cur.get(k) for k in _PROF_KEYS}})
 
     async def o_fb_unlink(request, c=None):
-        for n in ("profile.json", "avatar.img"):
+        b = await _body(request)
+        pid = _clip(b.get("profile"), 40)
+        with _LOCK:
+            profs = _profiles()
+            cur = next((x for x in profs if x.get("id") == pid), None)
+            if cur is None:
+                return _json({"ok": False, "error": "Không thấy nick"}, 404)
+            _save_profiles([x for x in profs if x.get("id") != pid])
             try:
-                (_dir() / n).unlink()
+                (_dir() / f"avatar-{re.sub(r'[^0-9]', '', cur.get('fb_id', ''))}.img").unlink()
             except OSError:
                 pass
+            if b.get("delete_posts"):
+                _save_posts([x for x in _posts() if x.get("profile") != pid])
         return _json({"ok": True})
 
     def o_avatar(request, c=None):
-        p = _dir() / "avatar.img"
+        fb = re.sub(r"[^0-9]", "", str(request.query_params.get("u") or ""))[:40]
+        p = _dir() / f"avatar-{fb}.img"
         if not p.is_file():
             return Response(status_code=404)
         raw = p.read_bytes()
@@ -551,7 +624,7 @@ def register(ctx):
         except (TypeError, ValueError):
             n = 6
         _set_busy(ideas=int(time.time()), ideas_err="")
-        _spawn(_job_ideas(_clip(b.get("topic"), 500), n))
+        _spawn(_job_ideas(_clip(b.get("topic"), 500), n, _clip(b.get("profile"), 40)))
         return _json({"ok": True})
 
     async def o_idea_del(request, c=None):
@@ -574,7 +647,9 @@ def register(ctx):
         p = {"id": "p_" + secrets.token_hex(5), "title": title or text.splitlines()[0][:80],
              "angle": (idea or {}).get("angle") or _clip(b.get("instruction"), 400), "hook": (idea or {}).get("hook") or "",
              "text": text, "media": [], "when": 0, "status": "draft", "busy": "" if (text or own) else "write", "busy_at": now, "err": "",
-             "created": now, "updated": now}
+             "created": now, "updated": now, "profile": _clip(b.get("profile"), 40), "link": "", "lead": "", "shares": []}
+        if p["profile"] and not _profile(p["profile"]):
+            return _json({"ok": False, "error": "Không thấy nick"}, 404)
         with _LOCK:
             items = _posts()
             if len([x for x in items if x.get("status") != "posted"]) >= MAX_POSTS:
@@ -619,6 +694,18 @@ def register(ctx):
                 w = 0
             kw["when"] = w if w > 0 else 0
             kw["reminded"] = 0
+        if "link" in b:
+            link = _clip(b.get("link"), 500)
+            if link and not _POST_URL.match(link):
+                return _json({"ok": False, "error": "Dán đường dẫn bài trên Facebook (bắt đầu bằng https://www.facebook.com/...)"}, 400)
+            kw["link"] = link
+        if "lead" in b:
+            kw["lead"] = _clip(b.get("lead"), 2000)
+        if "profile" in b:
+            pr = _clip(b.get("profile"), 40)
+            if pr and not _profile(pr):
+                return _json({"ok": False, "error": "Không thấy nick"}, 404)
+            kw["profile"] = pr
         if "status" in b and b.get("status") in ("draft", "ready", "posted"):
             kw["status"] = b["status"]
             kw["posted_at"] = int(time.time()) if b["status"] == "posted" else 0
@@ -660,7 +747,65 @@ def register(ctx):
                 _save_posts(items)
         return _json({"ok": True})
 
-    for path, h, mt in (("", o_page, ("GET",)), ("api/state", o_state, ("GET",)), ("api/settings", o_settings, ("POST",)),
+    # ---- nhóm của từng nick (chủ tự nhập: Facebook không cho phần mềm lấy danh sách nhóm) ----
+    async def o_group_save(request, c=None):
+        b = await _body(request)
+        pid, gid = _clip(b.get("profile"), 40), _clip(b.get("id"), 20)
+        name, url, note = _clip(b.get("name"), 120), _clip(b.get("url"), 300), _clip(b.get("note"), 500)
+        if not name or not url:
+            return _json({"ok": False, "error": "Nhập tên nhóm và đường dẫn nhóm"}, 400)
+        if not _GROUP_URL.match(url):
+            return _json({"ok": False, "error": "Đường dẫn nhóm có dạng https://www.facebook.com/groups/..."}, 400)
+        with _LOCK:
+            profs = _profiles()
+            pr = next((x for x in profs if x.get("id") == pid), None)
+            if pr is None:
+                return _json({"ok": False, "error": "Không thấy nick"}, 404)
+            groups = pr.setdefault("groups", [])
+            g = next((x for x in groups if x.get("id") == gid), None) if gid else None
+            if gid and g is None:
+                return _json({"ok": False, "error": "Không thấy nhóm"}, 404)
+            if g is None:
+                if len(groups) >= 200:
+                    return _json({"ok": False, "error": "Tối đa 200 nhóm mỗi nick"}, 400)
+                g = {"id": "g_" + secrets.token_hex(4), "created": int(time.time())}
+                groups.append(g)
+            g.update(name=name, url=url, note=note)
+            _save_profiles(profs)
+        return _json({"ok": True, "group": g})
+
+    async def o_group_del(request, c=None):
+        b = await _body(request)
+        pid, gid = _clip(b.get("profile"), 40), _clip(b.get("id"), 20)
+        with _LOCK:
+            profs = _profiles()
+            pr = next((x for x in profs if x.get("id") == pid), None)
+            if pr is None:
+                return _json({"ok": False, "error": "Không thấy nick"}, 404)
+            pr["groups"] = [x for x in pr.get("groups") or [] if x.get("id") != gid]
+            _save_profiles(profs)
+        return _json({"ok": True})
+
+    async def o_share_mark(request, c=None):
+        """Chủ báo đã tự chia sẻ bài vào một nhóm (hoặc bỏ đánh dấu). Star không đăng gì lên Facebook."""
+        b = await _body(request)
+        pid, gid = _clip(b.get("id"), 20), _clip(b.get("group"), 20)
+        with _LOCK:
+            items = _posts()
+            p = next((x for x in items if x.get("id") == pid), None)
+            if p is None:
+                return _json({"ok": False, "error": "Không thấy bài"}, 404)
+            shares = [x for x in p.get("shares") or [] if x.get("group") != gid]
+            if not b.get("undo"):
+                shares.append({"group": gid, "at": int(time.time())})
+            p["shares"] = shares[-300:]
+            p["updated"] = int(time.time())
+            _save_posts(items)
+        return _json({"ok": True})
+
+    for path, h, mt in (("api/group-save", o_group_save, ("POST",)), ("api/group-del", o_group_del, ("POST",)),
+                        ("api/share-mark", o_share_mark, ("POST",)),
+                        ("", o_page, ("GET",)), ("api/state", o_state, ("GET",)), ("api/settings", o_settings, ("POST",)),
                         ("api/fb-start", o_fb_start, ("POST",)), ("fb-callback", o_fb_callback, ("GET",)),
                         ("api/fb-finish", o_fb_finish, ("POST",)), ("api/fb-unlink", o_fb_unlink, ("POST",)),
                         ("avatar", o_avatar, ("GET",)), ("api/ideas", o_ideas, ("POST",)), ("api/idea-del", o_idea_del, ("POST",)),
